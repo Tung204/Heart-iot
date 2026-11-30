@@ -3,6 +3,7 @@ import { ErrorState } from '../../components/ErrorState';
 import { PageLoader } from '../../components/PageLoader';
 import { getApiErrorMessage } from '../../lib/api';
 import { useMe } from '../auth/useAuth';
+import { NotificationsCard } from './NotificationsCard';
 import { PasswordCard } from './PasswordCard';
 import { ProfileCard } from './ProfileCard';
 import { SessionsCard } from './SessionsCard';
@@ -58,6 +59,7 @@ export function SettingsPage() {
         <ProfileCard user={me.data.user} />
         <PasswordCard />
         <SessionsCard />
+        <NotificationsCard userId={me.data.user.id} />
       </div>
     </div>
   );

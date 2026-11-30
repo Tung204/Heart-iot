@@ -83,16 +83,29 @@ describe('CareRulesSection — cấu hình nhắc chủ động', () => {
     expect(calls).toBe(0);
   });
 
-  it('xem trước 7 ngày, không lưu và hiện disclaimer', async () => {
+  it('xem trước 7 ngày gửi cấu hình nháp đang chỉnh, không lưu và hiện disclaimer', async () => {
     const user = userEvent.setup();
     let puts = 0;
-    renderPage(<CareRulesSection subjectId={SUBJECT.id} />, handler(() => { puts += 1; }));
+    let previewBody: unknown = null;
+    renderPage(<CareRulesSection subjectId={SUBJECT.id} />, (url, init) => {
+      const u = String(url);
+      if (u.endsWith('/previews')) {
+        previewBody = JSON.parse(String(init?.body ?? 'null'));
+        return mockResponse(careRulePreview('care_digest', '21:15'));
+      }
+      return handler(() => {
+        puts += 1;
+      })(url, init);
+    });
     const digest = card(await screen.findByRole('heading', { level: 3, name: 'Bản tin cuối ngày' }).then((h) => h.closest('article') as HTMLElement));
 
+    await user.click(digest.getByRole('checkbox', { name: 'Bật bản tin cuối ngày' }));
     await user.click(digest.getByRole('button', { name: 'Xem trước 7 ngày' }));
     const region = await digest.findByRole('region', { name: 'Lịch kiểm tra 7 ngày tới' });
+    expect(within(region).getByText('Bản xem trước chưa lưu')).toBeInTheDocument();
     expect(within(region).getAllByRole('listitem')).toHaveLength(7);
     expect(within(region).getByText(/không phải dự đoán sức khỏe/)).toBeInTheDocument();
+    expect(previewBody).toEqual({ enabled: true, time: '20:00' });
     expect(puts).toBe(0);
   });
 

@@ -24,6 +24,8 @@ import {
   type SubjectRow,
 } from '../database/schema';
 import { AuditService } from '../access/audit.service';
+import { ENV, loadEnv, type AppEnv } from '../config/env';
+import { listPushRecipientIds } from '../notifications/push-recipients';
 import { PolicyService } from '../policy/policy.service';
 import { MeasurementsService } from '../measurements/measurements.service';
 import { RemindersService } from '../reminders/reminders.service';
@@ -74,6 +76,7 @@ export class CareSchedulerService implements OnModuleInit, OnModuleDestroy {
     private readonly policy: PolicyService,
     private readonly measurements: MeasurementsService,
     private readonly reminders: RemindersService,
+    @Inject(ENV) private readonly env: AppEnv = loadEnv(),
   ) {}
 
   onModuleInit(): void {
@@ -461,6 +464,39 @@ export class CareSchedulerService implements OnModuleInit, OnModuleDestroy {
         .onConflictDoNothing()
         .returning({ id: notificationOutbox.id });
       created += rows.length;
+    }
+
+    // Kênh Web Push chăm sóc tùy chọn (cờ server + tùy chọn webPushCare của người nhận).
+    // Không ghi nội dung số đo vào dòng web_push; worker cũng ép thông điệp trung tính.
+    if (this.env.WEB_PUSH_ENABLED && recipients.length > 0) {
+      const pushRecipients = await listPushRecipientIds(this.db, recipients, 'care');
+      const pushTitle = kind === 'care_digest' ? 'Bản tin chăm sóc' : 'Nhắc chăm sóc';
+      const pushBody =
+        kind === 'care_digest'
+          ? 'Có bản tin chăm sóc cuối ngày — mở ứng dụng để xem.'
+          : 'Có nhắc vận động mới — mở ứng dụng để xem.';
+      for (const recipientUserId of pushRecipients) {
+        const pushDedupeKey = `care:${subjectId}:${date}:${recipientUserId}:web_push:${kind}`;
+        await this.db
+          .insert(notificationOutbox)
+          .values({
+            subjectId,
+            incidentId: null,
+            revision: null,
+            recipientUserId,
+            kind,
+            title: pushTitle,
+            body: pushBody,
+            channel: 'web_push',
+            status: 'pending',
+            attempts: 0,
+            nextAttemptAt: now,
+            dedupeKey: pushDedupeKey,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .onConflictDoNothing();
+      }
     }
     return created;
   }

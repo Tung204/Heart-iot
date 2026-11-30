@@ -42,6 +42,7 @@ describe('Tuỳ chọn thông báo và subscription Web Push', () => {
     expect(prefs.body).toEqual({
       inApp: true,
       webPush: false,
+      webPushCare: false,
       webPushAvailable: false,
       webPushPublicKey: null,
     });
@@ -50,6 +51,11 @@ describe('Tuỳ chọn thông báo và subscription Web Push', () => {
       .put('/api/v1/me/notification-preferences')
       .send({ webPush: true });
     expect(enable.status).toBe(409);
+
+    const enableCare = await owner.agent
+      .put('/api/v1/me/notification-preferences')
+      .send({ webPushCare: true });
+    expect(enableCare.status).toBe(409);
 
     const add = await owner.agent.post('/api/v1/me/push-subscriptions').send(SUBSCRIPTION);
     expect(add.status).toBe(409);
@@ -74,14 +80,24 @@ describe('Tuỳ chọn thông báo và subscription Web Push', () => {
     expect(enabled.body).toMatchObject({
       inApp: true,
       webPush: true,
+      webPushCare: false,
       webPushAvailable: true,
       webPushPublicKey: 'test-public',
+    });
+    const enabledCare = await owner.agent
+      .put('/api/v1/me/notification-preferences')
+      .send({ webPushCare: true });
+    expect(enabledCare.status).toBe(200);
+    expect(enabledCare.body).toMatchObject({
+      inApp: true,
+      webPush: true,
+      webPushCare: true,
     });
     const prefRows = await db
       .select()
       .from(notificationPreferences)
       .where(eq(notificationPreferences.userId, owner.session.user.id));
-    expect(prefRows[0]?.webPushEnabled).toBe(true);
+    expect(prefRows[0]).toMatchObject({ webPushEnabled: true, webPushCareEnabled: true });
 
     const added = await owner.agent
       .post('/api/v1/me/push-subscriptions')

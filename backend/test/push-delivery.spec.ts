@@ -58,7 +58,18 @@ describe('Worker gửi Web Push', () => {
     mockSetVapidDetails.mockReset();
   });
 
-  async function createFixture(webPushEnabled = true): Promise<PushFixture> {
+  async function createFixture(options: {
+    webPushEnabled?: boolean;
+    webPushCareEnabled?: boolean;
+    kind?: 'care_rule' | 'care_digest';
+    body?: string;
+  } = {}): Promise<PushFixture> {
+    const {
+      webPushEnabled = true,
+      webPushCareEnabled = true,
+      kind = 'care_rule',
+      body = 'Bước chân: 12 bước — không phải cảnh báo khẩn.',
+    } = options;
     const user = await registerUser(ctx.app, { displayName: 'Người nhận push' });
     const subject = (
       await db
@@ -69,6 +80,7 @@ describe('Worker gửi Web Push', () => {
     await db.insert(notificationPreferences).values({
       userId: user.session.user.id,
       webPushEnabled,
+      webPushCareEnabled,
     });
     const subscription = (
       await db
@@ -87,9 +99,9 @@ describe('Worker gửi Web Push', () => {
         .values({
           subjectId: subject.id,
           recipientUserId: user.session.user.id,
-          kind: 'care_rule',
+          kind,
           title: 'Nhắc uống thuốc',
-          body: 'Đã đến giờ uống thuốc.',
+          body,
           channel: 'web_push',
           status: 'pending',
           nextAttemptAt: new Date(),
@@ -105,9 +117,9 @@ describe('Worker gửi Web Push', () => {
     };
   }
 
-  it('gửi thành công → sent, cập nhật lastUsedAt, không lọt vào hộp thông báo in-app', async () => {
+  it('gửi thành công nhóm chăm sóc → nội dung trung tính không lộ số đo, có target điều hướng, cập nhật lastUsedAt', async () => {
     mockSendNotification.mockResolvedValue({ statusCode: 201 });
-    const fx = await createFixture();
+    const fx = await createFixture({ kind: 'care_digest', body: 'Nhịp tim 78 bpm, 120 bước chân' });
     const service = ctx.app.get(NotificationService);
 
     const result = await service.processPending(20);
@@ -116,10 +128,15 @@ describe('Worker gửi Web Push', () => {
     expect(mockSendNotification).toHaveBeenCalledTimes(1);
     const [subscription, payload, options] = mockSendNotification.mock.calls[0]!;
     expect(subscription.endpoint).toContain('push.example.test');
-    expect(JSON.parse(payload)).toMatchObject({
-      title: 'Nhắc uống thuốc',
-      body: 'Đã đến giờ uống thuốc.',
+    const parsedPayload = JSON.parse(payload);
+    expect(parsedPayload).toMatchObject({
+      title: 'Bản tin chăm sóc',
+      body: 'Có bản tin chăm sóc cuối ngày — mở ứng dụng để xem.',
+      url: `/app/care?subjectId=${fx.subjectId}`,
+      target: { kind: 'care', subjectId: fx.subjectId },
     });
+    expect(payload).not.toContain('78 bpm');
+    expect(payload).not.toContain('120 bước');
     expect(options).toMatchObject({ TTL: 3600, urgency: 'high' });
 
     const rows = await db.select().from(notificationOutbox).where(eq(notificationOutbox.id, fx.outboxId));
@@ -128,6 +145,18 @@ describe('Worker gửi Web Push', () => {
     const subs = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.id, fx.subscriptionId));
     expect(subs[0]?.lastUsedAt).not.toBeNull();
     expect((await service.listNotifications(fx.user.session.user.id)).items).toHaveLength(0);
+  });
+
+  it('chỉ bật webPush cảnh báo mà tắt webPushCare → nhóm chăm sóc bị supersede, không gửi push', async () => {
+    mockSendNotification.mockResolvedValue({ statusCode: 201 });
+    const fx = await createFixture({ webPushEnabled: true, webPushCareEnabled: false });
+    const service = ctx.app.get(NotificationService);
+
+    const result = await service.processPending(20);
+    expect(result).toMatchObject({ processed: 1, sent: 0, superseded: 1, failed: 0 });
+    expect(mockSendNotification).not.toHaveBeenCalled();
+    const rows = await db.select().from(notificationOutbox).where(eq(notificationOutbox.id, fx.outboxId));
+    expect(rows[0]?.status).toBe('superseded');
   });
 
   it('410 → xoá subscription và supersede row, không retry vô hạn', async () => {
@@ -144,7 +173,7 @@ describe('Worker gửi Web Push', () => {
     expect(subs).toHaveLength(0);
   });
 
-  it('lỗi tạm thời → pending + backoff; preference tắt → supersede, không gọi push', async () => {
+  it('lỗi tạm thời → pending + backoff; tắt webPushCare → supersede, không gọi push', async () => {
     mockSendNotification.mockRejectedValue({ statusCode: 503 });
     const fx = await createFixture();
     const service = ctx.app.get(NotificationService);
@@ -157,7 +186,7 @@ describe('Worker gửi Web Push', () => {
 
     await db
       .update(notificationPreferences)
-      .set({ webPushEnabled: false })
+      .set({ webPushCareEnabled: false })
       .where(eq(notificationPreferences.userId, fx.user.session.user.id));
     await db
       .update(notificationOutbox)

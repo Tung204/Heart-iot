@@ -53,13 +53,17 @@ export class NotificationSettingsService {
 
   async getPreferences(userId: string): Promise<NotificationPreferences> {
     const rows = await this.db
-      .select({ webPushEnabled: notificationPreferences.webPushEnabled })
+      .select({
+        webPushEnabled: notificationPreferences.webPushEnabled,
+        webPushCareEnabled: notificationPreferences.webPushCareEnabled,
+      })
       .from(notificationPreferences)
       .where(eq(notificationPreferences.userId, userId))
       .limit(1);
     return notificationPreferencesSchema.parse({
       inApp: true,
       webPush: rows[0]?.webPushEnabled ?? false,
+      webPushCare: rows[0]?.webPushCareEnabled ?? false,
       webPushAvailable: this.env.WEB_PUSH_ENABLED,
       webPushPublicKey: this.env.WEB_PUSH_ENABLED
         ? (this.env.WEB_PUSH_VAPID_PUBLIC_KEY ?? null)
@@ -71,16 +75,35 @@ export class NotificationSettingsService {
     userId: string,
     input: NotificationPreferencesUpdate,
   ): Promise<NotificationPreferences> {
-    if (input.webPush && !this.env.WEB_PUSH_ENABLED) {
+    if ((input.webPush === true || input.webPushCare === true) && !this.env.WEB_PUSH_ENABLED) {
       throw AppError.conflict('Web Push chưa được bật trên máy chủ.');
     }
+    const existingRows = await this.db
+      .select({
+        webPushEnabled: notificationPreferences.webPushEnabled,
+        webPushCareEnabled: notificationPreferences.webPushCareEnabled,
+      })
+      .from(notificationPreferences)
+      .where(eq(notificationPreferences.userId, userId))
+      .limit(1);
+    const nextWebPush = input.webPush ?? existingRows[0]?.webPushEnabled ?? false;
+    const nextWebPushCare = input.webPushCare ?? existingRows[0]?.webPushCareEnabled ?? false;
     const now = new Date();
     await this.db
       .insert(notificationPreferences)
-      .values({ userId, webPushEnabled: input.webPush, updatedAt: now })
+      .values({
+        userId,
+        webPushEnabled: nextWebPush,
+        webPushCareEnabled: nextWebPushCare,
+        updatedAt: now,
+      })
       .onConflictDoUpdate({
         target: notificationPreferences.userId,
-        set: { webPushEnabled: input.webPush, updatedAt: now },
+        set: {
+          webPushEnabled: nextWebPush,
+          webPushCareEnabled: nextWebPushCare,
+          updatedAt: now,
+        },
       });
     await this.audit.record({
       actorUserId: userId,
@@ -89,7 +112,7 @@ export class NotificationSettingsService {
       targetType: 'user',
       targetId: userId,
       outcome: 'success',
-      metadata: { webPush: input.webPush },
+      metadata: { webPush: nextWebPush, webPushCare: nextWebPushCare },
     });
     return this.getPreferences(userId);
   }

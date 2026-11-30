@@ -35,6 +35,16 @@ export const queryKeys = {
     ['subjects', id, 'care-rules', kind] as const,
   /** Tiền tố để invalidate cả hai quy tắc sau khi lưu. */
   careRulesAll: (id: string) => ['subjects', id, 'care-rules'] as const,
+  /** Chính sách leo thang cảnh báo của hồ sơ (V10a). */
+  alertPolicy: (id: string) => ['subjects', id, 'alert-policy'] as const,
+  /** Tuỳ chọn kênh thông báo của tài khoản (V10b). */
+  notificationPreferences: ['me', 'notification-preferences'] as const,
+  /** Danh sách thiết bị Web Push của tài khoản (V10b). */
+  pushSubscriptions: ['me', 'push-subscriptions'] as const,
+  /** Phạm vi trợ lý được/không được làm trên hồ sơ (V11a). */
+  assistantCapabilities: (id: string) => ['subjects', id, 'assistant', 'capabilities'] as const,
+  /** Danh sách nháp trợ lý còn hiệu lực của chủ hồ sơ (V11a). */
+  assistantDrafts: (id: string) => ['subjects', id, 'assistant', 'drafts'] as const,
   /** Phiếu đi khám theo khoảng ngày địa phương (YYYY-MM-DD). */
   visitReport: (id: string, params: { from?: string; to?: string }) =>
     ['subjects', id, 'visit-report', params.from ?? '', params.to ?? ''] as const,

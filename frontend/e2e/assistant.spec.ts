@@ -127,6 +127,9 @@ async function mockApi(page: Page) {
     const path = url.pathname;
     if (path === '/api/v1/me') return route.fulfill({ json: { user: USER } });
     if (path === '/api/v1/subjects') return route.fulfill({ json: { items: [SUBJECT] } });
+    if (path.endsWith('/assistant/drafts') && route.request().method() === 'GET') {
+      return route.fulfill({ json: [] });
+    }
     if (path.endsWith('/assistant/summary')) return route.fulfill({ json: SUMMARY });
     if (path.endsWith('/assistant/ask')) {
       answerCount += 1;

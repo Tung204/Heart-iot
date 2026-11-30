@@ -2,7 +2,7 @@
 
 > **Baseline v0.1:** danh sách màn hình gốc chưa bao gồm đầy đủ AI Workspace, theo dõi tác vụ và preview cấu hình. Yêu cầu mới về [AI và preview frontend](11-nen-tang-ai-va-cau-hinh-dong.md) vẫn là định hướng; phần đã triển khai được ghi ở mục “Hiện trạng giao diện v7” bên dưới.
 
-**Trạng thái 27/11/2026 (v7 ứng dụng + preview Connect):** giao diện ứng dụng sau đăng nhập giữ nguyên shell, nghiệp vụ và API. `/app` vẫn là **Hôm nay**, `/app/overview` là **Sức khỏe**, **nav chính 4 mục Hôm nay/Cảnh báo/Sức khỏe/Người thân**. Trang chủ `/` và `/login`, `/register` có **preview Connect được người dùng chấp nhận về hướng giao diện**: nền trắng lạnh/graphite, chữ sans-serif Be Vietnam Pro và điểm nhấn coral. Hero “Hiểu sức khỏe. Gần người thân.” đi cùng ảnh chụp ứng dụng desktop/mobile từ dữ liệu tổng hợp; tiếp theo là tab khám phá tính năng, sơ đồ chia sẻ quyền và FAQ. Hai trang tài khoản dùng sân khấu sản phẩm bên trái và form bên phải trên desktop; mobile ưu tiên form. Chuyển động gồm entrance và phối cảnh ảnh theo cuộn trên desktop; mobile/reduced-motion giữ flow thường. Luồng phiên, validation, CTA, `next` an toàn, quyền và nội dung giới hạn an toàn không đổi. Các route mời và toàn bộ `/app` không nằm trong phạm vi preview này. Thiết kế kỹ thuật v0.1 vẫn là đề xuất chưa được giảng viên duyệt; chưa triển khai PWA/native/Web Push và chưa kiểm khả dụng với người cao tuổi/người chăm sóc thật.
+**Trạng thái 30/11/2026 (v7 ứng dụng V9.2–V11a + preview Connect):** giao diện ứng dụng sau đăng nhập giữ nguyên hệ thiết kế v7, shell 4 mục (**Hôm nay / Cảnh báo / Sức khỏe / Người thân**) và các bất biến an toàn, đồng thời bổ sung bản triển khai hoàn chỉnh cho **V9.2** (xem trước cấu hình nháp chưa lưu trên `/app/care`, deep link `?subjectId=`), **V10a** (tab **Nhắc lại cảnh báo** `/app/alerts?view=policy`, chi tiết `deliveries` trong `/app/alerts/:id`, phân loại thông báo leo thang/chăm sóc trong hộp thông báo), **V10b** (Service Worker `frontend/public/sw.js` và khối **Thông báo trình duyệt** trong `/app/settings#notifications` với hai công tắc tách biệt khẩn/chăm sóc, tự dọn subscription khi đăng xuất) và **V11a / FR-21** (tạo/sửa/xác nhận/hủy nháp lịch nhắc và nháp việc bảo trì kèm bảng ranh giới `can/cannot` trên `/app`). Trang chủ `/` và `/login`, `/register` giữ phương án **preview Connect** đã được người dùng chấp nhận về hướng giao diện (27/11/2026). Thiết kế kỹ thuật v0.1 vẫn là đề xuất chưa được giảng viên duyệt; Web Push là kênh phụ (mới kiểm đăng ký `/sw.js` + `showNotification` trên Chromium local, chưa kiểm nhận push thật qua FCM/APNs khi đóng trình duyệt) và chưa kiểm khả dụng với người cao tuổi/người chăm sóc thật.
 
 ## Nguyên tắc trình bày
 
@@ -37,15 +37,17 @@
 | `*` (ngoài `/app`) | 404 công khai | Báo đường dẫn sai và đường về | — |
 | `/app`, `/app/assistant` | Hôm nay | Một câu trạng thái, hành động chính, ô hỏi trợ lý | Chọn từ danh sách |
 | `/app/alerts` | Cảnh báo | Danh sách cảnh báo đang mở/đã đóng | Chọn từ danh sách |
-| `/app/alerts?view=notifications` | Hộp thông báo | Thông báo trong ứng dụng của toàn tài khoản | Không có |
-| `/app/alerts/:id` | Chi tiết cảnh báo | Xác nhận/đóng, gọi liên hệ khẩn cấp | Ghim theo id |
+| `/app/alerts?view=notifications` | Hộp thông báo | Thông báo trong ứng dụng của toàn tài khoản (cảnh báo, nhắc lại, nhắc chăm sóc, bản tin) | Không có |
+| `/app/alerts?view=policy` | Nhắc lại cảnh báo | Chính sách leo thang cảnh báo `open` (chỉ chủ hồ sơ, xem trước trước khi lưu) | Chọn từ danh sách |
+| `/app/alerts/:id` | Chi tiết cảnh báo | Xác nhận/đóng, gọi liên hệ khẩn cấp, chi tiết `deliveries` theo người nhận | Ghim theo id |
+| `/app/care` | Nhắc chăm sóc | Nhắc hôm nay, tổng hợp tuân thủ 7/30 ngày, quy tắc nhắc chủ động (chủ hồ sơ); nhận `?subjectId=` | Chọn từ danh sách |
 | `/app/overview` | Sức khỏe | Tổng hợp hôm nay, xu hướng 7/14/30 ngày | Chọn từ danh sách |
 | `/app/history` | Lịch sử đo | Chuỗi đo theo khoảng, khoảng thiếu, CSV | Chọn từ danh sách |
 | `/app/subjects` | Người thân | Danh sách hồ sơ có quyền, tạo/sửa, lưu trữ | Danh sách nhiều hồ sơ |
 | `/app/subjects/:id/share` | Chia sẻ và liên hệ | Mời/thu hồi quyền, liên hệ khẩn cấp | Ghim theo id |
 | `/app/devices` | Thiết bị | Kết nối, pin, gắn/gỡ thiết bị | Chọn từ danh sách |
 | `/app/tasks` | Công việc bảo trì | Việc đang mở/đã đóng, tạo và đóng việc | Danh sách nhiều hồ sơ |
-| `/app/settings` | Tài khoản | Tên hiển thị, mật khẩu, phiên đăng nhập | Không có |
+| `/app/settings` | Tài khoản | Tên hiển thị, mật khẩu, phiên đăng nhập và Thông báo trình duyệt (`#notifications`) | Không có |
 | `/app/admin` | Quản trị | 5 mục: Tổng quan/Người dùng/Thiết bị/Chính sách/Nhật ký | Không có |
 | `/app/studio`, `/app/studio/:id`, `/app/studio/:id/data` | Studio | Danh sách view, soạn → xem trước → công bố, dữ liệu đã công bố | Không có (chỉ breadcrumb) |
 | `/app/*` | 404 trong khung | Báo route sai, giữ nav và menu tài khoản | Không có |
@@ -65,15 +67,17 @@
 
 - H1 “Hôm nay”. Dải trạng thái (`aria-label="Trạng thái hôm nay"`) nêu **một** việc cần làm trước: cảnh báo đang mở (kèm “Xem cảnh báo”/Gọi liên hệ), thiết bị ngoại tuyến (kèm “Kiểm tra thiết bị”), hoặc tín hiệu an toàn khi mọi thứ bình thường. Có thể có một dòng phụ cho tín hiệu thứ hai (ví dụ thiết bị mất kết nối trong khi dải chính là cảnh báo).
 - Khối **“Hỏi trợ lý AI”** với nhãn “Câu hỏi về {tên hồ sơ}”, composer + nút Gửi và 3 gợi ý (Nhịp tim tuần này / Cảnh báo đang mở / Pin thiết bị). Bấm gợi ý chỉ điền câu hỏi, không tự gửi. Hội thoại chỉ xuất hiện sau lượt hỏi đầu tiên.
+- **Nháp hành động có kiểm soát (V11a / FR-21):** giữ bố cục v7 gọn nhẹ; chủ hồ sơ có hai nút mở form tạo **Nháp lịch nhắc** (hỗ trợ parser câu tiếng Việt đơn giản hoặc nhập biểu mẫu thủ công) và **Nháp việc bảo trì** (biểu mẫu có cấu trúc chọn thiết bị đang gắn), kèm nút gợi ý 1 chạm *“Tạo nháp lịch nhắc từ câu này”* khi gõ câu nhắc trong ô hỏi. Các nháp còn hạn tự khôi phục sau reload qua `GET /subjects/:id/assistant/drafts`; mỗi nháp hiển thị nhãn **Nháp chưa lưu**, giờ hết hạn và ba thao tác **Xác nhận lưu / Sửa nháp (`PATCH`) / Hủy nháp** — tuyệt đối không ghi dữ liệu nghiệp vụ trước khi người dùng xác nhận. Khối `<details>` **“Trợ lý có thể và không thể làm gì”** tải lười từ `GET /subjects/:id/assistant/capabilities` cho cả chủ hồ sơ lẫn người thân (không gọi endpoint ghi khi không phải chủ hồ sơ).
 - Mỗi câu trả lời mang badge nguồn (**AI** hoặc **Tóm tắt theo mẫu** khi chưa cấu hình provider), nhãn “Dữ liệu mô phỏng” khi số liệu là tổng hợp, disclaimer, và danh sách nguồn số liệu kèm thời điểm.
 - Thiếu quyền xem số đo → 403 hiển thị trạng thái quyền và khóa gửi; `RATE_LIMITED` có câu riêng; lỗi khác hiện thông điệp kèm nút thử lại của form. Đổi hồ sơ xóa hội thoại cũ và bỏ phản hồi về muộn.
 - Cuối trang: link “Sức khỏe 7 ngày →” và dòng giới hạn “Dữ liệu mô phỏng · không thay thế cấp cứu.”
 
-### Cảnh báo — `/app/alerts` và hộp thông báo
+### Cảnh báo — `/app/alerts`, hộp thông báo và nhắc lại cảnh báo
 
-- H1 “Cảnh báo” + câu “Cảnh báo chỉ cập nhật khi ứng dụng đang mở.” Hai tab dạng liên kết: **Cảnh báo** và **Thông báo đã nhận** (kèm số chưa đọc, đọc được bằng trình đọc màn hình).
+- H1 “Cảnh báo” + câu giới hạn kênh chính trong ứng dụng (kèm đường sang cài đặt Web Push ở `/app/settings#notifications`). Hai tab dạng liên kết cho mọi vai trò (**Cảnh báo**, **Thông báo đã nhận** kèm số chưa đọc) và tab thứ ba **Nhắc lại cảnh báo** (`?view=policy`) chỉ hiện cho chủ hồ sơ (giữ bộ chọn hồ sơ trên H1).
 - Tab cảnh báo lọc **Đang mở / Đã đóng**; mỗi hàng mở chi tiết. Ứng viên quá hạn hiện “Chưa xác định”, không tự chuyển thành an toàn.
-- **Hộp thông báo `?view=notifications`:** phạm vi **toàn tài khoản**, gộp mọi hồ sơ người xem có quyền nhận cảnh báo. Thao tác duy nhất ở đây là **đánh dấu đã đọc** (tối ưu trước, hoàn lại nếu lỗi); **không** xác nhận/đóng cảnh báo, không phải tab “Đã đóng”. Mỗi hàng mở đúng `incidentId` của thông báo, không dùng hồ sơ đang chọn. Chưa đọc/đã đọc phân biệt bằng chữ, không chỉ bằng chấm màu.
+- **Hộp thông báo `?view=notifications`:** phạm vi **toàn tài khoản**, gộp mọi hồ sơ người xem có quyền tương ứng. Phân biệt rõ nhãn **Nhắc lại cảnh báo** (`escalation`), **Nhắc vận động** (`care_rule`), **Bản tin cuối ngày** (`care_digest`) và cảnh báo ban đầu; mục chăm sóc/bản tin dẫn tới `/app/care?subjectId=...`, mục cảnh báo mở đúng `incidentId`. Thao tác duy nhất ở đây là **đánh dấu đã đọc** (tối ưu trước, hoàn lại nếu lỗi); **không** xác nhận/đóng cảnh báo.
+- **Nhắc lại cảnh báo `?view=policy` (V10a):** cấu hình các mốc nhắc lại (tối đa 3 bậc tăng dần, chỉ áp dụng cho cảnh báo `open`, không áp dụng giờ yên tĩnh cho cảnh báo khẩn). Bắt buộc bấm **Xem trước chính sách** (`POST .../alert-policy/previews` với cấu hình nháp chưa lưu, không ghi DB) trước khi lưu khi bật chính sách; hiển thị danh sách người nhận hiện tại và cảnh báo khi không có người nhận.
 - Thiếu `canReceiveAlerts` → câu nghiệp vụ thay cho danh sách, không gọi API cảnh báo.
 
 ### Chi tiết cảnh báo — `/app/alerts/:id`
@@ -81,6 +85,7 @@
 - Trạng thái, loại sự kiện, mốc thời gian (giờ xảy ra và giờ nhận nếu khác nhau), người đã xác nhận và lịch sử thao tác.
 - **Liên hệ khẩn cấp đứng trước thao tác đổi trạng thái** trong cây DOM để nút Gọi thấy được trong viewport đầu trên mobile; số có `tel:`.
 - “Tôi đang hỗ trợ” (xác nhận) và “Đóng cảnh báo” (nhập lý do) gửi kèm `expectedVersion`; 409 hiện thông báo “Cảnh báo đã thay đổi ở nơi khác” và tải lại, không tự ghi đè.
+- **Người nhận cảnh báo (`deliveries`, V10a):** mỗi người nhận hiển thị một dòng tóm tắt kênh/thời điểm gửi hoặc đọc gần nhất và khối `<details>` mở ra chi tiết từng lần gửi (ban đầu/nhắc lại bậc N, kênh `Trong ứng dụng` / `Web Push`, trạng thái gửi/thử lại/lỗi, thời điểm gửi/đọc).
 - Ghi chú khi cảnh báo bắt đầu trước mốc chia sẻ quyền: không lộ lịch sử trước mốc.
 
 ### Sức khỏe — `/app/overview`
@@ -109,8 +114,9 @@
 
 ### Nhắc chăm sóc — `/app/care`
 
-- Vào từ link **Nhắc chăm sóc** ở header Người thân hoặc thẻ **Nhắc hôm nay** trên Hôm nay (tối đa 3 việc chưa đánh dấu, có nút Đã thực hiện tại chỗ). Không thêm mục vào nav chính.
-- Chủ hồ sơ tạo/sửa/xoá lịch: loại (Thuốc/Sinh hoạt/Đo chỉ số/Khác), tiêu đề, ghi chú, 1–6 giờ, thứ trong tuần, khoảng ngày, bật/tắt. Người thân có `canViewMeasurements` xem và đánh dấu **Đã thực hiện/Bỏ qua/Hoàn tác**, không sửa lịch.
+- Vào từ link **Nhắc chăm sóc** ở header Người thân, từ thẻ **Nhắc hôm nay** trên Hôm nay (tối đa 3 việc chưa đánh dấu, có nút Đã thực hiện tại chỗ), hoặc deep link `/app/care?subjectId=...` từ hộp thông báo chăm sóc/bản tin. Không thêm mục vào nav chính.
+- Chủ hồ sơ tạo/sửa/lưu trữ lịch: loại (Thuốc/Sinh hoạt/Đo chỉ số/Khác), tiêu đề, ghi chú, 1–6 giờ, thứ trong tuần, khoảng ngày, bật/tắt; xác nhận lưu trữ nêu rõ vẫn giữ lịch sử đã ghi nhận (lưu trữ mềm). Người thân có `canViewMeasurements` xem tổng hợp tuân thủ 7/30 ngày và đánh dấu **Đã thực hiện/Bỏ qua/Hoàn tác**, không sửa lịch.
+- **Nhắc chủ động (V9.2, chỉ chủ hồ sơ):** hai thẻ **Nhắc vận động nhẹ** và **Bản tin cuối ngày** hỗ trợ bấm **Xem trước 7 ngày** trực tiếp trên cấu hình nháp đang chỉnh mà chưa cần lưu vào hệ thống (`POST .../care-rules/:kind/previews`), gắn nhãn *“Bản xem trước chưa lưu”* và luôn giữ nhắc nhẹ tách biệt với cảnh báo khẩn.
 - Thẻ nhắc trên Hôm nay và trang Nhắc chăm sóc đều ghi “Chỉ là nhắc việc bạn tự đặt, không thay tư vấn y tế.”; không có gợi ý liều hay nội dung chẩn đoán. Đây là phần web của FR-15; thiết bị chưa rung/kêu và chưa gửi xác nhận ngược.
 
 ### Chia sẻ và liên hệ — `/app/subjects/:id/share`
@@ -133,8 +139,9 @@
 
 ### Tài khoản — `/app/settings`
 
-- H1 “Tài khoản”, ba khối: **Tên của bạn**, **Mật khẩu**, **Phiên đăng nhập**. Tài khoản đăng nhập và người được theo dõi là hai thực thể khác nhau nên trang này không có dòng ngữ cảnh hồ sơ và không hiện dữ liệu sức khỏe.
+- H1 “Tài khoản”, bốn khối: **Tên của bạn**, **Mật khẩu**, **Phiên đăng nhập**, và **Thông báo trình duyệt** (`#notifications`, V10b). Tài khoản đăng nhập và người được theo dõi là hai thực thể khác nhau nên trang này không có dòng ngữ cảnh hồ sơ và không hiện dữ liệu sức khỏe.
 - Phiên hiện tại có nhãn “Thiết bị này”; phiên khác thu hồi được (có xác nhận). Đổi mật khẩu giữ phiên hiện tại và thu hồi phiên khác.
+- **Thông báo trình duyệt (`#notifications`, V10b):** luôn nhấn mạnh kênh trong ứng dụng (In-app) luôn bật và là kênh chính. Hiển thị trung thực các trạng thái máy chủ chưa bật cờ `WEB_PUSH_ENABLED`, trình duyệt không hỗ trợ, quyền thông báo bị từ chối, hoặc sẵn sàng đăng ký. Tách hai công tắc độc lập: **Cảnh báo khẩn và nhắc lại** (`webPush`) và **Nhắc vận động và bản tin cuối ngày** (`webPushCare`, mặc định tắt, nội dung thông báo trên trình duyệt chỉ là câu ngắn trung tính để không lộ số đo trên màn hình khóa). Cho phép đăng ký/hủy đăng ký trình duyệt hiện tại qua `frontend/public/sw.js` và xem/xóa danh sách thiết bị đã đăng ký (`endpointHost`). Khi người dùng đăng xuất, ứng dụng tự dọn best-effort subscription của trình duyệt hiện tại trước `POST /auth/logout` để tránh rò cảnh báo hoặc xung đột 409 trên máy dùng chung.
 
 ### Quản trị — `/app/admin`
 
@@ -181,7 +188,7 @@ Dữ liệu telemetry trong demo là tổng hợp (`source=simulator`, `is_synth
 | Nhận cảnh báo trễ | Hiển thị giờ xảy ra nếu biết và giờ nhận; nêu chưa rõ tình trạng hiện tại |
 | Candidate thiếu kết quả | “Chưa xác định” trong tab Đã đóng; giữ trong lịch sử kỹ thuật, không tự chuyển thành an toàn |
 | Cảnh báo bắt đầu trước mốc chia sẻ | Hiển thị trạng thái an toàn hiện tại kèm ghi chú “Bắt đầu trước khi bạn được chia sẻ quyền”; không lộ lịch sử trước mốc |
-| Kênh thông báo lỗi | Hộp cảnh báo vẫn lưu; badge cảnh báo đang mở và banner thông báo mới là tín hiệu trong ứng dụng, chưa hiển thị trạng thái gửi/đang thử/hết lượt của kênh ngoài |
+| Kênh thông báo lỗi | Hộp cảnh báo vẫn lưu; badge cảnh báo đang mở và banner thông báo mới là tín hiệu trong ứng dụng; chi tiết cảnh báo `/app/alerts/:id` hiển thị trạng thái gửi/đang thử/lỗi theo từng kênh (`Trong ứng dụng`, `Web Push`) trong danh sách `deliveries` |
 | Không được chia sẻ số đo | Sức khỏe/Lịch sử hiện “Chủ hồ sơ không chia sẻ số đo”; cảnh báo vẫn hiển thị nếu có `canReceiveAlerts`; không hiện số 0 giả |
 | AI lỗi hoặc bị tắt | Chỉ số và cảnh báo vẫn dùng được; cung cấp tóm tắt theo mẫu nếu đủ dữ liệu |
 
@@ -189,7 +196,7 @@ Dữ liệu telemetry trong demo là tổng hợp (`source=simulator`, `is_synth
 
 Nút hủy/SOS trên thiết bị cần thao tác dễ phân biệt. Giao diện dùng chữ rõ, nhãn có nghĩa, không dùng màu là tín hiệu duy nhất, điều hướng bàn phím và bố cục thích ứng. Cần thử nhiệm vụ thực tế để kết luận phù hợp với người cao tuổi; không coi thiết kế đẹp là bằng chứng sử dụng tốt.
 
-Thông báo ở màn hình khóa chỉ chứa nội dung tối thiểu theo lựa chọn chia sẻ, không đưa toàn bộ chỉ số sức khỏe. Nếu thêm Web Push, xin quyền tại thời điểm người dùng chọn nhận thông báo và kiểm chính nền tảng mục tiêu. Chưa có bằng chứng app đóng vẫn nhận được thông báo.
+Thông báo ở màn hình khóa chỉ chứa nội dung tối thiểu theo lựa chọn chia sẻ, không đưa toàn bộ chỉ số sức khỏe. Với Web Push (V10b), quyền chỉ được xin khi người dùng chủ động bật/đăng ký tại `/app/settings#notifications`, tách công tắc khẩn (`webPush`) và chăm sóc (`webPushCare`, mặc định tắt, nội dung trung tính). Đã kiểm đăng ký Service Worker `/sw.js` và `showNotification` trên Chromium cục bộ; chưa kiểm đẩy thật qua FCM/APNs trên HTTPS production hay khi đóng trình duyệt trên mọi nền tảng.
 
 ## Bản xem trước hiện hành: Connect, ngày 27/11/2026
 
@@ -321,8 +328,9 @@ Giới hạn: chưa có thử khả dụng với người cao tuổi/người ch
 | Sức khỏe, Lịch sử đo | `reports/qa/evidence/v7-h/` | ảnh 24 giờ/30 ngày, 4 cỡ chữ |
 | Người thân, Chia sẻ và liên hệ, Thiết bị, Công việc, Tài khoản | `reports/qa/evidence/v7-r/` | ảnh 4 cỡ + ảnh trạng thái xác nhận/thu hồi/tạo form |
 | Quản trị, Studio | `reports/qa/evidence/v7-a/` | ảnh 5 tab quản trị và 3 trang Studio, 4 cỡ chữ |
+| V9.2–V11a (Nhắc chủ động, Nhắc lại cảnh báo, Deliveries, Web Push, Nháp trợ lý) | `reports/qa/evidence/v9-v11a-ui/` | 10 ảnh 1280×800 và 390×844 (ngày 30/11/2026); [checks.json](../reports/qa/evidence/v9-v11a-ui/checks.json) (0 tràn ngang, 1 H1, 0 lỗi console, kết quả kiểm `/sw.js` trên Chromium) |
 
-Ảnh chứng minh bố cục tại thời điểm chụp, **không** thay cho kiểm khả dụng với người cao tuổi/người chăm sóc thật, kiểm Firefox/WebKit, thiết bị thật hay AI provider thật.
+Ảnh chứng minh bố cục tại thời điểm chụp, **không** thay cho kiểm khả dụng với người cao tuổi/người chăm sóc thật, kiểm đẩy Web Push thật qua FCM/APNs trên thiết bị thật hay AI provider thật.
 
 ## Lịch sử giao diện trước v7
 
@@ -332,6 +340,6 @@ Các vòng v2 (thêm cài đặt tài khoản, xu hướng, liên hệ khẩn c�
 
 - Toàn bộ telemetry/nhịp tim/bước chân trong demo là dữ liệu tổng hợp, không phải đo từ người thật.
 - Không có firmware ESP32, cảm biến, BOM hay số liệu độ chính xác té ngã; các màn hình cảnh báo chỉ phản ánh sự kiện do simulator gửi.
-- Không có Web Push/PWA/native hay thông báo khi đóng trình duyệt; cảnh báo chỉ cập nhật khi trang đang mở và còn kết nối.
-- Không có dịch vụ AI mặc định; khi chưa cấu hình provider, trợ lý trả tóm tắt theo mẫu và ghi rõ là fallback.
-- Không có xóa cứng; retention mới ở backend (có API preview chỉ đọc) và chưa có màn hình cấu hình, không có màn hình xem vùng cách ly ingest, không có form tạo thiết bị trong quản trị, không có báo cáo PDF (đã đưa vào kế hoạch mở rộng `FR-16`, chưa triển khai) và chưa có kiểm khả dụng với người cao tuổi.
+- Chưa có ứng dụng di động native (FCM/APNs) hay bằng chứng Web Push hoạt động khi đóng trình duyệt qua push service thật trên mọi nền tảng; kênh chính vẫn là trong ứng dụng, Web Push mới kiểm đăng ký `/sw.js` + `showNotification` trên Chromium cục bộ và kiểm luồng API/UI bằng PushManager giả lập.
+- Không có dịch vụ AI mặc định; khi chưa cấu hình provider, trợ lý trả tóm tắt theo mẫu và ghi rõ là fallback; tạo nháp lịch nhắc từ văn bản dùng parser rule-based giới hạn, không gọi LLM.
+- Không có xóa cứng; retention mới ở backend (có API preview chỉ đọc) và chưa có màn hình cấu hình, không có màn hình xem vùng cách ly ingest, không có form tạo thiết bị trong quản trị, chưa có file PDF tải trực tiếp (mới có bản in A4 `/app/history/report`) và chưa có kiểm khả dụng với người cao tuổi.

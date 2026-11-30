@@ -280,7 +280,7 @@ describe('CarePage — tạo/sửa/xoá', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Xoá lịch nhắc Uống thuốc huyết áp' }),
     );
-    expect(screen.getByText(/Xoá lịch nhắc này\?/)).toBeInTheDocument();
+    expect(screen.getByText(/Lưu trữ lịch nhắc này\?/)).toBeInTheDocument();
     expect(calls).toHaveLength(0);
 
     await user.click(screen.getByRole('button', { name: 'Xác nhận xoá' }));

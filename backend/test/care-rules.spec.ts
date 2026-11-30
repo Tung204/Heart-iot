@@ -164,4 +164,41 @@ describe('Quy tắc chăm sóc (V9.2)', () => {
     expect((await caregiver.agent.put(url('care_digest')).send({ enabled: false, time: '20:00' })).status).toBe(403);
     expect((await caregiver.agent.post(`${url('care_digest')}/previews`)).status).toBe(403);
   });
+
+  it('preview nhận cấu hình nháp trong body không ghi DB và chặn nháp sai bằng 422', async () => {
+    const before = await db
+      .select({ id: subjectRules.id })
+      .from(subjectRules)
+      .where(eq(subjectRules.subjectId, subjectId));
+
+    const draftPreview = await owner.agent.post(`${url('inactivity')}/previews`).send({
+      enabled: true,
+      weekdays: [1, 3, 5],
+      windowStart: '08:00',
+      windowEnd: '16:30',
+      minSteps: 80,
+      graceMinutes: 15,
+    });
+    expect(draftPreview.status).toBe(200);
+    expect(draftPreview.body.kind).toBe('inactivity');
+    expect(draftPreview.body.days).toHaveLength(7);
+    expect(draftPreview.body.days.some((day: { time: string; applies: boolean }) => day.applies && day.time === '16:30')).toBe(true);
+    expect(draftPreview.body.days.some((day: { applies: boolean }) => !day.applies)).toBe(true);
+
+    const invalidDraft = await owner.agent.post(`${url('inactivity')}/previews`).send({
+      enabled: true,
+      weekdays: [1],
+      windowStart: '19:00',
+      windowEnd: '09:00',
+      minSteps: 50,
+      graceMinutes: 30,
+    });
+    expect(invalidDraft.status).toBe(422);
+
+    const after = await db
+      .select({ id: subjectRules.id })
+      .from(subjectRules)
+      .where(eq(subjectRules.subjectId, subjectId));
+    expect(after).toHaveLength(before.length);
+  });
 });

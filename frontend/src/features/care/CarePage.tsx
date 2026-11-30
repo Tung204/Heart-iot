@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type {
   CreateReminderInput,
   ReminderOccurrence,
@@ -16,7 +16,7 @@ import { PageLoader } from '../../components/PageLoader';
 import { StatusPill } from '../../components/StatusPill';
 import { formatDateTime } from '../../lib/format';import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
-import { useActiveSubject } from '../subjects/selection';
+import { setActiveSubjectId, useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
 import {
   REMINDER_STATUS_LABELS,
@@ -190,7 +190,18 @@ function TodayOccurrences({
  * - Nội dung tự do, không gợi ý liều/lịch y khoa.
  */
 export function CarePage() {
+  const [searchParams] = useSearchParams();
   const subjects = useSubjects();
+  const requestedSubjectId = searchParams.get('subjectId');
+
+  // Đi từ hộp thông báo hoặc Web Push: chọn đúng hồ sơ nếu nằm trong quyền xem.
+  useEffect(() => {
+    if (!requestedSubjectId || !subjects.data) return;
+    if (subjects.data.some((item) => item.id === requestedSubjectId)) {
+      setActiveSubjectId(requestedSubjectId);
+    }
+  }, [requestedSubjectId, subjects.data]);
+
   const activeSubject = useActiveSubject(subjects.data);
   const queryClient = useQueryClient();
 
@@ -517,7 +528,8 @@ export function CarePage() {
                               aria-label={`Xác nhận xoá ${reminder.title}`}
                             >
                               <p className="care-confirm__text">
-                                Xoá lịch nhắc này? Các đánh dấu đã ghi của lịch cũng bị xoá.
+                                Lưu trữ lịch nhắc này? Lịch sẽ ngừng nhắc nhưng các đánh dấu đã ghi
+                                vẫn được giữ trong tổng hợp.
                               </p>
                               <div className="care-confirm__actions">
                                 <Button

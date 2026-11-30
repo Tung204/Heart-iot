@@ -1067,9 +1067,13 @@ paths['/subjects/{id}/alert-policy/previews'] = {
   post: {
     tags: ['Policies'],
     operationId: 'previewAlertPolicy',
-    summary: 'Xem trước mốc/người nhận, không ghi DB',
+    summary: 'Xem trước mốc/người nhận cho bản nháp hoặc bản đã lưu, không ghi DB',
     parameters: [subjectParam],
-    responses: { 200: ok(ref('AlertPolicyPreview')), ...auth(), 404: notFound() },
+    requestBody: {
+      required: false,
+      content: { 'application/json': { schema: ref('AlertEscalationConfig') } },
+    },
+    responses: { 200: ok(ref('AlertPolicyPreview')), ...auth(), 404: notFound(), 422: validation() },
   },
 };
 
@@ -1101,8 +1105,12 @@ paths['/subjects/{id}/care-rules/{kind}/previews'] = {
   post: {
     tags: ['Policies'],
     operationId: 'previewCareRule',
-    summary: 'Xem trước 7 ngày áp dụng, không ghi DB',
+    summary: 'Xem trước 7 ngày áp dụng cho bản nháp hoặc bản đã lưu, không ghi DB',
     parameters: [subjectParam, pathEnum('kind', ['inactivity', 'care_digest'])],
+    requestBody: {
+      required: false,
+      content: { 'application/json': { schema: ref('CareRuleConfig') } },
+    },
     responses: { 200: ok(ref('CareRulePreview')), ...auth(), 404: notFound(), 422: validation() },
   },
 };
@@ -1140,9 +1148,9 @@ paths['/me/notification-preferences'] = {
   put: {
     tags: ['Notifications'],
     operationId: 'updateNotificationPreferences',
-    summary: 'Bật/tắt Web Push; in-app luôn bật',
+    summary: 'Bật/tắt Web Push cảnh báo khẩn và chăm sóc; in-app luôn bật',
     requestBody: body('NotificationPreferencesUpdate'),
-    responses: { 200: ok(ref('NotificationPreferences')), ...auth(), 422: validation() },
+    responses: { 200: ok(ref('NotificationPreferences')), ...auth(), 409: conflict(), 422: validation() },
   },
 };
 

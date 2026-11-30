@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { resolveAlertSchema, type ResolveAlert } from '@heart-iot/contracts/incidents';
+import {
+  resolveAlertSchema,
+  type IncidentDelivery,
+  type ResolveAlert,
+} from '@heart-iot/contracts/incidents';
 import { RESOLUTION_OUTCOMES } from '@heart-iot/contracts/incidents';
 import { Alert } from '../../components/Alert';
 import { Button, ButtonLink } from '../../components/Button';
@@ -34,6 +38,80 @@ const OUTCOME_LABELS: Record<string, string> = {
   false_alarm: 'Báo động nhầm',
   other: 'Khác',
 };
+
+const DELIVERY_KIND_LABELS: Record<IncidentDelivery['kind'], string> = {
+  alert: 'Cảnh báo ban đầu',
+  escalation: 'Nhắc lại cảnh báo',
+  update: 'Cập nhật trạng thái',
+  care_rule: 'Nhắc chăm sóc',
+  care_digest: 'Bản tin chăm sóc',
+};
+
+const DELIVERY_CHANNEL_LABELS: Record<IncidentDelivery['channel'], string> = {
+  in_app: 'Trong ứng dụng',
+  web_push: 'Web Push',
+};
+
+function describeDeliveryStatus(delivery: IncidentDelivery): string {
+  if (delivery.readAt) return `Đã đọc lúc ${formatDateTime(delivery.readAt)}`;
+  switch (delivery.status) {
+    case 'sent':
+      return delivery.sentAt ? `Đã gửi lúc ${formatDateTime(delivery.sentAt)}` : 'Đã gửi';
+    case 'pending':
+      return delivery.attempts > 0 ? `Đang chờ thử lại (lần ${delivery.attempts})` : 'Đang chờ gửi';
+    case 'sending':
+      return 'Đang gửi';
+    case 'failed':
+      return `Gửi lỗi (${delivery.attempts} lần)`;
+    case 'superseded':
+      return delivery.supersededAt
+        ? `Đã dừng lúc ${formatDateTime(delivery.supersededAt)}`
+        : 'Đã dừng (không cần gửi nữa)';
+  }
+}
+
+/** Tóm tắt một dòng trạng thái gửi cho từng người nhận (V10a). */
+function summarizeDeliveries(deliveries: IncidentDelivery[] | undefined): string {
+  if (!deliveries || deliveries.length === 0) {
+    return 'Chưa ghi nhận lượt gửi thông báo.';
+  }
+  const parts: string[] = [];
+  const readDeliveries = deliveries
+    .filter((item): item is IncidentDelivery & { readAt: string } => Boolean(item.readAt))
+    .sort((a, b) => Date.parse(b.readAt) - Date.parse(a.readAt));
+  const sentDeliveries = deliveries.filter((item) => item.status === 'sent');
+  const failedCount = deliveries.filter((item) => item.status === 'failed').length;
+  const pendingCount = deliveries.filter(
+    (item) => item.status === 'pending' || item.status === 'sending',
+  ).length;
+  const escalationSent = sentDeliveries.filter((item) => item.kind === 'escalation').length;
+
+  if (readDeliveries[0]) {
+    parts.push(`Đã đọc lúc ${formatDateTime(readDeliveries[0].readAt)}`);
+  } else if (sentDeliveries.length > 0) {
+    const channels = [...new Set(sentDeliveries.map((item) => DELIVERY_CHANNEL_LABELS[item.channel]))];
+    const latestSent = sentDeliveries
+      .map((item) => item.sentAt)
+      .filter((value): value is string => Boolean(value))
+      .sort()
+      .pop();
+    parts.push(
+      `Đã gửi (${channels.join(', ')})${latestSent ? ` lúc ${formatDateTime(latestSent)}` : ''}`,
+    );
+  } else if (pendingCount > 0) {
+    parts.push('Đang chờ gửi thông báo');
+  } else if (failedCount === 0) {
+    parts.push('Các lượt gửi đã dừng (đã có người xử lý hoặc thay đổi quyền)');
+  }
+
+  if (escalationSent > 0) {
+    parts.push(`đã nhắc lại ${escalationSent} lần`);
+  }
+  if (failedCount > 0) {
+    parts.push(`${failedCount} lượt gửi lỗi`);
+  }
+  return parts.join(' · ');
+}
 
 /** Lý do xung đột 409 hiển thị thân thiện, kèm nút tải lại. */
 function ConflictNotice({ onReload }: { onReload: () => void }) {
@@ -607,15 +685,41 @@ export function AlertDetailPage() {
           <p className="alerts-row__hint">Chưa có người nhận.</p>
         ) : (
           <ul className="alert-detail__recipients">
-            {alert.recipients.map((recipient) => (
-              <li key={recipient.userId} className="alert-detail__recipient">
-                <span className="alert-detail__recipient-name">{recipient.displayName}</span>
-                <span className="alert-detail__recipient-perms">
-                  xác nhận: {recipient.permissions.canAcknowledge ? 'có' : 'không'} · đóng:{' '}
-                  {recipient.permissions.canResolve ? 'có' : 'không'}
-                </span>
-              </li>
-            ))}
+            {alert.recipients.map((recipient) => {
+              const deliveries = recipient.deliveries ?? [];
+              return (
+                <li key={recipient.userId} className="alert-detail__recipient">
+                  <span className="alert-detail__recipient-name">{recipient.displayName}</span>
+                  <span className="alert-detail__recipient-perms">
+                    xác nhận: {recipient.permissions.canAcknowledge ? 'có' : 'không'} · đóng:{' '}
+                    {recipient.permissions.canResolve ? 'có' : 'không'}
+                  </span>
+                  <p className="alert-detail__recipient-delivery">
+                    {summarizeDeliveries(recipient.deliveries)}
+                  </p>
+                  {deliveries.length > 0 ? (
+                    <details className="alert-detail__deliveries">
+                      <summary className="alert-detail__deliveries-toggle">
+                        Xem chi tiết {deliveries.length} lần gửi
+                      </summary>
+                      <ul className="alert-detail__deliveries-list">
+                        {deliveries.map((delivery) => (
+                          <li key={delivery.id} className="alert-detail__delivery-row">
+                            <span>
+                              <strong>{DELIVERY_KIND_LABELS[delivery.kind]}</strong> ·{' '}
+                              {DELIVERY_CHANNEL_LABELS[delivery.channel]}
+                            </span>
+                            <span className="alert-detail__delivery-status">
+                              {describeDeliveryStatus(delivery)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

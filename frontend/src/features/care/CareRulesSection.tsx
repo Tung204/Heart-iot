@@ -41,9 +41,14 @@ function emptyInactivity(): InactivityRuleConfig {
   };
 }
 
-function PreviewList({ preview }: { preview: CareRulePreview }) {
+function PreviewList({ preview, unsaved }: { preview: CareRulePreview; unsaved: boolean }) {
   return (
     <div className="care-rule-preview" role="region" aria-label="Lịch kiểm tra 7 ngày tới">
+      {unsaved ? (
+        <p className="care-rule-preview__draft">
+          <StatusPill tone="sand">Bản xem trước chưa lưu</StatusPill>
+        </p>
+      ) : null}
       <p className="care-rule-preview__disclaimer">{preview.disclaimer}</p>
       <p className="care-rule-preview__summary">
         {preview.days.find((day) => day.applies)?.note ?? preview.days[0]?.note}
@@ -67,7 +72,7 @@ function PreviewList({ preview }: { preview: CareRulePreview }) {
 
 /**
  * Thẻ cấu hình một quy tắc. Chỉ render trong trang của chủ hồ sơ.
- * Preview luôn dùng cấu hình **đã lưu** trên server, không gửi form chưa lưu.
+ * Preview gửi thẳng cấu hình đang chỉnh trên form để xem trước tác động trước khi lưu.
  */
 function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKind }) {
   const queryClient = useQueryClient();
@@ -85,10 +90,18 @@ function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKi
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    setPreview(null);
+    setSavedMessage(null);
+  }, [subjectId]);
+
+  useEffect(() => {
     if (!query.data) return;
     if (query.data.kind === 'inactivity') setInactivity(query.data.config);
     else setDigest(query.data.config);
   }, [query.data]);
+
+  const currentConfig = kind === 'inactivity' ? inactivity : digest;
+  const isDirty = query.data ? JSON.stringify(currentConfig) !== JSON.stringify(query.data.config) : false;
 
   const save = useMutation({
     mutationFn: () =>
@@ -107,7 +120,7 @@ function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKi
   });
 
   const runPreview = useMutation({
-    mutationFn: () => previewCareRule(subjectId, kind),
+    mutationFn: () => previewCareRule(subjectId, kind, kind === 'inactivity' ? inactivity : digest),
     onSuccess: (data) => setPreview(data),
   });
 
@@ -297,21 +310,21 @@ function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKi
           <Button
             type="button"
             variant="secondary"
-            disabled={runPreview.isPending}
+            disabled={runPreview.isPending || Boolean(validation)}
             onClick={() => runPreview.mutate()}
           >
             {runPreview.isPending ? 'Đang xem…' : 'Xem trước 7 ngày'}
           </Button>
         </div>
         <p className="care-rule-card__hint">
-          Xem trước dùng cấu hình đã lưu; lưu thay đổi trước nếu bạn vừa sửa.
+          Xem trước tính lịch 7 ngày theo cấu hình bạn đang chỉnh mà chưa lưu vào hệ thống.
         </p>
         {runPreview.isError ? (
           <Alert tone="error" title="Chưa xem được lịch">
             {getApiErrorMessage(runPreview.error, 'Không tạo được bản xem trước.')}
           </Alert>
         ) : null}
-        {preview ? <PreviewList preview={preview} /> : null}
+        {preview ? <PreviewList preview={preview} unsaved={isDirty} /> : null}
       </form>
     </article>
   );

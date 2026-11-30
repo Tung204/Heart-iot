@@ -25,11 +25,18 @@ export interface ReminderFormErrors {
 
 export const EMPTY_REMINDER_FORM_ERRORS: ReminderFormErrors = { fields: {}, general: [] };
 
+export type ReminderFormInitial = Pick<
+  ReminderSummary,
+  'kind' | 'title' | 'times' | 'weekdays' | 'startsOn' | 'active'
+> & { id?: string; note?: string | null; endsOn?: string | null };
+
 interface ReminderFormProps {
   mode: 'create' | 'edit';
   subjectTimezone: string;
-  initial?: ReminderSummary;
+  initial?: ReminderFormInitial;
   pending: boolean;
+  /** Nhãn nút gửi tùy chọn (dùng lại form cho nháp trợ lý FR-21). */
+  submitLabel?: string;
   /** Lỗi 422 từ API — gắn theo trường khi đường dẫn khớp. */
   serverErrors?: ReminderFormErrors | null;
   onSubmit: (input: CreateReminderInput) => void;
@@ -49,7 +56,7 @@ interface FormValues {
 }
 
 function initialValues(
-  initial: ReminderSummary | undefined,
+  initial: ReminderFormInitial | undefined,
   timezone: string,
 ): FormValues {
   if (initial) {
@@ -149,6 +156,7 @@ export function ReminderForm({
   subjectTimezone,
   initial,
   pending,
+  submitLabel,
   serverErrors,
   onSubmit,
   onCancel,
@@ -405,7 +413,9 @@ export function ReminderForm({
 
       <div className="care-form__actions">
         <Button type="submit" disabled={pending}>
-          {pending ? 'Đang lưu…' : mode === 'create' ? 'Lưu lịch nhắc' : 'Lưu thay đổi'}
+          {pending
+            ? 'Đang lưu…'
+            : (submitLabel ?? (mode === 'create' ? 'Lưu lịch nhắc' : 'Lưu thay đổi'))}
         </Button>
         <Button variant="subtle" onClick={onCancel} disabled={pending}>
           Huỷ

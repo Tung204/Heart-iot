@@ -18,7 +18,8 @@ import { TodayRemindersCard } from '../care/TodayRemindersCard';
 import { useMe } from '../auth/useAuth';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
-import { askAssistant, assistantAskSchema } from './api';
+import { AssistantDraftsSection } from './AssistantDraftsSection';
+import { askAssistant, assistantAskSchema, looksLikeReminderCommand } from './api';
 import '../../styles/assistant.css';
 
 /** Cùng cỡ danh sách với badge điều hướng để hai nơi dùng chung một lần tải. */
@@ -176,6 +177,7 @@ export function AssistantPage() {
     null;
 
   const [question, setQuestion] = useState('');
+  const [incomingReminderText, setIncomingReminderText] = useState<string | null>(null);
   const [turns, setTurns] = useState<ConversationTurn[]>([]);
   const [fieldErrors, setFieldErrors] = useState<{ fields: Record<string, string>; general: string[] }>({
     fields: {},
@@ -193,6 +195,7 @@ export function AssistantPage() {
     setThreadSubjectId(subjectId);
     setTurns([]);
     setQuestion('');
+    setIncomingReminderText(null);
     setFieldErrors({ fields: {}, general: [] });
   }
   const currentSubjectIdRef = useRef(subjectId);
@@ -442,6 +445,9 @@ export function AssistantPage() {
   };
 
   const statusCard = buildStatus();
+  const isOwner = activeSubject?.role === 'owner';
+  const showDraftRouteHint = isOwner && looksLikeReminderCommand(question);
+
   // Chỉ render vùng live khi thật sự có lượt hỏi/đang chờ; lỗi 403 không để lại
   // `role=log` rỗng cho trình đọc màn hình.
   const hasConversation = turns.length > 0 || askPending;
@@ -517,6 +523,26 @@ export function AssistantPage() {
                   {fieldErrors.general.join(' ')}
                 </p>
               ) : null}
+              {showDraftRouteHint ? (
+                <div className="today-ask__draft-hint" role="status">
+                  <span>
+                    Câu này giống yêu cầu đặt lịch nhắc — bạn muốn tạo nháp có xem trước?
+                  </span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      const text = question.trim();
+                      setQuestion('');
+                      setFieldErrors({ fields: {}, general: [] });
+                      setIncomingReminderText(text);
+                    }}
+                  >
+                    Tạo nháp lịch nhắc từ câu này
+                  </Button>
+                </div>
+              ) : null}
               {!canUseAi ? (
                 <p className="today-ask__hint">Trợ lý chưa được bật cho hồ sơ này.</p>
               ) : !canViewMeasurements ? (
@@ -586,6 +612,15 @@ export function AssistantPage() {
                 <div ref={threadEndRef} />
               </div>
             ) : null}
+
+            <AssistantDraftsSection
+              subjectId={activeSubject.id}
+              subjectName={activeSubject.displayName}
+              subjectTimezone={activeSubject.timezone}
+              isOwner={Boolean(isOwner)}
+              incomingReminderText={incomingReminderText}
+              onConsumeIncomingText={() => setIncomingReminderText(null)}
+            />
           </section>
 
           {/* Theo thứ tự §5.4: link Sức khỏe + giới hạn đứng sau ô hỏi/hội thoại,

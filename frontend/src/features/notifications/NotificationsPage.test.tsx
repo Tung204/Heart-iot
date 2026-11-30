@@ -254,5 +254,30 @@ describe('NotificationsPage — thông báo chăm sóc (V9.2a)', () => {
       }),
     );
     expect(await screen.findByText('Đã đọc', { selector: '.pill' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Mở nhắc chăm sóc của Bà Năm' }),
+    ).toHaveAttribute('href', `/app/care?subjectId=${SUBJECT_ID}`);
+  });
+
+  it('thông báo leo thang (escalation) có nhãn Nhắc lại và link mở cảnh báo (V10a)', async () => {
+    const escalation: NotificationItem = {
+      ...UNREAD,
+      id: '7f7d8a9b-0c1d-4e2f-9a3b-4c5d6e7f8a9b',
+      kind: 'escalation',
+      body: 'Cảnh báo vẫn đang mở sau 10 phút và chưa có người xác nhận.',
+    };
+    renderPage(
+      <NotificationsPage now={NOW} />,
+      notificationsHandler({ items: [escalation], unreadCount: 1 }),
+    );
+
+    expect(await screen.findByText('Nhắc lại: Nghi ngã — Bà Năm')).toBeInTheDocument();
+    expect(
+      screen.getByText('Cảnh báo vẫn đang mở sau 10 phút và chưa có người xác nhận.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Nhắc lại cảnh báo · trạng thái Đang mở/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Xem cảnh báo Nghi ngã của Bà Năm' }),
+    ).toHaveAttribute('href', `/app/alerts/${INCIDENT_ID}`);
   });
 });

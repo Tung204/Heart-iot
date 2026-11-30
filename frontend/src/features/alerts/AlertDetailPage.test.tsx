@@ -541,4 +541,63 @@ describe('AlertDetailPage — ngữ cảnh ghim theo detail.subjectId', () => {
     expect(screen.getByText(/không áp dụng/)).toBeInTheDocument();
     expect(screen.getByText(/Phiên bản cũ/)).toBeInTheDocument();
   });
+
+  it('hiển thị tóm tắt và chi tiết deliveries cho từng người nhận cảnh báo (V10a)', async () => {
+    renderDetail((url) => {
+      if (url.includes(`/alerts/${INCIDENT.id}`)) {
+        return mockResponse({
+          ...DETAIL,
+          recipients: [
+            {
+              userId: USER.id,
+              displayName: USER.displayName,
+              permissions: {
+                historyDays: 30,
+                canReceiveAlerts: true,
+                canAcknowledge: true,
+                canResolve: true,
+                canViewAi: true,
+                canViewMeasurements: true,
+              },
+              deliveries: [
+                {
+                  id: '9a9a9a9a-1111-4111-8111-111111111111',
+                  kind: 'alert',
+                  channel: 'in_app',
+                  status: 'sent',
+                  attempts: 1,
+                  createdAt: '2026-11-14T08:00:30.000Z',
+                  nextAttemptAt: '2026-11-14T08:00:30.000Z',
+                  sentAt: '2026-11-14T08:00:31.000Z',
+                  readAt: '2026-11-14T08:01:00.000Z',
+                  supersededAt: null,
+                },
+                {
+                  id: '9b9b9b9b-2222-4222-8222-222222222222',
+                  kind: 'escalation',
+                  channel: 'web_push',
+                  status: 'failed',
+                  attempts: 5,
+                  createdAt: '2026-11-14T08:10:30.000Z',
+                  nextAttemptAt: '2026-11-14T08:10:30.000Z',
+                  sentAt: null,
+                  readAt: null,
+                  supersededAt: null,
+                },
+              ],
+            },
+          ],
+        });
+      }
+      return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
+    });
+
+    const section = await screen.findByRole('region', { name: 'Người nhận cảnh báo' });
+    expect(within(section).getAllByText(/Đã đọc lúc/).length).toBeGreaterThanOrEqual(2);
+    expect(within(section).getByText(/1 lượt gửi lỗi/)).toBeInTheDocument();
+    expect(within(section).getByText('Xem chi tiết 2 lần gửi')).toBeInTheDocument();
+    expect(within(section).getByText('Cảnh báo ban đầu')).toBeInTheDocument();
+    expect(within(section).getByText('Nhắc lại cảnh báo')).toBeInTheDocument();
+    expect(within(section).getByText(/Gửi lỗi \(5 lần\)/)).toBeInTheDocument();
+  });
 });

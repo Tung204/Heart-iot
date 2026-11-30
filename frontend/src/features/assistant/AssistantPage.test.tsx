@@ -125,6 +125,9 @@ function todayHandler(options: {
     if (u.includes('/emergency-contacts')) {
       return (options.contacts ?? (() => mockResponse({ items: [] })))();
     }
+    if (u.includes('/assistant/drafts')) {
+      return mockResponse([]);
+    }
     if (u.includes('/assistant/ask')) {
       calls?.assistant.push(u);
       return (options.ask ?? (() => mockResponse(READY_ANSWER)))(init);

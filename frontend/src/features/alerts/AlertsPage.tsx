@@ -15,6 +15,7 @@ import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
 import { useUnreadNotifications } from '../notifications/useUnreadNotifications';
 import { NotificationsPage } from '../notifications/NotificationsPage';
+import { AlertPolicyPanel } from './AlertPolicyPanel';
 import { acknowledgeAlert, fetchAlerts } from './api';
 import {
   ALERT_STATE_LABELS,
@@ -68,7 +69,9 @@ export function AlertsPage() {
   const activeSubject = useActiveSubject(subjects.data);
   const [searchParams] = useSearchParams();
   const location = useLocation();
-  const inbox = searchParams.get('view') === 'notifications';
+  const view = searchParams.get('view');
+  const inbox = view === 'notifications';
+  const policyView = view === 'policy';
 
   // Quay lại từ chi tiết giữ đúng nhóm đang xem (mở/đã đóng).
   const initialFilter: StateFilter =
@@ -85,10 +88,11 @@ export function AlertsPage() {
   const [confirmingAlertId, setConfirmingAlertId] = useState<string | null>(null);
 
   const { unreadCount } = useUnreadNotifications();
+  const isOwner = activeSubject?.role === 'owner';
   const viewerPermissions = activeSubject?.permissions ?? null;
   // Quyền nhận cảnh báo: chủ hồ sơ luôn nhận; người thân cần cờ canReceiveAlerts.
   const canReceiveAlerts = Boolean(
-    activeSubject && (activeSubject.role === 'owner' || viewerPermissions?.canReceiveAlerts),
+    activeSubject && (isOwner || viewerPermissions?.canReceiveAlerts),
   );
   const canAcknowledge = canReceiveAlerts && Boolean(viewerPermissions?.canAcknowledge);
 
@@ -104,7 +108,7 @@ export function AlertsPage() {
         : null,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage?.nextCursor ?? undefined,
-    enabled: Boolean(activeSubject) && canReceiveAlerts && !inbox,
+    enabled: Boolean(activeSubject) && canReceiveAlerts && !inbox && !policyView,
     staleTime: 15_000,
   });
 
@@ -159,8 +163,13 @@ export function AlertsPage() {
     <div className="alerts-page">
       <header className="alerts-page__head">
         <h1 className="page-title">Cảnh báo</h1>
-        {inbox ? null : (
-          <p className="alerts-page__lead">Cảnh báo chỉ cập nhật khi ứng dụng đang mở.</p>
+        {inbox || policyView ? null : (
+          <p className="alerts-page__lead">
+            Cảnh báo cập nhật theo thời gian thực khi ứng dụng đang mở.{' '}
+            <Link className="alerts-page__settings-link" to="/app/settings#notifications">
+              Cài đặt thông báo trình duyệt →
+            </Link>
+          </p>
         )}
       </header>
 
@@ -168,7 +177,7 @@ export function AlertsPage() {
         <Link
           className="alerts-tabs__link"
           to="/app/alerts"
-          aria-current={inbox ? undefined : 'page'}
+          aria-current={!inbox && !policyView ? 'page' : undefined}
         >
           Cảnh báo
         </Link>
@@ -187,6 +196,15 @@ export function AlertsPage() {
             </>
           ) : null}
         </Link>
+        {isOwner || policyView ? (
+          <Link
+            className="alerts-tabs__link"
+            to="/app/alerts?view=policy"
+            aria-current={policyView ? 'page' : undefined}
+          >
+            Nhắc lại cảnh báo
+          </Link>
+        ) : null}
       </nav>
 
       {inbox ? (
@@ -206,6 +224,12 @@ export function AlertsPage() {
           headingLevel={2}
           description="Tạo hồ sơ cho người cần theo dõi hoặc chọn hồ sơ ở đầu trang."
           action={<ButtonLink to="/app/subjects">Tạo hồ sơ</ButtonLink>}
+        />
+      ) : policyView ? (
+        <AlertPolicyPanel
+          subjectId={activeSubject.id}
+          subjectName={activeSubject.displayName}
+          isOwner={isOwner}
         />
       ) : !canReceiveAlerts ? (
         <Alert tone="info" title="Bạn không có quyền xem cảnh báo của hồ sơ này">

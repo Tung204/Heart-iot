@@ -292,11 +292,19 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
   ): Promise<'sent' | 'superseded'> {
     if (!this.env.WEB_PUSH_ENABLED) return 'superseded';
     const preferenceRows = await tx
-      .select({ enabled: notificationPreferences.webPushEnabled })
+      .select({
+        webPushEnabled: notificationPreferences.webPushEnabled,
+        webPushCareEnabled: notificationPreferences.webPushCareEnabled,
+      })
       .from(notificationPreferences)
       .where(eq(notificationPreferences.userId, row.recipientUserId))
       .limit(1);
-    if (!preferenceRows[0]?.enabled) return 'superseded';
+    const kind = row.kind as NotificationKind;
+    const isCare = kind === 'care_rule' || kind === 'care_digest';
+    const pref = preferenceRows[0];
+    if (isCare ? !pref?.webPushCareEnabled : !pref?.webPushEnabled) {
+      return 'superseded';
+    }
 
     const subscriptions = await tx
       .select()
@@ -304,12 +312,28 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       .where(eq(pushSubscriptions.userId, row.recipientUserId));
     if (subscriptions.length === 0) return 'superseded';
 
-    const payload: PushPayload = {
-      title: row.title ?? 'Cảnh báo mới',
-      body: row.body ?? 'Mở ứng dụng để xem và xác nhận cảnh báo.',
-      url: row.incidentId ? `/app/alerts/${row.incidentId}` : '/app/alerts',
-      tag: row.incidentId ? `alert:${row.incidentId}` : `notification:${row.id}`,
-    };
+    // Nhóm chăm sóc luôn gửi nội dung trung tính để không đẩy số đo sức khỏe
+    // qua push service bên thứ ba hoặc hiển thị trực tiếp trên màn hình khóa.
+    const payload: PushPayload = isCare
+      ? {
+          title: kind === 'care_digest' ? 'Bản tin chăm sóc' : 'Nhắc chăm sóc',
+          body:
+            kind === 'care_digest'
+              ? 'Có bản tin chăm sóc cuối ngày — mở ứng dụng để xem.'
+              : 'Có nhắc vận động mới — mở ứng dụng để xem.',
+          url: row.subjectId ? `/app/care?subjectId=${row.subjectId}` : '/app/care',
+          tag: row.subjectId ? `care:${row.subjectId}:${kind}` : `notification:${row.id}`,
+          ...(row.subjectId ? { target: { kind: 'care', subjectId: row.subjectId } } : {}),
+        }
+      : {
+          title: row.title ?? (kind === 'escalation' ? 'Nhắc lại cảnh báo' : 'Cảnh báo mới'),
+          body: row.body ?? 'Mở ứng dụng để xem và xác nhận cảnh báo.',
+          url: row.incidentId ? `/app/alerts/${row.incidentId}` : '/app/alerts',
+          tag: row.incidentId ? `alert:${row.incidentId}` : `notification:${row.id}`,
+          ...(row.incidentId && row.subjectId
+            ? { target: { kind: 'alert', alertId: row.incidentId, subjectId: row.subjectId } }
+            : {}),
+        };
 
     let success = 0;
     let lastTransient: unknown = null;

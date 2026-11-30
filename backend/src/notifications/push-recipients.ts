@@ -12,8 +12,13 @@ type Executor = Pick<AppDb, 'select'>;
 export async function listPushRecipientIds(
   executor: Executor,
   recipientIds: string[],
+  category: 'alert' | 'care' = 'alert',
 ): Promise<Set<string>> {
   if (recipientIds.length === 0) return new Set();
+  const flagColumn =
+    category === 'care'
+      ? notificationPreferences.webPushCareEnabled
+      : notificationPreferences.webPushEnabled;
   const rows = await executor
     .select({ userId: pushSubscriptions.userId })
     .from(pushSubscriptions)
@@ -21,11 +26,6 @@ export async function listPushRecipientIds(
       notificationPreferences,
       eq(notificationPreferences.userId, pushSubscriptions.userId),
     )
-    .where(
-      and(
-        inArray(pushSubscriptions.userId, recipientIds),
-        eq(notificationPreferences.webPushEnabled, true),
-      ),
-    );
+    .where(and(inArray(pushSubscriptions.userId, recipientIds), eq(flagColumn, true)));
   return new Set(rows.map((row) => row.userId));
 }

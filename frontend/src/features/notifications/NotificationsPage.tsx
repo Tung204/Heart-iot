@@ -12,6 +12,7 @@ import { formatDateTime, formatRelativeTime } from '../../lib/format';
 import { getApiErrorMessage } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { ALERT_STATE_LABELS, ALERT_TYPE_LABELS } from '../alerts/labels';
+import { setActiveSubjectId } from '../subjects/selection';
 import { fetchNotifications, markNotificationRead } from './api';
 import './notifications.css';
 
@@ -151,6 +152,7 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
               const absolute = formatDateTime(receivedAt);
               const pendingThis = markRead.isPending && markRead.variables === item.id;
               const care = item.kind === 'care_digest' || item.kind === 'care_rule';
+              const escalation = item.kind === 'escalation';
               const careLabel =
                 item.kind === 'care_digest' ? 'Bản tin chăm sóc' : 'Nhắc chăm sóc';
               const alertType = item.incidentType
@@ -159,7 +161,9 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
               const stateLabel = item.state ? ALERT_STATE_LABELS[item.state] : null;
               const title = care
                 ? (item.title ?? careLabel)
-                : `${alertType ?? 'Cảnh báo'} — ${item.subjectName}`;
+                : escalation
+                  ? `Nhắc lại: ${alertType ?? 'Cảnh báo'} — ${item.subjectName}`
+                  : `${alertType ?? 'Cảnh báo'} — ${item.subjectName}`;
               const canOpenAlert = item.incidentId !== null && alertType !== null;
               return (
                 <li
@@ -176,7 +180,7 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
                       ) : null}
                       <span>{title}</span>
                     </p>
-                    {care && item.body ? (
+                    {(care || escalation) && item.body ? (
                       <p className="inbox-item__body">{item.body}</p>
                     ) : null}
                     <p className="inbox-item__meta">
@@ -188,7 +192,7 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
                       <span>
                         {care
                           ? `${careLabel} · ${item.subjectName}`
-                          : `trạng thái ${stateLabel ?? 'không xác định'}${
+                          : `${escalation ? 'Nhắc lại cảnh báo · ' : ''}trạng thái ${stateLabel ?? 'không xác định'}${
                               item.kind === 'update' ? ' · cập nhật' : ''
                             }`}
                       </span>
@@ -204,6 +208,15 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
                         aria-label={`Xem cảnh báo ${alertType} của ${item.subjectName}`}
                       >
                         Xem cảnh báo
+                      </Link>
+                    ) : care ? (
+                      <Link
+                        className="inbox-item__link"
+                        to={`/app/care?subjectId=${encodeURIComponent(item.subjectId)}`}
+                        onClick={() => setActiveSubjectId(item.subjectId)}
+                        aria-label={`Mở nhắc chăm sóc của ${item.subjectName}`}
+                      >
+                        Mở nhắc chăm sóc
                       </Link>
                     ) : null}
                     {unread ? (

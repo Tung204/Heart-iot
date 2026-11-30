@@ -52,6 +52,18 @@ function createHandler() {
       revoked = true;
       return mockResponse(undefined, 204);
     }
+    if (path === '/me/notification-preferences' && method === 'GET') {
+      return mockResponse({
+        inApp: true,
+        webPush: false,
+        webPushCare: false,
+        webPushAvailable: false,
+        webPushPublicKey: null,
+      });
+    }
+    if (path === '/me/push-subscriptions' && method === 'GET') {
+      return mockResponse({ available: false, items: [] });
+    }
     return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
   };
 
@@ -183,6 +195,16 @@ describe('SettingsPage — cài đặt tài khoản', () => {
       const path = url.replace('/api/v1', '');
       if (path === '/me' && method === 'GET') return mockResponse({ user: USER });
       if (path === '/me/sessions') return mockResponse({ items: [CURRENT_SESSION] });
+      if (path === '/me/notification-preferences') {
+        return mockResponse({
+          inApp: true,
+          webPush: false,
+          webPushCare: false,
+          webPushAvailable: false,
+          webPushPublicKey: null,
+        });
+      }
+      if (path === '/me/push-subscriptions') return mockResponse({ available: false, items: [] });
       if (path === '/me' && method === 'PATCH') {
         return mockResponse(
           {

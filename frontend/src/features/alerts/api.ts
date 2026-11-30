@@ -1,4 +1,12 @@
 import {
+  alertEscalationConfigSchema,
+  alertPolicyPreviewSchema,
+  alertPolicyViewSchema,
+  type AlertEscalationConfig,
+  type AlertPolicyPreview,
+  type AlertPolicyView,
+} from '@heart-iot/contracts/alert-policy';
+import {
   acknowledgeAlertSchema,
   incidentDetailSchema,
   incidentListSchema,
@@ -64,4 +72,37 @@ export async function resolveAlert(
   return parseResponse(incidentDetailSchema, data);
 }
 
-export { acknowledgeAlertSchema, resolveAlertSchema };
+/** GET /subjects/:id/alert-policy — chính sách leo thang cảnh báo (chỉ chủ hồ sơ). */
+export async function fetchAlertPolicy(
+  subjectId: string,
+  signal?: AbortSignal,
+): Promise<AlertPolicyView> {
+  const data = await apiRequest<unknown>(`/subjects/${subjectId}/alert-policy`, { signal });
+  return parseResponse(alertPolicyViewSchema, data);
+}
+
+/** PUT /subjects/:id/alert-policy — tạo version mới, chỉ chủ hồ sơ. */
+export async function updateAlertPolicy(
+  subjectId: string,
+  config: AlertEscalationConfig,
+): Promise<AlertPolicyView> {
+  const data = await apiRequest<unknown>(`/subjects/${subjectId}/alert-policy`, {
+    method: 'PUT',
+    body: config,
+  });
+  return parseResponse(alertPolicyViewSchema, data);
+}
+
+/** POST /subjects/:id/alert-policy/previews — xem trước mốc & người nhận, không ghi DB. */
+export async function previewAlertPolicy(
+  subjectId: string,
+  config?: AlertEscalationConfig,
+): Promise<AlertPolicyPreview> {
+  const data = await apiRequest<unknown>(`/subjects/${subjectId}/alert-policy/previews`, {
+    method: 'POST',
+    ...(config ? { body: config } : {}),
+  });
+  return parseResponse(alertPolicyPreviewSchema, data);
+}
+
+export { acknowledgeAlertSchema, alertEscalationConfigSchema, resolveAlertSchema };

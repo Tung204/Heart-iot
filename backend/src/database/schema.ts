@@ -446,6 +446,7 @@ export const notificationPreferences = pgTable('notification_preferences', {
     .primaryKey()
     .references(() => users.id, { onDelete: 'cascade' }),
   webPushEnabled: boolean('web_push_enabled').notNull().default(false),
+  webPushCareEnabled: boolean('web_push_care_enabled').notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

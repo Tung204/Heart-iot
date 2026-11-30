@@ -155,14 +155,15 @@ export async function updateCareRule(
   return parseResponse(careRuleViewSchema, data);
 }
 
-/** POST /subjects/:id/care-rules/:kind/previews — lịch 7 ngày, không ghi. */
+/** POST /subjects/:id/care-rules/:kind/previews — lịch 7 ngày cho bản nháp hoặc bản đã lưu, không ghi. */
 export async function previewCareRule(
   subjectId: string,
   kind: CareRuleKind,
+  config?: CareRuleConfig,
 ): Promise<CareRulePreview> {
   const data = await apiRequest<unknown>(
     `/subjects/${subjectId}/care-rules/${kind}/previews`,
-    { method: 'POST' },
+    { method: 'POST', ...(config ? { body: config } : {}) },
   );
   return parseResponse(careRulePreviewSchema, data);
 }

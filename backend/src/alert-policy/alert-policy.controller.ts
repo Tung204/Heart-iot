@@ -39,7 +39,8 @@ export class AlertPolicyController {
   preview(
     @CurrentUser() user: UserSummary,
     @Param('id', uuidPipe) subjectId: string,
+    @Body() body?: unknown,
   ): Promise<AlertPolicyPreview> {
-    return this.policy.preview(user, subjectId);
+    return this.policy.preview(user, subjectId, body);
   }
 }

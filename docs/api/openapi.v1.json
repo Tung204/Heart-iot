@@ -2605,7 +2605,7 @@
           "Notifications"
         ],
         "operationId": "updateNotificationPreferences",
-        "summary": "Bật/tắt Web Push; in-app luôn bật",
+        "summary": "Bật/tắt Web Push cảnh báo khẩn và chăm sóc; in-app luôn bật",
         "requestBody": {
           "required": true,
           "content": {
@@ -2639,6 +2639,16 @@
           },
           "403": {
             "description": "Không có quyền theo chính sách hồ sơ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột trạng thái/phiên bản hoặc nội dung đã thay đổi",
             "content": {
               "application/json": {
                 "schema": {
@@ -3525,7 +3535,7 @@
           "Policies"
         ],
         "operationId": "previewAlertPolicy",
-        "summary": "Xem trước mốc/người nhận, không ghi DB",
+        "summary": "Xem trước mốc/người nhận cho bản nháp hoặc bản đã lưu, không ghi DB",
         "parameters": [
           {
             "name": "id",
@@ -3537,6 +3547,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertEscalationConfig"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Thành công",
@@ -3570,6 +3590,16 @@
           },
           "404": {
             "description": "Không tìm thấy tài nguyên hoặc không có quyền xem",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Payload/query không hợp lệ theo hợp đồng",
             "content": {
               "application/json": {
                 "schema": {
@@ -4615,7 +4645,7 @@
           "Policies"
         ],
         "operationId": "previewCareRule",
-        "summary": "Xem trước 7 ngày áp dụng, không ghi DB",
+        "summary": "Xem trước 7 ngày áp dụng cho bản nháp hoặc bản đã lưu, không ghi DB",
         "parameters": [
           {
             "name": "id",
@@ -4639,6 +4669,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CareRuleConfig"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Thành công",
@@ -13730,6 +13770,9 @@
           "webPush": {
             "type": "boolean"
           },
+          "webPushCare": {
+            "type": "boolean"
+          },
           "webPushAvailable": {
             "type": "boolean"
           },
@@ -13749,6 +13792,7 @@
         "required": [
           "inApp",
           "webPush",
+          "webPushCare",
           "webPushAvailable",
           "webPushPublicKey"
         ],
@@ -13759,11 +13803,11 @@
         "properties": {
           "webPush": {
             "type": "boolean"
+          },
+          "webPushCare": {
+            "type": "boolean"
           }
         },
-        "required": [
-          "webPush"
-        ],
         "additionalProperties": false
       },
       "PolicyPreview": {
