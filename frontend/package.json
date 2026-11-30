@@ -12,10 +12,12 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@heart-iot/contracts": "workspace:*",
     "@fontsource/be-vietnam-pro": "5.3.0",
     "@fontsource/newsreader": "5.3.0",
+    "@gsap/react": "2.1.2",
+    "@heart-iot/contracts": "workspace:*",
     "@tanstack/react-query": "5.107.1",
+    "gsap": "3.15.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.5",
@@ -26,13 +28,13 @@
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.10",
+    "@types/node": "24.19.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "jsdom": "31.0.1",
     "typescript": "5.9.3",
     "vite": "8.3.8",
-    "vitest": "5.1.0",
-    "@types/node": "24.19.2"
+    "vitest": "5.1.0"
   }
 }

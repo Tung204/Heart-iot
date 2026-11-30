@@ -1,0 +1,27 @@
+[
+  {
+    "route": "/",
+    "preloads": 1,
+    "requests": [
+      {
+        "url": "/images/care/family-care-680.webp",
+        "initiator": "link"
+      }
+    ]
+  },
+  {
+    "route": "/login",
+    "preloads": 0,
+    "requests": [
+      {
+        "url": "/images/care/family-care.webp",
+        "initiator": "img"
+      }
+    ]
+  },
+  {
+    "route": "/register",
+    "preloads": 0,
+    "requests": []
+  }
+]

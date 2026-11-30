@@ -28,18 +28,18 @@ test('landing hiển thị tên sản phẩm, trợ lý AI và dữ liệu mô p
 
   // v7 đổi H1 sang câu mô tả sản phẩm (bỏ "Người thân ở nhà"); title tĩnh vẫn là
   // "Theo dõi sức khỏe" nên không còn chữ "trợ lý AI" trong <title>.
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Theo dõi sức khỏe người thân' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute(
+    'aria-label',
+    'Hiểu sức khỏe. Gần người thân.',
+  );
   await expect(page).toHaveTitle(/Theo dõi sức khỏe/);
   await expect(page.getByText('Theo dõi sức khỏe', { exact: true }).first()).toBeVisible();
-  // v7 đổi câu mô tả ở ba hàng thông tin: trợ lý là nơi hỏi, không phải nơi tự trả lời.
+  // Nội dung giới thiệu trợ lý được giữ trong phần khám phá tính năng.
   await expect(page.getByText('Hỏi trợ lý AI về số liệu của người thân.')).toBeVisible();
 
-  // Header chỉ logo; hero là nơi duy nhất có CTA, mỗi đích đúng một link.
-  // v7 giữ header một link nhưng không còn là nơi đặt CTA — kiểm bằng landmark.
+  // Mục lục trong header không lặp các CTA tài khoản ở hero.
   const header = page.getByRole('banner');
-  await expect(header.getByRole('link')).toHaveCount(1);
+  await expect(header.getByRole('link')).toHaveCount(4);
   await expect(page.getByRole('link', { name: 'Tạo tài khoản' })).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Đăng nhập' })).toHaveCount(1);
 
@@ -208,7 +208,7 @@ test.describe('/me chậm hoặc lỗi', () => {
 
     await page.goto('/');
     // v7 đổi class khối trạng thái phiên ở hero từ `.hero__session` sang `.landing-session`.
-    const loading = page.locator('.landing-session[aria-busy="true"]');
+  const loading = page.locator('[role="status"][aria-busy="true"]');
     await expect(loading).toContainText('Đang kiểm tra phiên đăng nhập…');
     await expect(page.getByRole('link', { name: 'Tạo tài khoản' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Đăng nhập' })).toHaveCount(0);

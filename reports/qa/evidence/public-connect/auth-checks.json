@@ -1,0 +1,250 @@
+{
+  "checkedAt": "2026-11-27T04:12:31.967Z",
+  "base": "http://localhost:5173",
+  "results": [
+    {
+      "route": "login",
+      "condition": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900,
+        "colorScheme": "light"
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 625.296875,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    },
+    {
+      "route": "login",
+      "condition": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "colorScheme": "light"
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 492.03125,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    },
+    {
+      "route": "login",
+      "condition": {
+        "name": "compact-large",
+        "width": 360,
+        "height": 740,
+        "colorScheme": "light",
+        "large": true
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 475.953125,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    },
+    {
+      "route": "login",
+      "condition": {
+        "name": "desktop-dark",
+        "width": 1440,
+        "height": 900,
+        "colorScheme": "dark"
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 625.296875,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    },
+    {
+      "route": "login",
+      "condition": {
+        "name": "mobile-dark",
+        "width": 390,
+        "height": 844,
+        "colorScheme": "dark"
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 492.03125,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    },
+    {
+      "route": "login",
+      "condition": {
+        "name": "reduced-motion",
+        "width": 1280,
+        "height": 720,
+        "colorScheme": "light",
+        "reducedMotion": "reduce"
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 586.421875,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    },
+    {
+      "route": "register",
+      "condition": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900,
+        "colorScheme": "light"
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 710.921875,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    },
+    {
+      "route": "register",
+      "condition": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "colorScheme": "light"
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 623.28125,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    },
+    {
+      "route": "register",
+      "condition": {
+        "name": "compact-large",
+        "width": 360,
+        "height": 740,
+        "colorScheme": "light",
+        "large": true
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 636.5,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    },
+    {
+      "route": "register",
+      "condition": {
+        "name": "desktop-dark",
+        "width": 1440,
+        "height": 900,
+        "colorScheme": "dark"
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 710.921875,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    },
+    {
+      "route": "register",
+      "condition": {
+        "name": "mobile-dark",
+        "width": 390,
+        "height": 844,
+        "colorScheme": "dark"
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 623.28125,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    },
+    {
+      "route": "register",
+      "condition": {
+        "name": "reduced-motion",
+        "width": 1280,
+        "height": 720,
+        "colorScheme": "light",
+        "reducedMotion": "reduce"
+      },
+      "initial": {
+        "overflow": 0,
+        "submitBottom": 700.453125,
+        "headings": 1,
+        "animationCount": 0
+      },
+      "fieldValidation": "pass",
+      "focus": "pass",
+      "themePersistence": "pass",
+      "nextPreserved": "pass",
+      "pageErrors": []
+    }
+  ]
+}

@@ -82,6 +82,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout
+      mode="login"
       title="Đăng nhập"
       intro={INTRO}
       footer={

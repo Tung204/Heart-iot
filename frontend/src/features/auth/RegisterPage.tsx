@@ -99,6 +99,7 @@ export function RegisterPage() {
 
   return (
     <AuthLayout
+      mode="register"
       title="Tạo tài khoản"
       footer={
         <p className="auth-switch">

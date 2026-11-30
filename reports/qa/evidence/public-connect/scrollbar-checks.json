@@ -1,0 +1,124 @@
+{
+  "date": "2026-11-27",
+  "environment": "Local Vite dev server; Playwright 1.65.1; browsers sequential",
+  "browserScrollbarBaselines": {
+    "chromium": "auto",
+    "firefox": "none",
+    "webkit": "auto"
+  },
+  "note": "Headless Firefox forces scrollbar-width none even on a blank document; scope is verified by a non-matching selector and unchanged browser baseline. Chromium is launched without --hide-scrollbars.",
+  "passed": 12,
+  "results": [
+    {
+      "browser": "chromium",
+      "route": "/",
+      "scrollbarWidth": "none",
+      "publicSelectorMatched": true,
+      "viewportGutter": 0,
+      "horizontalOverflow": false,
+      "keyboardScrollY": 49,
+      "wheelScrollY": 69
+    },
+    {
+      "browser": "chromium",
+      "route": "/login",
+      "scrollbarWidth": "none",
+      "publicSelectorMatched": true,
+      "viewportGutter": 0,
+      "horizontalOverflow": false,
+      "keyboardScrollY": 36,
+      "wheelScrollY": 17
+    },
+    {
+      "browser": "chromium",
+      "route": "/register",
+      "scrollbarWidth": "none",
+      "publicSelectorMatched": true,
+      "viewportGutter": 0,
+      "horizontalOverflow": false,
+      "keyboardScrollY": 36,
+      "wheelScrollY": 40
+    },
+    {
+      "browser": "chromium",
+      "route": "/scrollbar-scope-check",
+      "publicSelectorMatched": false,
+      "scrollbarWidth": "auto",
+      "matchesBrowserBaseline": true
+    },
+    {
+      "browser": "firefox",
+      "route": "/",
+      "scrollbarWidth": "none",
+      "publicSelectorMatched": true,
+      "viewportGutter": 0,
+      "horizontalOverflow": false,
+      "keyboardScrollY": 598,
+      "wheelScrollY": 500
+    },
+    {
+      "browser": "firefox",
+      "route": "/login",
+      "scrollbarWidth": "none",
+      "publicSelectorMatched": true,
+      "viewportGutter": 0,
+      "horizontalOverflow": false,
+      "keyboardScrollY": 124.78333282470703,
+      "wheelScrollY": 15.466666221618652
+    },
+    {
+      "browser": "firefox",
+      "route": "/register",
+      "scrollbarWidth": "none",
+      "publicSelectorMatched": true,
+      "viewportGutter": 0,
+      "horizontalOverflow": false,
+      "keyboardScrollY": 268.1000061035156,
+      "wheelScrollY": 15.933333396911621
+    },
+    {
+      "browser": "firefox",
+      "route": "/scrollbar-scope-check",
+      "publicSelectorMatched": false,
+      "scrollbarWidth": "none",
+      "matchesBrowserBaseline": true
+    },
+    {
+      "browser": "webkit",
+      "route": "/",
+      "scrollbarWidth": "none",
+      "publicSelectorMatched": true,
+      "viewportGutter": 0,
+      "horizontalOverflow": false,
+      "keyboardScrollY": 625,
+      "wheelScrollY": 500
+    },
+    {
+      "browser": "webkit",
+      "route": "/login",
+      "scrollbarWidth": "none",
+      "publicSelectorMatched": true,
+      "viewportGutter": 0,
+      "horizontalOverflow": false,
+      "keyboardScrollY": 153,
+      "wheelScrollY": 153
+    },
+    {
+      "browser": "webkit",
+      "route": "/register",
+      "scrollbarWidth": "none",
+      "publicSelectorMatched": true,
+      "viewportGutter": 0,
+      "horizontalOverflow": false,
+      "keyboardScrollY": 284,
+      "wheelScrollY": 284
+    },
+    {
+      "browser": "webkit",
+      "route": "/scrollbar-scope-check",
+      "publicSelectorMatched": false,
+      "scrollbarWidth": "auto",
+      "matchesBrowserBaseline": true
+    }
+  ]
+}

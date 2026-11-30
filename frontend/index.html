@@ -5,11 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#F4F7FB" />
+    <link rel="icon" href="data:," />
     <meta
       name="description"
       content="Theo dõi sức khỏe người thân: xem dữ liệu thiết bị, xử lý cảnh báo và hỏi trợ lý AI. Dữ liệu mô phỏng · chỉ cập nhật khi ứng dụng đang mở · không tự gọi cấp cứu và không thay thế cấp cứu."
     />
     <title>Theo dõi sức khỏe</title>
+    <script>
+      // Tải ảnh hero trước React, chỉ khi mở trang chủ; giữ srcset/sizes khớp LandingPage.
+      if (location.pathname === '/') {
+        const heroPreload = document.createElement('link');
+        heroPreload.rel = 'preload';
+        heroPreload.as = 'image';
+        heroPreload.href = '/images/home/overview.webp';
+        heroPreload.imageSrcset = '/images/home/overview-650.webp 650w, /images/home/overview.webp 1100w';
+        heroPreload.imageSizes = '(max-width: 899px) 88vw, 46vw';
+        heroPreload.fetchPriority = 'high';
+        document.head.appendChild(heroPreload);
+      }
+    </script>
     <!--
       Khung tĩnh + CSS tối thiểu: trên mạng chậm, người dùng thấy khung và trạng thái
       tải ngay khi HTML tới thay vì màn hình trắng chờ JS.
@@ -29,6 +43,7 @@
         line-height: 1.55;
       }
       .boot {
+        font-family: 'Segoe UI', system-ui, sans-serif;
         max-width: 70rem;
         margin: 0 auto;
         padding: 2rem 1rem;
