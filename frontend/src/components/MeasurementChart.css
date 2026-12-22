@@ -1,29 +1,35 @@
 /* ============================================================
-   v7 lane H — biểu đồ nhịp tim (component riêng, không dùng
-   selector `.chart` legacy trong layout.css).
-   - Khung cuộn cục bộ: trang không tràn ngang, chữ trục đọc được
-     ở 360px và chế độ chữ lớn.
-   - Không gradient/trang trí; lưới và vùng thiếu dữ liệu dùng
-     token trung tính.
+   Biểu đồ nhịp tim (Lịch sử đo) — hướng B "Thiết bị": màn dao động ký tối.
+   - Khung cuộn cục bộ: trang không tràn ngang, chữ trục đọc được ở 360px
+     và chế độ chữ lớn.
+   - Đường cam phát sáng; khoảng thiếu dữ liệu gạch chéo + chú giải bằng chữ.
    ============================================================ */
 
 .measure-chart {
+  position: relative;
   margin: 0;
   padding: var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-m);
   background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .measure-chart__scroll {
   overflow-x: auto;
   overflow-y: hidden;
   max-width: 100%;
+  border-radius: 12px;
+  background: var(--bg-screen);
+  box-shadow: var(--shadow-screen);
+}
+.measure-chart__scroll:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
 }
 
-/* Desktop: biểu đồ co theo khung, không sinh cuộn ngang không cần thiết.
-   Mobile: giữ bề rộng 45rem để chữ trục đúng cỡ đọc được; phần dư cuộn trong
-   khung. Chữ lớn (root 20px) nở theo rem. */
+/* Desktop: biểu đồ co theo khung. Mobile: giữ bề rộng 45rem để chữ trục đúng
+   cỡ đọc được; phần dư cuộn trong khung. */
 .measure-chart__svg {
   display: block;
   width: 100%;
@@ -31,44 +37,51 @@
 }
 
 .measure-chart__grid {
-  stroke: var(--border-subtle);
+  stroke: rgb(255 255 255 / 0.08);
   stroke-width: 1;
 }
 
 .measure-chart__tick,
 .measure-chart__axis {
-  fill: var(--text-secondary);
-  font-family: var(--font-ui);
+  fill: #9a958b;
+  font-family: var(--font-mono);
   font-size: 11px;
+  font-weight: 600;
 }
 
 .measure-chart__line {
-  stroke: var(--action);
+  stroke: var(--signal);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
+  filter: drop-shadow(0 0 4px rgb(255 79 18 / 0.7));
 }
 
 .measure-chart__area {
-  fill: var(--action);
+  fill: var(--signal);
   opacity: 0.08;
 }
 
 .measure-chart__dot {
-  fill: var(--action);
-  stroke: var(--bg-surface);
+  fill: var(--bg-screen);
+  stroke: var(--signal);
+  stroke-width: 2;
+}
+
+.measure-chart__hatch {
+  stroke: #77736a;
+  stroke-width: 1.5;
+}
+
+/* Khoảng thiếu dữ liệu: gạch chéo (fill đặt trong SVG) + viền mảnh. */
+.measure-chart__gap {
+  stroke: #77736a;
   stroke-width: 1;
 }
 
-/* Khoảng thiếu dữ liệu: nền cảnh báo nhạt + luôn có chú giải bằng chữ. */
-.measure-chart__gap {
-  fill: var(--warning-soft);
-  opacity: 1;
-}
-
 .measure-chart__empty {
-  fill: var(--text-secondary);
-  font-family: var(--font-ui);
+  fill: var(--text-on-dark-2);
+  font-family: var(--font-mono);
   font-size: 13px;
 }
 
@@ -106,5 +119,17 @@
 
   .measure-chart__hint {
     display: block;
+  }
+}
+
+/* In: nền trắng, đường đen — không in màn tối. */
+@media print {
+  .measure-chart__scroll {
+    background: #fff;
+    box-shadow: none;
+  }
+  .measure-chart__line {
+    stroke: #000;
+    filter: none;
   }
 }

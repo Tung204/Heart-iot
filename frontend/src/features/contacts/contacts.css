@@ -33,16 +33,20 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--target-min);
-  color: var(--action);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-semibold);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 @media (hover: hover) {
   .contact-phone:hover {
     color: var(--action-hover);
-    text-decoration: underline;
+    text-decoration-thickness: 3px;
   }
 }
 
@@ -64,15 +68,31 @@
   margin-top: var(--space-2);
 }
 
-/* ---------- Card liên hệ chính trên chi tiết cảnh báo ---------- */
+/* ---------- Card liên hệ chính trên chi tiết cảnh báo (hướng B) ---------- */
 
+/* Liên hệ chính: tấm "danh bạ khẩn" có vạch đỏ, nút Gọi là phím đỏ lớn —
+   đứng trước thao tác đổi trạng thái (thứ tự DOM giữ nguyên). */
 .contact-primary {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-3) var(--space-4);
   min-width: 0;
+  padding: var(--space-4) var(--space-4) var(--space-4) calc(var(--space-4) + 6px);
+  border: 1px solid #efb9bf;
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
+  overflow: hidden;
+}
+.contact-primary::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 6px;
+  background: var(--danger-led);
 }
 
 .contact-primary__main {
@@ -83,11 +103,41 @@
   min-width: 0;
 }
 
+.contact-primary__main > .people-meta:first-child {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--danger);
+}
+
 .contact-primary__name {
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
   font-weight: var(--weight-semibold);
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
+}
+
+/* Nút gọi liên hệ chính: phím đỏ, vùng chạm ≥52px. */
+.contact-primary > .button--primary {
+  min-height: 3.25rem;
+  min-width: 7rem;
+  background: var(--danger-led);
+  color: var(--color-white);
+  box-shadow: var(--shadow-key-danger);
+  font-size: var(--text-md);
+}
+.contact-primary > .button--primary:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #7d0c1b;
+}
+@media (hover: hover) {
+  .contact-primary > .button--primary:hover {
+    background: #b81a2e;
+    color: var(--color-white);
+  }
 }
 
 .contact-more {

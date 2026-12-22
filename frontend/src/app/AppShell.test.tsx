@@ -1027,7 +1027,9 @@ describe('AppShell — chuyển động nhẹ, có mục đích', () => {
     expect(ruleBody(shell, '.shell__account-trigger-text')).toMatch(/flex:\s*1 1 auto/);
   });
 
-  it('CSS: focus trên rail dùng ring trắng; H1 mobile 1.5rem, bỏ override legacy', () => {
+  // Hướng B "Thiết bị": rail tối thành header sáng (#F3F1EC) → ring focus phải là
+  // màu mực (--focus, 14:1); ring trắng cũ (--focus-on-dark) sẽ gần như vô hình.
+  it('CSS: focus trên header dùng ring mực tương phản; H1 mobile theo token, bỏ override legacy', () => {
     const shell = readStyle('shell.css');
     for (const selector of [
       '.shell__sidebar .brand:focus-visible',
@@ -1037,7 +1039,8 @@ describe('AppShell — chuyển động nhẹ, có mục đích', () => {
       expect(shell).toContain(selector);
     }
     const railFocus = ruleBody(shell, '.shell__sidebar .shell__account-trigger:focus-visible');
-    expect(railFocus).toMatch(/outline-color:\s*var\(--focus-on-dark\)/);
+    expect(railFocus).toMatch(/outline-color:\s*var\(--focus\)/);
+    expect(railFocus).not.toMatch(/--focus-on-dark/);
 
     const base = readStyle('base.css');
     const mobileTitle = mediaBlocks(base, '(max-width: 767px)').join('\n');
@@ -1070,13 +1073,17 @@ describe('AppShell — chuyển động nhẹ, có mục đích', () => {
   it('CSS: hover của nút/link chỉ nằm trong @media (hover: hover)', () => {
     const primitives = readStyle('primitives.css');
     const primitiveHover = mediaBlocks(primitives, '(hover: hover)').join('\n');
-    for (const selector of ['.button:hover:not(:disabled)']) {
+    // Mỗi biến thể nút có hover riêng (phím mực/sáng/đỏ, link gạch chân)…
+    for (const selector of [
+      '.button--primary:hover:not(:disabled)',
+      '.button--secondary:hover:not(:disabled)',
+      '.button--danger:hover:not(:disabled)',
+    ]) {
       expect(primitiveHover).toContain(selector);
-      // Không còn bản hover nào ngoài khối @media (hover: hover).
-      expect(countOccurrences(primitives, selector)).toBe(
-        countOccurrences(primitiveHover, selector),
-      );
     }
+    // …và KHÔNG có selector :hover nào của primitive nằm ngoài @media (hover: hover)
+    // (tránh hover "dính" trên màn cảm ứng).
+    expect(countOccurrences(primitives, ':hover')).toBe(countOccurrences(primitiveHover, ':hover'));
 
     const shell = readStyle('shell.css');
     const shellHover = mediaBlocks(shell, '(hover: hover)').join('\n');

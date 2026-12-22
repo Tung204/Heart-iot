@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#F4F7FB" />
+    <meta name="theme-color" content="#E6E4DE" />
     <link rel="icon" href="data:," />
     <meta
       name="description"
@@ -33,13 +33,15 @@
     -->
     <style>
       html {
-        background-color: #f4f7fb;
+        background-color: #e6e4de;
       }
       body {
         margin: 0;
-        color: #18263d;
-        background-color: #f4f7fb;
-        font-family: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
+        color: #151513;
+        background-color: #e6e4de;
+        background-image: radial-gradient(rgb(0 0 0 / 0.07) 1px, transparent 1.2px);
+        background-size: 14px 14px;
+        font-family: 'Segoe UI', system-ui, sans-serif;
         line-height: 1.55;
       }
       .boot {
@@ -53,14 +55,17 @@
       }
       .boot__brand {
         margin: 0;
-        font-size: 1rem;
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 0.8125rem;
         font-weight: 700;
-        color: #15253e;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #151513;
       }
       .boot__title {
         margin: 0;
         font-size: 1.125rem;
-        color: #526176;
+        color: #4f4d47;
       }
       .boot__skeleton {
         display: flex;
@@ -71,8 +76,8 @@
       .boot__skeleton span {
         display: block;
         height: 0.875rem;
-        border-radius: 6px;
-        background: #dfe7f1;
+        border-radius: 4px;
+        background: repeating-linear-gradient(90deg, #d6d1c7 0 3px, transparent 3px 5px);
       }
       .boot__skeleton span:nth-child(1) {
         width: min(100%, 18rem);
@@ -87,8 +92,8 @@
       .boot__note {
         margin: 0.75rem 0 0;
         max-width: 38rem;
-        color: #526176;
         font-size: 0.875rem;
+        color: #4f4d47;
       }
     </style>
   </head>
@@ -106,7 +111,7 @@
       </div>
     </div>
     <noscript>
-      <p style="max-width: 70rem; margin: 0 auto; padding: 1rem; color: #18263d">
+      <p style="max-width: 70rem; margin: 0 auto; padding: 1rem; color: #151513">
         Giao diện cần JavaScript để hiển thị. Hãy bật JavaScript rồi tải lại. Cảnh báo được xử lý ở
         máy chủ; đây không phải kênh cấp cứu — hãy gọi số cấp cứu khi cần.
       </p>

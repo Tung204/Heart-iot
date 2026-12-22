@@ -10,10 +10,12 @@ import { formatDateTime, formatRelativeTime, todayInTimeZone } from '../../lib/f
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { useMe } from '../auth/useAuth';
+import { BatterySegments } from '../../components/Instrument';
 import { RecentInsightsCard } from '../insights/RecentInsightsCard';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
 import { fetchDailySummary, fetchOpenAlerts, fetchSubjectStatus } from './api';
+import { HeartScope } from './HeartScope';
 import '../../styles/health.css';
 
 const FRESHNESS_LABELS = {
@@ -187,7 +189,7 @@ export function DashboardPage() {
   const measurementsBlocked = !canViewMeasurements || isForbiddenError(summary.error);
 
   return (
-    <div className="stack health-page">
+    <div className="stack health-page health-page--overview">
       <PageHeader
         title="Sức khỏe"
         breadcrumb={
@@ -241,7 +243,7 @@ export function DashboardPage() {
                         </Link>
                       </p>
                       <p className="health-row__meta">
-                        <StatusPill tone={item.state === 'acknowledged' ? 'warning' : 'danger'}>
+                        <StatusPill tone={item.state === 'acknowledged' ? 'info' : 'danger'}>
                           {item.state === 'acknowledged' ? 'Đã xác nhận' : 'Đang mở'}
                         </StatusPill>{' '}
                         Phát hiện {formatDateTime(item.detectedAt)} ·{' '}
@@ -346,6 +348,11 @@ export function DashboardPage() {
                         <span className="health-day__value--missing">Chưa có thông tin pin</span>
                       )}
                     </dd>
+                    {summary.data.batteryPercent !== null ? (
+                      <dd className="health-day__meter" aria-hidden="true">
+                        <BatterySegments percent={summary.data.batteryPercent} />
+                      </dd>
+                    ) : null}
                   </div>
                 </dl>
 
@@ -378,6 +385,11 @@ export function DashboardPage() {
               </>
             ) : null}
           </section>
+
+          {/* Màn 24 giờ (hướng B): chỉ khi được xem số đo, độc lập với vùng cảnh báo. */}
+          {!measurementsBlocked && !healthDataHidden && subjectId ? (
+            <HeartScope subjectId={subjectId} />
+          ) : null}
 
           {!measurementsBlocked ? <RecentInsightsCard subjectId={subjectId} /> : null}
         </div>

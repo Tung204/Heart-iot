@@ -19,6 +19,7 @@ import { useMe } from '../auth/useAuth';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
 import { AssistantDraftsSection } from './AssistantDraftsSection';
+import { TodayInstrument } from './TodayInstrument';
 import { askAssistant, assistantAskSchema, looksLikeReminderCommand } from './api';
 import '../../styles/assistant.css';
 
@@ -475,8 +476,14 @@ export function AssistantPage() {
             {statusCard.detail ? (
               <p className="today-signal__detail">{statusCard.detail}</p>
             ) : null}
-            {statusCard.action ? <div>{statusCard.action}</div> : null}
+            {statusCard.action ? <div className="today-signal__cta">{statusCard.action}</div> : null}
           </section>
+
+          {/* Panel đo (hướng B) chỉ khi được xem số đo và dữ liệu không bị ẩn;
+              thiếu quyền/lỗi đã được dải trạng thái nói rõ, không lặp lại. */}
+          {canViewMeasurements && !healthDataHidden && status.data ? (
+            <TodayInstrument status={status.data} />
+          ) : null}
 
           {/* Nhắc việc tự đặt: chỉ hiện khi có occurrence hôm nay; không phải
               nav mới và không phụ thuộc lời trả lời của trợ lý. */}

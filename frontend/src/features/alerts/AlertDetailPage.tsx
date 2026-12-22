@@ -327,7 +327,7 @@ export function AlertDetailPage() {
               alert.state === 'open'
                 ? 'brick'
                 : alert.state === 'acknowledged'
-                  ? 'teal'
+                  ? 'info'
                   : 'neutral'
             }
           >

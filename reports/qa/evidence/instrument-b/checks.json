@@ -1,0 +1,179 @@
+{
+  "at": "2026-12-22T23:16:57.126Z",
+  "web": "http://localhost:5173",
+  "browser": "chromium",
+  "screens": [
+    {
+      "screen": "home-light",
+      "viewport": 1440,
+      "file": "home-light-1440.png",
+      "url": "/",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+      ]
+    },
+    {
+      "screen": "home-light",
+      "viewport": 390,
+      "file": "home-light-390.png",
+      "url": "/",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+      ]
+    },
+    {
+      "screen": "login-light",
+      "viewport": 1440,
+      "file": "login-light-1440.png",
+      "url": "/login",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+      ]
+    },
+    {
+      "screen": "home-dark",
+      "viewport": 1440,
+      "file": "home-dark-1440.png",
+      "url": "/",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+      ]
+    },
+    {
+      "screen": "today",
+      "viewport": 1280,
+      "file": "today-1280.png",
+      "url": "/app",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": []
+    },
+    {
+      "screen": "overview",
+      "viewport": 1280,
+      "file": "overview-1280.png",
+      "url": "/app/overview",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": []
+    },
+    {
+      "screen": "alerts",
+      "viewport": 1280,
+      "file": "alerts-1280.png",
+      "url": "/app/alerts",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": []
+    },
+    {
+      "screen": "alert-detail",
+      "viewport": 1280,
+      "file": "alert-detail-1280.png",
+      "url": "/app/alerts/31058a8c-7f9c-4915-b784-597a19ab41c9",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": []
+    },
+    {
+      "screen": "history",
+      "viewport": 1280,
+      "file": "history-1280.png",
+      "url": "/app/history",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": []
+    },
+    {
+      "screen": "today",
+      "viewport": 390,
+      "file": "today-390.png",
+      "url": "/app",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": []
+    },
+    {
+      "screen": "overview",
+      "viewport": 390,
+      "file": "overview-390.png",
+      "url": "/app/overview",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": []
+    },
+    {
+      "screen": "alerts",
+      "viewport": 390,
+      "file": "alerts-390.png",
+      "url": "/app/alerts",
+      "h1Count": 1,
+      "overflowX": 0,
+      "fontUi": true,
+      "fontMono": true,
+      "bodyFont": "\"Space Grotesk Variable\"",
+      "legacyFontRequests": [],
+      "consoleErrors": []
+    }
+  ],
+  "totals": {
+    "screens": 12,
+    "h1NotOne": 0,
+    "overflowX": 0,
+    "fontNotLoaded": 0,
+    "legacyFontRequests": 0,
+    "consoleErrors": 4
+  }
+}

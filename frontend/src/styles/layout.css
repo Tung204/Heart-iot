@@ -907,7 +907,7 @@
   box-shadow: var(--shadow-card);
 }
 .notification-item--unread {
-  border-left-color: var(--color-teal);
+  border-left-color: var(--signal);
 }
 .notification-item__title {
   font-weight: 700;
@@ -1667,7 +1667,7 @@
   gap: var(--space-3);
 }
 .ai-insight {
-  border-left: 3px solid var(--color-teal);
+  border-left: 3px solid var(--signal);
   padding-left: var(--space-3);
 }
 .ai-insight__title {

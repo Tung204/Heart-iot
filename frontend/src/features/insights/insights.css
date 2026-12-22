@@ -6,12 +6,16 @@
    ============================================================ */
 
 .insight-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
+  padding: var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .insight-card__head {
@@ -32,7 +36,7 @@
 
 .insight-card__title {
   margin: 0;
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   line-height: var(--leading-title);
   font-weight: var(--weight-semibold);
 }
@@ -47,35 +51,35 @@
 .insight-range {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-s);
-  background: var(--bg-surface);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-key);
+  background: var(--bg-well);
+  box-shadow: var(--shadow-well);
 }
 
 .insight-range__item {
   min-height: var(--target-min);
   min-width: var(--target-min);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-chip);
+  border: 0;
+  border-radius: 9px;
   background: transparent;
   color: var(--text-secondary);
-  font-family: var(--font-ui);
-  font-size: var(--text-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }
 
 .insight-range__item.is-active {
-  background: var(--action-soft);
-  border-color: var(--action);
-  color: var(--action-hover);
+  background: var(--text-primary);
+  color: var(--color-white);
+  box-shadow: 0 2px 0 #000000;
 }
 
 @media (hover: hover) {
   .insight-range__item:hover:not(.is-active) {
-    background: var(--bg-subtle);
+    background: rgb(255 255 255 / 0.6);
     color: var(--text-primary);
   }
 }
@@ -129,8 +133,8 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
   margin: 0;
-  border-top: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-subtle);
+  border-top: 1px dashed var(--border-subtle);
+  border-bottom: 1px dashed var(--border-subtle);
 }
 
 .insight-metric {
@@ -146,16 +150,21 @@
 
 .insight-metric__label {
   margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
 }
 
 .insight-metric__value {
   margin: var(--space-1) 0 0;
   color: var(--text-primary);
+  font-family: var(--font-mono);
   font-size: var(--text-xl);
   font-weight: var(--weight-semibold);
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -212,7 +221,8 @@
 }
 
 .insight-chart__value {
-  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
   font-weight: var(--weight-semibold);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
@@ -224,15 +234,19 @@
   justify-content: center;
   width: 100%;
   height: 7rem;
-  border-bottom: 1px solid var(--border-control);
-  background: var(--bg-subtle);
+  border-radius: 6px 6px 0 0;
+  border-bottom: 2px solid var(--text-primary);
+  background: repeating-linear-gradient(0deg, transparent 0 13px, rgb(0 0 0 / 0.05) 13px 14px),
+    var(--bg-well);
 }
 
 .insight-chart__bar {
   width: 60%;
   max-width: 1.25rem;
-  border-radius: var(--radius-chip) var(--radius-chip) 0 0;
-  background: var(--action);
+  border-radius: 3px 3px 0 0;
+  background: repeating-linear-gradient(0deg, var(--text-primary) 0 6px, transparent 6px 8px);
+  transform-origin: bottom;
+  animation: insight-grow 0.5s steps(6, jump-end) both;
 }
 
 .insight-chart__missing {
@@ -242,7 +256,8 @@
 }
 
 .insight-chart__date {
-  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -329,5 +344,20 @@
 
   .insight-metric:first-child {
     border-top: 0;
+  }
+}
+
+/* Cột hôm nay (cuối danh sách) màu cam tín hiệu. */
+.insight-chart__col:last-child .insight-chart__bar {
+  background: repeating-linear-gradient(0deg, var(--signal) 0 6px, transparent 6px 8px);
+}
+@keyframes insight-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .insight-chart__bar {
+    animation: none;
   }
 }

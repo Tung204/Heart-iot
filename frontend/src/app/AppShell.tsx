@@ -54,6 +54,41 @@ function useIsDesktop(): boolean {
 /** Số cảnh báo đang mở tải cho badge điều hướng; cùng cỡ với danh sách trên Hôm nay. */
 const OPEN_ALERTS_LIMIT = 20;
 
+const CLOCK_FORMAT = new Intl.DateTimeFormat('vi-VN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+/** "GMT+7" theo múi giờ trình duyệt; chỉ để đọc nhanh, không dùng cho dữ liệu. */
+function gmtLabel(date: Date): string {
+  const offset = -date.getTimezoneOffset();
+  const sign = offset >= 0 ? '+' : '-';
+  const hours = Math.floor(Math.abs(offset) / 60);
+  const minutes = Math.abs(offset) % 60;
+  return `GMT${sign}${hours}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}`;
+}
+
+/**
+ * Đồng hồ máy trên header desktop (hướng B "Thiết bị"). Thuần trang trí
+ * (aria-hidden): giờ của dữ liệu luôn nằm trong nội dung từng trang.
+ * Chỉ component này render lại mỗi giây.
+ */
+function ShellClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div className="shell__clock" aria-hidden="true">
+      <span className="shell__clock-time">{CLOCK_FORMAT.format(now)}</span>
+      <span className="shell__clock-zone">{gmtLabel(now)}</span>
+    </div>
+  );
+}
+
 /**
  * Đưa người dùng về đầu nội dung khi đổi trang trong /app.
  * - Chỉ chạy khi `pathname` đổi; đổi query param cùng trang không cuộn.
@@ -617,6 +652,7 @@ export function AppShell() {
         <nav className="shell__nav" aria-label="Điều hướng ứng dụng">
           {navItems.map((item) => renderNavItem(item, 'rail'))}
         </nav>
+        {isDesktop ? <ShellClock /> : null}
         {isDesktop ? accountMenu : null}
       </aside>
 

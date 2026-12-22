@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useId, useMemo } from 'react';
 import type { MeasurementGap } from '@heart-iot/contracts/measurements';
 import { formatCompactDateTime, formatDate, formatTime } from '../lib/format';
 import './MeasurementChart.css';
@@ -65,6 +65,8 @@ export const MeasurementChart = memo(function MeasurementChart({
   gaps,
   range,
 }: MeasurementChartProps) {
+  // Mẫu gạch chéo cho khoảng thiếu dữ liệu; id riêng mỗi biểu đồ (không trùng DOM).
+  const hatchId = `measure-chart-hatch-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   // Mọi phép tính hình học gói trong một useMemo: chỉ chạy lại khi dữ liệu đổi,
   // không phải mỗi lần trang cha render (đổi số dòng hiển thị, tick đồng hồ…).
   const geometry = useMemo(() => {
@@ -169,7 +171,19 @@ export const MeasurementChart = memo(function MeasurementChart({
           role="img"
           aria-label={ariaLabel}
         >
-          {/* Khoảng thiếu dữ liệu */}
+          <defs>
+            <pattern
+              id={hatchId}
+              width="6"
+              height="6"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <line x1="0" y1="0" x2="0" y2="6" className="measure-chart__hatch" />
+            </pattern>
+          </defs>
+
+          {/* Khoảng thiếu dữ liệu: gạch chéo + chú giải bằng chữ bên dưới. */}
           {gapRects.map((rect) => (
             <rect
               key={rect.key}
@@ -178,6 +192,7 @@ export const MeasurementChart = memo(function MeasurementChart({
               width={rect.width}
               height={plotHeight}
               className="measure-chart__gap"
+              fill={`url(#${hatchId})`}
             />
           ))}
 
@@ -267,7 +282,7 @@ export const MeasurementChart = memo(function MeasurementChart({
         <span>
           {formatDate(range.from)} – {formatDate(range.to)}
           {gaps.length > 0
-            ? ` · ${gaps.length} khoảng thiếu dữ liệu (ô nền vàng nhạt)`
+            ? ` · ${gaps.length} khoảng thiếu dữ liệu (ô gạch chéo)`
             : ''}
           . Bảng/danh sách dữ liệu bên dưới liệt kê từng lần đo.
         </span>

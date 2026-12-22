@@ -12,8 +12,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource/be-vietnam-pro": "5.3.0",
-    "@fontsource/newsreader": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/space-grotesk": "5.3.1",
     "@gsap/react": "2.1.2",
     "@heart-iot/contracts": "workspace:*",
     "@tanstack/react-query": "5.107.1",

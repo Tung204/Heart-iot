@@ -408,7 +408,7 @@ export function AlertsPage() {
                             item.state === 'open'
                               ? 'brick'
                               : item.state === 'acknowledged'
-                                ? 'teal'
+                                ? 'info'
                                 : 'neutral'
                           }
                         >

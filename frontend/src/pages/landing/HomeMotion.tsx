@@ -53,6 +53,12 @@ export default function HomeMotion({ scope }: { scope: RefObject<HTMLDivElement 
         y: 20, duration: .7, stagger: .12, ease: 'power3.out', clearProps: 'transform',
         scrollTrigger: { trigger: root.querySelector('.home-flow'), start: 'top 85%', once: true },
       });
+      // Hướng B: gói tin cam chạy dọc dây tín hiệu (biến CSS --packet 0→1),
+      // 3 lượt rồi dừng (≤5 giây, WCAG 2.2.2); chỉ khi sơ đồ vào khung nhìn.
+      gsap.fromTo(root.querySelectorAll('.home-flow__list li + li'), { '--packet': 0 }, {
+        '--packet': 1, duration: 1.3, ease: 'power1.inOut', repeat: 2, stagger: .45,
+        scrollTrigger: { trigger: root.querySelector('.home-flow'), start: 'top 80%', once: true },
+      });
       return () => { delete root.dataset.motionState; };
     }, scope);
     let disposed = false;

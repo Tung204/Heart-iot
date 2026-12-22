@@ -2,7 +2,7 @@
 
 > **Baseline v0.1:** danh sách màn hình gốc chưa bao gồm đầy đủ AI Workspace, theo dõi tác vụ và preview cấu hình. Yêu cầu mới về [AI và preview frontend](11-nen-tang-ai-va-cau-hinh-dong.md) vẫn là định hướng; phần đã triển khai được ghi ở mục “Hiện trạng giao diện v7” bên dưới.
 
-**Trạng thái 30/11/2026 (v7 ứng dụng V9.2–V11a + preview Connect):** giao diện ứng dụng sau đăng nhập giữ nguyên hệ thiết kế v7, shell 4 mục (**Hôm nay / Cảnh báo / Sức khỏe / Người thân**) và các bất biến an toàn, đồng thời bổ sung bản triển khai hoàn chỉnh cho **V9.2** (xem trước cấu hình nháp chưa lưu trên `/app/care`, deep link `?subjectId=`), **V10a** (tab **Nhắc lại cảnh báo** `/app/alerts?view=policy`, chi tiết `deliveries` trong `/app/alerts/:id`, phân loại thông báo leo thang/chăm sóc trong hộp thông báo), **V10b** (Service Worker `frontend/public/sw.js` và khối **Thông báo trình duyệt** trong `/app/settings#notifications` với hai công tắc tách biệt khẩn/chăm sóc, tự dọn subscription khi đăng xuất) và **V11a / FR-21** (tạo/sửa/xác nhận/hủy nháp lịch nhắc và nháp việc bảo trì kèm bảng ranh giới `can/cannot` trên `/app`). Trang chủ `/` và `/login`, `/register` giữ phương án **preview Connect** đã được người dùng chấp nhận về hướng giao diện (27/11/2026). Thiết kế kỹ thuật v0.1 vẫn là đề xuất chưa được giảng viên duyệt; Web Push là kênh phụ (mới kiểm đăng ký `/sw.js` + `showNotification` trên Chromium local, chưa kiểm nhận push thật qua FCM/APNs khi đóng trình duyệt) và chưa kiểm khả dụng với người cao tuổi/người chăm sóc thật.
+**Trạng thái 23/12/2026 (hướng B “Thiết bị” + V9.2–V11a):** toàn bộ phần nhìn của web — ba trang công khai `/`, `/login`, `/register` và ứng dụng sau đăng nhập — dùng hệ thiết kế **hướng B “Thiết bị”** (mục “Hệ thiết kế hiện hành” bên dưới). Người dùng chọn hướng này sau bản xem trước trên app thật và ngày 23/12/2026 yêu cầu đưa lên, hợp nhất vào nhánh chính. Route, shell 4 mục (**Hôm nay / Cảnh báo / Sức khỏe / Người thân**), nội dung nghiệp vụ, quyền và các bất biến an toàn giữ nguyên; bố cục ba trang công khai vẫn theo phương án Connect (27/11/2026), chỉ đổi màu, chữ và chuyển động. Ứng dụng giữ bản triển khai hoàn chỉnh cho **V9.2** (xem trước cấu hình nháp chưa lưu trên `/app/care`, deep link `?subjectId=`), **V10a** (tab **Nhắc lại cảnh báo** `/app/alerts?view=policy`, chi tiết `deliveries` trong `/app/alerts/:id`, phân loại thông báo leo thang/chăm sóc trong hộp thông báo), **V10b** (Service Worker `frontend/public/sw.js` và khối **Thông báo trình duyệt** trong `/app/settings#notifications` với hai công tắc tách biệt khẩn/chăm sóc, tự dọn subscription khi đăng xuất) và **V11a / FR-21** (tạo/sửa/xác nhận/hủy nháp lịch nhắc và nháp việc bảo trì kèm bảng ranh giới `can/cannot` trên `/app`). Thiết kế kỹ thuật v0.1 vẫn là đề xuất chưa được giảng viên duyệt; Web Push là kênh phụ (mới kiểm đăng ký `/sw.js` + `showNotification` trên Chromium local, chưa kiểm nhận push thật qua FCM/APNs khi đóng trình duyệt) và chưa kiểm khả dụng với người cao tuổi/người chăm sóc thật.
 
 ## Nguyên tắc trình bày
 
@@ -15,8 +15,8 @@
 
 | Thành phần | Desktop (≥1024px) | Hẹp (<1024px) |
 | --- | --- | --- |
-| Điều hướng | Rail xanh mực 216px, 4 mục có icon ở trên | Topbar gọn + thanh dưới 4 mục có icon |
-| Tài khoản | Avatar ở cuối rail | Avatar ở topbar |
+| Điều hướng | Thanh header ngang sáng dính đầu trang (hướng B): wordmark, 4 mục đánh số 01–04, đồng hồ máy trang trí | Topbar gọn + thanh dưới 4 mục đánh số 01–04 |
+| Tài khoản | Avatar ở cuối header | Avatar ở topbar |
 | Nội dung | Cột nội dung trong `main` có `tabIndex=-1`, tự focus sau khi đổi trang | Cùng khung, chừa chỗ cho thanh dưới |
 
 - **Bốn mục điều hướng:** Hôm nay (`/app`), Cảnh báo (`/app/alerts`), Sức khỏe (`/app/overview`), Người thân (`/app/subjects`). Trạng thái active do một nguồn duy nhất quyết định (`routeScope`): `/app/history` sáng mục **Sức khỏe**, `/app/devices` và `/app/subjects/:id/share` sáng mục **Người thân**. Không có mục thứ năm hoặc menu phụ.
@@ -58,7 +58,7 @@
 
 ### Công khai và vào hệ thống
 
-- **Trang chủ `/`:** câu giá trị + đường vào chính (Tạo tài khoản/Đăng nhập, hoặc “Mở ứng dụng” khi đã có phiên) và dòng giới hạn bốn ý. Preview Connect đặt headline “Hiểu sức khỏe. Gần người thân.” cạnh ảnh chụp ứng dụng desktop và mobile; ba tab thủ công Theo dõi/Cảnh báo/Trợ lý AI, sơ đồ quyền chia sẻ và câu hỏi thường gặp có bố cục riêng. Không ghim cuộn; nội dung/tabs luôn sử dụng được nếu engine motion không tải. Giới hạn an toàn luôn hiện sau CTA, không phụ thuộc animation. Be Vietnam Pro tự host được dùng cho cả tiêu đề và phần đọc; tiêu đề không dùng mask cắt chữ.
+- **Trang chủ `/`:** câu giá trị + đường vào chính (Tạo tài khoản/Đăng nhập, hoặc “Mở ứng dụng” khi đã có phiên) và dòng giới hạn bốn ý. Preview Connect đặt headline “Hiểu sức khỏe. Gần người thân.” cạnh ảnh chụp ứng dụng desktop và mobile; ba tab thủ công Theo dõi/Cảnh báo/Trợ lý AI, sơ đồ quyền chia sẻ và câu hỏi thường gặp có bố cục riêng. Không ghim cuộn; nội dung/tabs luôn sử dụng được nếu engine motion không tải. Giới hạn an toàn luôn hiện sau CTA, không phụ thuộc animation. Từ 23/12/2026 màu và chữ theo hướng B: Space Grotesk tự host cho tiêu đề và phần đọc, JetBrains Mono cho nhãn ngắn; sơ đồ luồng có “gói tin” cam chạy dọc dây tín hiệu 3 lượt rồi dừng. Tiêu đề không dùng mask cắt chữ.
 - **Đăng nhập `/login`, đăng ký `/register`:** preview Connect dùng form một cột bên phải và sân khấu ảnh chụp sản phẩm/copy quyền chia sẻ bên trái trên desktop; màn nhỏ ưu tiên form. Hệ chữ và màu đồng bộ trang chủ; form có chuyển động vào trang ngắn. Giữ lỗi theo trường, focus thông báo lỗi và đường dẫn quay lại an toàn. Không có khối tự điền tài khoản demo.
 - **Lời mời `/invite/:token`:** hiển thị người mời, hồ sơ và quyền sẽ nhận; token sai/thiếu/hết hạn có câu riêng (không gộp thành “lỗi kết nối”); khách được mời đăng nhập/đăng ký rồi quay lại chấp nhận.
 - **404 công khai:** một H1 “Không tìm thấy trang”, gợi ý kiểm tra link lời mời và một đường về trang chủ.
@@ -198,7 +198,55 @@ Nút hủy/SOS trên thiết bị cần thao tác dễ phân biệt. Giao diện
 
 Thông báo ở màn hình khóa chỉ chứa nội dung tối thiểu theo lựa chọn chia sẻ, không đưa toàn bộ chỉ số sức khỏe. Với Web Push (V10b), quyền chỉ được xin khi người dùng chủ động bật/đăng ký tại `/app/settings#notifications`, tách công tắc khẩn (`webPush`) và chăm sóc (`webPushCare`, mặc định tắt, nội dung trung tính). Đã kiểm đăng ký Service Worker `/sw.js` và `showNotification` trên Chromium cục bộ; chưa kiểm đẩy thật qua FCM/APNs trên HTTPS production hay khi đóng trình duyệt trên mọi nền tảng.
 
-## Bản xem trước hiện hành: Connect, ngày 27/11/2026
+## Hệ thiết kế hiện hành: hướng B “Thiết bị”, ngày 23/12/2026
+
+**Nguồn và trạng thái:** ngày 22/12/2026 người dùng yêu cầu thiết kế lại toàn bộ web app cho chuyên nghiệp và đẹp hơn, có chuyển động, và chọn phạm vi “mới toàn bộ phần nhìn”: làm mới màu, chữ, bố cục từng trang và chuyển động; giữ route, 4 mục điều hướng, luồng nghiệp vụ và quy tắc an toàn để test hành vi dùng lại được. Trong ba hướng phác thảo — A “Mạch sáng”, B “Thiết bị”, C “Ánh ngày” — người dùng chọn B. Bản xem trước được áp lên app thật trong một worktree riêng với seed tổng hợp để xem trên trình duyệt. Ngày 23/12/2026 người dùng yêu cầu đưa giao diện này lên và hợp nhất vào nhánh chính; đây là quyết định chấp nhận hướng giao diện. Chưa thử khả dụng với người cao tuổi/người chăm sóc thật; thiết kế đẹp không phải bằng chứng dùng tốt.
+
+**Ngôn ngữ thị giác:** web được trình bày như một thiết bị đo. Nền là panel nhôm ấm `#e6e4de` có lưới chấm 14px; nội dung nằm trong mô-đun sáng `#f3f1ec` bo 16px; chữ và phím chính màu mực `#151513`; đồng hồ và dao động ký dùng màn tối `#121311`. Cam tín hiệu `#ff4f12` là màu nhận diện nhưng chỉ dùng cho đồ họa (kim, sóng, LED, mục đang chọn); chữ cam trên nền sáng dùng `#a93509`. Mỗi trạng thái có cặp màu chữ và LED: khẩn màu đỏ (`#b0142b`/`#d11f35`), chú ý màu hổ phách (`#7a5100`/`#d99100`), xanh lá (`#126a39`/`#1f9d55`) chỉ cho kết nối/thao tác đã xác nhận, và **“Đã xác nhận” của cảnh báo màu xanh mòng két** (`#0b625b`/`#0f9488`, tone `info` của `StatusPill`). Trước đây nhãn này dùng tone `teal` ở danh sách/chi tiết cảnh báo nhưng `warning` ở Sức khỏe; nay cả ba nơi cùng một tone. Nhãn trạng thái luôn có chữ, màu chỉ hỗ trợ. LED của nhãn khẩn nhấp nháy 4 lần rồi dừng; khi bật giảm chuyển động, quy tắc chung trong `tokens.css` tắt mọi animation.
+
+**Chữ:** Space Grotesk Variable (300–700) cho nội dung, tiêu đề và nút; JetBrains Mono Variable cho số đo, giờ và nhãn ngắn viết hoa (từ 12px). Font tự host dạng woff2 với ba subset vietnamese, latin-ext, latin từ `@fontsource-variable/space-grotesk` 5.3.1 và `@fontsource-variable/jetbrains-mono` 5.3.1 (OFL-1.1), không dùng CDN. Manifest web bỏ `@fontsource/be-vietnam-pro` và `@fontsource/newsreader`. Cỡ chữ theo rem nên chế độ chữ lớn vẫn hoạt động như trước.
+
+**Thay đổi theo màn:**
+
+- **Khung ứng dụng:** trên desktop, rail dọc màu mực của v7 thành thanh header ngang sáng dính đầu trang, chứa wordmark, 4 mục điều hướng, đồng hồ máy và menu tài khoản. Đồng hồ (giờ và múi GMT của trình duyệt) là phần trang trí `aria-hidden`; giờ của dữ liệu vẫn nằm trong nội dung từng trang. Số 01–04 trước mỗi mục do CSS counter tạo, có alt rỗng nên trình đọc màn hình không đọc; icon cũ vẫn trong DOM nhưng bị ẩn. Vòng focus đổi sang màu mực vì nền header đã sáng.
+- **Hôm nay `/app`:** thêm panel đo `TodayInstrument` gồm mặt số nhịp tim mới nhất (thang 40–160), chất lượng mẫu, pin chia đoạn và trạng thái kết nối. Panel chỉ hiện khi người xem có quyền xem số đo và dữ liệu không bị ẩn; trường hợp thiếu quyền hoặc lỗi vẫn do dải trạng thái nói, không lặp lại. Dải trạng thái khẩn có sọc cảnh báo.
+- **Sức khỏe `/app/overview`:** thêm màn dao động ký 24 giờ `HeartScope`. Màn này chỉ vẽ mẫu nhịp tim hợp lệ có mốc đo và không nội suy qua khoảng thiếu: hai mẫu cách nhau quá 3 chu kỳ gửi thì ngắt đường; khoảng thiếu do server báo được gạch chéo, có chú giải bằng chữ. Dữ liệu lấy từ API số đo hiện có, đọc theo cursor tối đa 3 trang × 1000 mẫu (đủ cho chu kỳ gửi từ 30 giây). Màn chỉ hiện khi được xem số đo và độc lập với vùng cảnh báo; bản thay thế đầy đủ vẫn là bảng ở Lịch sử đo. Tóm tắt ngày thêm thanh pin chia đoạn.
+- **Lịch sử đo:** khoảng thiếu dữ liệu trên biểu đồ đổi từ nền vàng nhạt sang gạch chéo, chú giải đổi thành “ô gạch chéo”; mỗi biểu đồ có id pattern riêng.
+- **Trang chủ, đăng nhập, đăng ký:** giữ bố cục, nội dung và motion của Connect; đổi màu, chữ và khung ảnh. Sơ đồ luồng trên trang chủ có “gói tin” cam chạy dọc dây tín hiệu 3 lượt rồi dừng, dưới 5 giây (WCAG 2.2.2), chỉ khi sơ đồ vào khung nhìn; mobile không tải GSAP, giảm chuyển động thì tắt như trước. Ảnh chụp ứng dụng trong `frontend/public/images/home/` được chụp lại từ giao diện B với seed tổng hợp. Ba trang công khai vẫn có sáng/tối theo `heart-iot:public-theme`; ứng dụng sau đăng nhập chỉ có giao diện sáng như v7.
+- **Bộ “đồng hồ máy” dùng chung** `components/Instrument.tsx`: mặt số có kim, chữ số kiểu bộ đếm, thanh pin chia đoạn. Phần nhìn `aria-hidden`, trang gọi đưa câu đầy đủ cho trình đọc màn hình; chuyển động đếm số chỉ chạy khi trình duyệt báo `prefers-reduced-motion: no-preference`, còn lại hiện giá trị cuối ngay.
+
+**Tương phản, tính lại ngày 23/12/2026 bằng công thức relative luminance của WCAG 2.x:**
+
+| Cặp màu | Tỉ lệ |
+| --- | --- |
+| Chữ chính `#151513` trên panel / mô-đun | 14,38:1 / 16,20:1 |
+| Chữ phụ `#4f4d47` / nhãn mono `#615d55` / chữ disabled `#67635b` trên panel | 6,65:1 / 5,15:1 / 4,70:1 |
+| Chữ đỏ / hổ phách / xanh lá / xanh mòng két trên panel | 5,54:1 / 5,50:1 / 5,25:1 / 5,67:1 |
+| Chữ trắng trên nút khẩn `#d11f35` | 5,31:1 |
+| Chữ sáng `#edebe5` / `#b5b0a6` trên màn tối | 15,63:1 / 8,63:1 |
+| Viền control `#7d776c` trên trắng / mô-đun / panel | 4,44:1 / 3,94:1 / 3,49:1 |
+| Cam `#ff4f12` trên panel / trắng / màn tối / nền mực | 2,59:1 / 3,29:1 / 5,66:1 / 5,55:1 |
+
+Cam tín hiệu không đạt 3:1 trên panel nên không mang thông tin một mình. Trên nền sáng, cam chỉ làm gạch chân link (chữ vẫn màu mực), viền nhấn hoặc con trỏ trang trí; chữ và biểu tượng cam chỉ đặt trên nền mực hoặc màn tối.
+
+| Đường ảnh hưởng | Thay đổi và bất biến | Bằng chứng tương ứng |
+| --- | --- | --- |
+| `tokens.css`, `fonts.css`, `base.css`, `primitives.css`, `index.html`, manifest web | Bảng màu, chữ, bán kính, nút/field/pill, boot screen và `theme-color` mới; giữ tên biến v7 để CSS nghiệp vụ nhận bảng màu mới | Typecheck, unit, build, `dist` chỉ còn font mới |
+| `AppShell.tsx`, `shell.css`, `layout.css`, `app-simple.css` | Header sáng và đồng hồ máy; bỏ rule cũ không còn dùng của màn Hôm nay trong `app-simple.css`; giữ nav 4 mục, badge cảnh báo đang mở, menu tài khoản, liên kết bỏ qua | `AppShell.test.tsx` (focus ring mực, mọi `:hover` của primitive nằm trong `@media (hover: hover)`) |
+| `AssistantPage.tsx`, `TodayInstrument.tsx`, `assistant.css` | Panel đo trên Hôm nay theo quyền xem số đo; không phụ thuộc lời trả lời AI | `AssistantPage.test.tsx`, ảnh `today-*` |
+| `DashboardPage.tsx`, `HeartScope.tsx`, `health.css` | Màn 24 giờ và thanh pin; chỉ đọc API số đo có sẵn | `DashboardPage.test.tsx`, ảnh `overview-*` |
+| `MeasurementChart.tsx` | Gạch chéo cho khoảng thiếu | `MeasurementChart.test.tsx`, `HistoryPage.test.tsx`, ảnh `history-1280` |
+| `AlertsPage.tsx`, `AlertDetailPage.tsx`, `alerts.css` | Tone “Đã xác nhận” thống nhất; chữ trạng thái giữ nguyên | `AlertsPage.test.tsx`, `AlertDetailPage.test.tsx`, ảnh `alerts-*`, `alert-detail-1280` |
+| CSS các feature còn lại, `HomeMotion.tsx`, `home.css`, `public-identity.css`, `auth-editorial.css`, ảnh `images/home/` | Chỉ đổi phần nhìn và thêm motion gói tin; DOM, text, quyền không đổi | Unit trang chủ/auth, ảnh `home-*`, `login-light-1440` |
+| API, DB, contract, cảnh báo, AI, export | Không đổi | Diff không chạm `backend/`, `packages/` |
+
+**Kiểm chứng ngày 23/12/2026** (worktree của bản xem trước, chạy tuần tự): `pnpm install --frozen-lockfile --offline` xác nhận lockfile khớp manifest; `pnpm build:contracts` đạt; web typecheck đạt; web unit (`vitest run --no-file-parallelism --maxWorkers=1`) **47 file / 403 test** đạt; web build (`tsc` + `vite build`) đạt và `dist/assets` chỉ chứa woff2 của Space Grotesk và JetBrains Mono. `node e2e/instrument-b-visual.mjs` trên Chromium (Vite dev 5173, API 3000, seed tổng hợp) chụp **12 màn**: trang chủ sáng/tối 1440, trang chủ 390, đăng nhập 1440; Hôm nay, Sức khỏe, Cảnh báo ở 1280 và 390; chi tiết cảnh báo, Lịch sử đo ở 1280. Kết quả: mỗi màn đúng một H1, 0 tràn ngang, đủ hai font, 0 request tới font cũ; 4 lỗi console đều là `/me` trả 401 ở phiên khách trên trang công khai, đúng trạng thái. Đã xem ảnh thực tế. Kết quả và ảnh ở [checks.json](../reports/qa/evidence/instrument-b/checks.json), [Hôm nay](../reports/qa/evidence/instrument-b/today-1280.png), [Sức khỏe](../reports/qa/evidence/instrument-b/overview-1280.png), [chi tiết cảnh báo](../reports/qa/evidence/instrument-b/alert-detail-1280.png), [trang chủ](../reports/qa/evidence/instrument-b/home-light-1440.png), [Hôm nay mobile](../reports/qa/evidence/instrument-b/today-390.png). Lượt này không chạy lại test backend/simulator ở máy (không đổi mã) và chưa chạy E2E ba trình duyệt ở máy; cổng hợp nhất là CI GitHub.
+
+**Giới hạn:** chưa đo Lighthouse cho hướng B; các số Lighthouse ở mục Connect thuộc bản trước. Chưa kiểm với người cao tuổi/người chăm sóc thật, chưa kiểm trên thiết bị thật ngoài trình duyệt desktop. Ảnh chụp chỉ chứng minh bố cục local tại thời điểm chụp với dữ liệu tổng hợp; thiết bị trong ảnh ngoại tuyến vì simulator không chạy.
+
+## Bản xem trước trước đó: Connect, ngày 27/11/2026
+
+Bố cục, nội dung và motion của ba trang công khai vẫn theo phương án này; nền `#fafbfc`, coral, Be Vietnam Pro và radius mô tả trong mục này đã được thay bằng hướng B từ 23/12/2026.
 
 **Nguồn và trạng thái:** người dùng yêu cầu thiết kế lại hoàn toàn sau khi không chấp nhận hướng ảnh gia đình/serif. Phạm vi đã chốt là `/`, `/login`, `/register`. Connect là tên phương án thiết kế nội bộ, không đổi wordmark “Theo dõi sức khỏe”. Người dùng đã phản hồi “ổn rồi đó” và yêu cầu ẩn thanh cuộn dọc ở mép trang. Hướng giao diện được chấp nhận; chưa phát hành chính thức.
 
@@ -314,9 +362,9 @@ Trên mobile, các phần sau hero dùng [content-visibility: auto](https://deve
 
 Giới hạn: chưa có thử khả dụng với người cao tuổi/người chăm sóc thật; ảnh chụp chỉ chứng minh trạng thái local tại thời điểm chụp. Muốn thay các màn sau đăng nhập cần một phạm vi preview riêng; bản này chỉ thay trang chủ.
 
-## Bằng chứng giao diện sau đăng nhập (hiện trạng v7, không thuộc lần redesign này)
+## Bằng chứng giao diện sau đăng nhập theo hệ thiết kế v7 (trước hướng B)
 
-Ảnh dưới đây ghi các màn trong ứng dụng đăng nhập. **Giao diện sau đăng nhập không thuộc preview ba trang công khai** ở phía trên và không được thay đổi bởi bản đó.
+Ảnh dưới đây ghi các màn trong ứng dụng đăng nhập theo hệ thiết kế v7, trước khi chuyển sang hướng B ngày 23/12/2026. Bố cục, hành vi và số đo trong các file JSON vẫn là bằng chứng của thời điểm chụp; màu, chữ và một số khối hiển thị đã đổi. Ảnh hướng B ở `reports/qa/evidence/instrument-b/`.
 
 Ảnh và số đo hành vi do từng lane chụp trên web đang chạy với API cục bộ + seed demo, lưu **trong repo** để người khác kiểm lại:
 

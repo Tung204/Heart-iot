@@ -1,111 +1,519 @@
-/* Preview công khai Connect. Chỉ áp dụng cho ba root opt-in.
-   Radius: surface 24px, screen 16px, control 10px; mark tròn cho định danh.
-   Z-index: nội dung 0, các lớp screenshot cục bộ 1/2, header 3. */
+/* ============================================================
+   Hướng B "Thiết bị" — nhận diện công khai (trang chủ, đăng nhập, đăng ký).
+   Chỉ áp cho root opt-in `.public-identity`. Hai bảng màu:
+   - Sáng: panel nhôm + mô-đun sáng (giống /app).
+   - Tối "graphite": panel than chì, chữ sáng ≥6:1, cam chữ #FF7A45 (6.4:1).
+   Cam #FF4F12 (--care-signal) chỉ cho đồ họa; chữ cam dùng --care-accent.
+   ============================================================ */
+
 /* Ẩn thanh cuộn của viewport trên ba trang công khai, giữ thao tác cuộn gốc. */
-html:has(> body > #root > .public-identity) { scrollbar-width: none; }
-html:has(> body > #root > .public-identity)::-webkit-scrollbar { display: none; }
+html:has(> body > #root > .public-identity) {
+  scrollbar-width: none;
+}
+html:has(> body > #root > .public-identity)::-webkit-scrollbar {
+  display: none;
+}
 
 .public-identity {
-  --care-bg: #fafbfc;
-  --care-surface: #ffffff;
-  --care-tint: #eff2f5;
-  --care-ink: #20252c;
-  --care-muted: #5b6470;
-  --care-line: #dce1e7;
-  --care-accent: #c74436;
-  --care-hover: #a33128;
-  --care-soft: #fcebe8;
+  --care-bg: #e6e4de;
+  --care-surface: #f3f1ec;
+  --care-tint: #eae7e0;
+  --care-raised: #ffffff;
+  --care-well: #e3e0d9;
+  --care-ink: #151513;
+  --care-muted: #4f4d47;
+  --care-faint: #615d55;
+  --care-line: #d2cdc3;
+  --care-accent: #a93509; /* chữ cam 5.2:1 */
+  --care-signal: #ff4f12; /* đồ họa */
+  --care-hover: #000000;
+  --care-soft: #fbe4d8;
   --care-on-accent: #ffffff;
-  --care-shadow: 35 47 63;
+  --care-dot: rgb(0 0 0 / 0.07);
+  --care-shadow: 50 40 20;
+  --care-key: #151513;
+  --care-key-text: #ffffff;
+  --care-key-edge: #000000;
+  /* Token /app mà primitive (nút, ô nhập, nhãn) đọc. */
+  --bg-app: var(--care-bg);
   --bg-surface: var(--care-surface);
+  --bg-subtle: var(--care-tint);
+  --bg-raised: var(--care-raised);
+  --bg-well: var(--care-well);
   --text-primary: var(--care-ink);
   --text-secondary: var(--care-muted);
-  --action: var(--care-accent);
+  --text-tertiary: var(--care-faint);
+  --action: var(--care-key);
   --action-hover: var(--care-hover);
   --action-soft: var(--care-soft);
-  --focus: var(--care-accent);
-  --color-white: var(--care-on-accent);
+  --focus: var(--care-ink);
+  --color-white: var(--care-key-text);
   --border-subtle: var(--care-line);
   color-scheme: light;
   color: var(--care-ink);
-  background: var(--care-bg);
+  background-color: var(--care-bg);
+  background-image: radial-gradient(var(--care-dot) 1px, transparent 1.2px);
+  background-size: 14px 14px;
   min-height: 100dvh;
   font-family: var(--font-ui);
 }
+
 .public-identity[data-theme='dark'] {
-  --care-bg: #15191f;
-  --care-surface: #1d232c;
-  --care-tint: #252c36;
-  --care-ink: #f0f2f5;
-  --care-muted: #b4bdca;
-  --care-line: #3c4655;
-  --care-accent: #ff9786;
-  --care-hover: #ffb8a9;
-  --care-soft: #3b2829;
-  --care-on-accent: #281a17;
+  --care-bg: #161714;
+  --care-surface: #1e1f1b;
+  --care-tint: #23241f;
+  --care-raised: #2a2b26;
+  --care-well: #121311;
+  --care-ink: #edebe5;
+  --care-muted: #b5b0a6;
+  --care-faint: #9a958b;
+  --care-line: #34352f;
+  --care-accent: #ff7a45;
+  --care-hover: #ff6a33;
+  --care-soft: #3a2418;
+  --care-on-accent: #151513;
+  --care-dot: rgb(255 255 255 / 0.05);
   --care-shadow: 0 0 0;
+  --care-key: #ff4f12;
+  --care-key-text: #151513;
+  --care-key-edge: #9a2c06;
+  --border-control: #8c877d;
+  --danger: #ff6b7d;
+  --danger-soft: #3a1a1f;
+  --success: #3fcb7e;
+  --success-soft: #16301f;
+  --warning: #ffb020;
+  --warning-soft: #33280f;
+  --focus: var(--care-accent);
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   .public-identity[data-theme='auto'] {
-    --care-bg: #15191f;
-    --care-surface: #1d232c;
-    --care-tint: #252c36;
-    --care-ink: #f0f2f5;
-    --care-muted: #b4bdca;
-    --care-line: #3c4655;
-    --care-accent: #ff9786;
-    --care-hover: #ffb8a9;
-    --care-soft: #3b2829;
-    --care-on-accent: #281a17;
+    --care-bg: #161714;
+    --care-surface: #1e1f1b;
+    --care-tint: #23241f;
+    --care-raised: #2a2b26;
+    --care-well: #121311;
+    --care-ink: #edebe5;
+    --care-muted: #b5b0a6;
+    --care-faint: #9a958b;
+    --care-line: #34352f;
+    --care-accent: #ff7a45;
+    --care-hover: #ff6a33;
+    --care-soft: #3a2418;
+    --care-on-accent: #151513;
+    --care-dot: rgb(255 255 255 / 0.05);
     --care-shadow: 0 0 0;
+    --care-key: #ff4f12;
+    --care-key-text: #151513;
+    --care-key-edge: #9a2c06;
+    --border-control: #8c877d;
+    --danger: #ff6b7d;
+    --danger-soft: #3a1a1f;
+    --success: #3fcb7e;
+    --success-soft: #16301f;
+    --warning: #ffb020;
+    --warning-soft: #33280f;
+    --focus: var(--care-accent);
     color-scheme: dark;
   }
 }
-.public-identity .container { width: 100%; max-width: 90rem; padding-inline: clamp(1.25rem, 4.5vw, 4.5rem); margin-inline: auto; }
-.public-identity h1, .public-identity h2, .public-identity h3 { color: var(--care-ink); font-family: var(--font-ui); font-weight: 600; }
-.public-identity .brand { display: inline-flex; align-items: center; gap: .65rem; color: var(--care-ink); font-size: .95rem; font-weight: 600; letter-spacing: -.025em; line-height: 1.4; }
-.public-identity .brand::before { content: '+'; display: grid; place-items: center; flex: none; width: 1.8rem; height: 1.8rem; border-radius: 9px; color: var(--care-on-accent); background: var(--care-accent); font: 400 1.45rem/1 var(--font-ui); }
-.public-identity .site-header { position: relative; z-index: 3; background: var(--care-bg); border-bottom: 1px solid var(--care-line); }
-.public-identity .site-header__inner { min-height: 80px; gap: 1.5rem; padding-block: .5rem; }
-.public-theme { display: flex; align-items: center; gap: .65rem; color: var(--care-muted); font-size: .75rem; }
-.public-theme > span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-.public-theme select { min-height: 44px; padding: .5rem .65rem; border: 1px solid var(--care-line); border-radius: 10px; background: var(--care-surface); color: var(--care-ink); font: inherit; cursor: pointer; }
-.public-identity .button { gap: 1.75rem; min-height: 52px; padding: .8rem 1.25rem; border-radius: 10px; font-size: .875rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
-.public-identity .button--primary { color: var(--care-on-accent); background: var(--care-accent); border-color: var(--care-accent); box-shadow: 0 4px 8px rgb(var(--care-shadow) / .08); }
-.public-identity .button--primary:hover { background: var(--care-hover); border-color: var(--care-hover); }
-.public-identity .button--secondary { color: var(--care-ink); background: var(--care-surface); border-color: var(--care-line); }
-.public-identity .button--secondary:hover { background: var(--care-tint); }
-.public-identity .button:disabled { cursor: wait; }
-.public-identity a:focus-visible, .public-identity button:focus-visible, .public-identity select:focus-visible { outline: 3px solid var(--care-accent); outline-offset: 4px; }
-.public-identity [id] { scroll-margin-top: 2rem; }
-.public-product { width: 100%; margin: 0; }
-.public-product__stage { position: relative; isolation: isolate; width: 100%; aspect-ratio: 1.12; perspective: 1200px; }
-.public-product__orbit { position: absolute; width: 83%; aspect-ratio: 1; top: 1%; left: 11%; border: clamp(2.5rem, 5vw, 5rem) solid var(--care-accent); border-radius: 50%; opacity: .9; }
-.public-product__orbit::before { content: ''; position: absolute; inset: -24%; border: 1px solid var(--care-line); border-radius: 50%; }
-.public-product__desktop { position: absolute; z-index: 1; top: 14%; left: 0; width: 92%; border: 6px solid var(--care-surface); border-radius: 16px; overflow: hidden; transform: rotate(-4deg) rotateY(-8deg); box-shadow: 0 24px 60px rgb(var(--care-shadow) / .18), 0 2px 8px rgb(var(--care-shadow) / .09); background: var(--care-surface); }
-.public-product__desktop img { display: block; width: 100%; height: auto; }
-.public-product__mobile { position: absolute; z-index: 2; width: 25%; right: -1%; bottom: 2%; padding: 5px; border: 1px solid var(--care-line); border-radius: 24px; overflow: hidden; background: var(--care-surface); transform: rotate(5deg); box-shadow: 0 20px 40px rgb(var(--care-shadow) / .2); }
-.public-product__mobile img { display: block; width: 100%; height: auto; border-radius: 18px; }
-.public-product > figcaption { padding-top: .75rem; text-align: center; font-size: .72rem; line-height: 1.6; color: var(--care-muted); }
-@media (prefers-reduced-motion: no-preference) {
-  .public-identity .button { transition: transform 180ms ease, background-color 180ms ease, box-shadow 180ms ease; }
-  .public-identity .button:hover { transform: translateY(-2px); }
-  .public-identity .button:active { transform: translateY(0) scale(.98); }
-  .public-identity .button > span { transition: transform 180ms ease; }
-  .public-identity .button:hover > span { transform: translate(2px, -2px); }
+
+.public-identity .container {
+  width: 100%;
+  max-width: 84rem;
+  padding-inline: clamp(1.25rem, 4.5vw, 4rem);
+  margin-inline: auto;
 }
+.public-identity h1,
+.public-identity h2,
+.public-identity h3 {
+  color: var(--care-ink);
+  font-family: var(--font-ui);
+  font-weight: 500;
+}
+
+/* Brand: dấu máy đo + chữ mono (thắng `.site-header .brand` legacy). */
+.public-identity .brand,
+.public-identity .site-header .brand,
+.public-identity .auth-topbar .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--care-ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.public-identity .brand::before {
+  content: '';
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 75% 27%, var(--care-signal) 0 3.5px, transparent 4.5px),
+    linear-gradient(transparent 62%, rgb(255 255 255 / 0.85) 62% 68%, transparent 68%) center /
+      60% 100% no-repeat,
+    #151513;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+/* Header công khai: thanh mô-đun nổi, dính đỉnh. */
+.public-identity .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding-top: 0.75rem;
+  background: transparent;
+  border-bottom: 0;
+}
+.public-identity .site-header__inner {
+  display: flex;
+  align-items: center;
+  min-height: 4.25rem;
+  gap: 1.5rem;
+  padding-block: 0.375rem;
+  border: 1px solid var(--care-line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--care-surface) 88%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 14px 28px -22px rgb(var(--care-shadow) / 0.45);
+  max-width: calc(84rem - 2 * clamp(1.25rem, 4.5vw, 4rem));
+  width: calc(100% - 2 * clamp(1rem, 3vw, 2rem));
+  padding-inline: 0.875rem;
+}
+
+.public-theme {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--care-muted);
+  font-size: 0.75rem;
+}
+.public-theme > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.public-theme select {
+  min-height: 44px;
+  padding: 0.5rem 2.25rem 0.5rem 0.75rem;
+  border: 1px solid var(--care-line);
+  border-radius: 10px;
+  background-color: var(--care-raised);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--care-ink) 50%),
+    linear-gradient(135deg, var(--care-ink) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1rem) 50%,
+    calc(100% - 0.7rem) 50%;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+  color: var(--care-ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  appearance: none;
+  cursor: pointer;
+}
+
+/* Phím bấm công khai: cao 52px, gờ dưới 4px. */
+.public-identity .button {
+  gap: 0.75rem;
+  min-height: 52px;
+  padding: 0.8rem 1.35rem;
+  border: 0;
+  border-radius: 12px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.public-identity .button--primary {
+  color: var(--care-key-text);
+  background: var(--care-key);
+  box-shadow: 0 4px 0 var(--care-key-edge), 0 12px 20px -10px rgb(0 0 0 / 0.45);
+}
+.public-identity .button--secondary {
+  color: var(--care-ink);
+  background: var(--care-raised);
+  box-shadow: 0 4px 0 var(--care-line), 0 0 0 1px var(--care-line);
+}
+.public-identity .button--subtle {
+  color: var(--care-ink);
+}
+@media (hover: hover) {
+  .public-identity .button--primary:hover:not(:disabled) {
+    background: var(--care-hover);
+    color: var(--care-key-text);
+  }
+  .public-identity .button--secondary:hover:not(:disabled) {
+    background: var(--care-tint);
+    color: var(--care-ink);
+  }
+}
+.public-identity .button--primary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--care-key-edge);
+}
+.public-identity .button--secondary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--care-line), 0 0 0 1px var(--care-line);
+}
+.public-identity .button:disabled {
+  cursor: wait;
+}
+.public-identity .button > span {
+  font-family: var(--font-mono);
+  transition: transform 180ms var(--ease-mech);
+}
+@media (hover: hover) {
+  .public-identity .button:hover > span {
+    transform: translate(3px, -2px);
+  }
+}
+.public-identity a:focus-visible,
+.public-identity button:focus-visible,
+.public-identity select:focus-visible,
+.public-identity summary:focus-visible,
+.public-identity [tabindex]:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+.public-identity [id] {
+  scroll-margin-top: 6rem;
+}
+
+/* ---------- Sân khấu sản phẩm: bàn thiết bị ---------- */
+
+.public-product {
+  width: 100%;
+  margin: 0;
+}
+.public-product__stage {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 1.12;
+  perspective: 1200px;
+}
+
+/* Mặt số lớn phía sau: vành chia vạch + cung cam (trang trí). */
+.public-product__orbit {
+  position: absolute;
+  z-index: 0;
+  top: 2%;
+  left: 12%;
+  width: 82%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 57%, var(--care-surface) 57.4% 63%, transparent 63.4%),
+    repeating-conic-gradient(from -120deg, var(--care-faint) 0 0.6deg, transparent 0.6deg 6deg)
+      center / 100% 100%,
+    radial-gradient(circle, var(--care-tint) 0 70%, transparent 70.5%);
+  -webkit-mask: radial-gradient(circle, #000 70%, transparent 70.6%);
+  mask: radial-gradient(circle, #000 70%, transparent 70.6%);
+  opacity: 0.85;
+}
+.public-product__orbit::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from -120deg,
+    var(--care-signal) 0deg 150deg,
+    transparent 150deg 360deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 64%, #000 64.5% 69%, transparent 69.5%);
+  mask: radial-gradient(circle, transparent 64%, #000 64.5% 69%, transparent 69.5%);
+  filter: drop-shadow(0 0 8px rgb(255 79 18 / 0.5));
+}
+
+/* Màn hình desktop: khung mô-đun có thanh tiêu đề, ốc vít và LED. */
+.public-product__desktop {
+  position: absolute;
+  z-index: 1;
+  top: 14%;
+  left: 0;
+  width: 92%;
+  padding: 1.5rem 6px 6px;
+  border: 1px solid var(--care-line);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--care-surface);
+  transform: rotate(-2deg);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 30px 60px -24px rgb(var(--care-shadow) / 0.55),
+    0 2px 8px rgb(var(--care-shadow) / 0.12);
+}
+.public-product__desktop::before {
+  content: '';
+  position: absolute;
+  top: 0.55rem;
+  left: 0.7rem;
+  width: 2.6rem;
+  height: 0.45rem;
+  background:
+    radial-gradient(circle, var(--care-signal) 0 3px, transparent 3.5px) 0 50% / 0.9rem 100% no-repeat,
+    radial-gradient(circle, #d9d4ca 0 3px, transparent 3.5px) 0.9rem 50% / 0.9rem 100% no-repeat,
+    radial-gradient(circle, #d9d4ca 0 3px, transparent 3.5px) 1.8rem 50% / 0.9rem 100% no-repeat;
+}
+.public-product__desktop::after {
+  content: 'APP · /APP/OVERVIEW' / '';
+  position: absolute;
+  top: 0.35rem;
+  right: 0.8rem;
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--care-faint);
+}
+.public-product--account .public-product__desktop::after {
+  content: 'APP · /APP' / '';
+}
+.public-product__desktop img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+
+/* Điện thoại: viền mực, loa thoại, nghiêng 4°. */
+.public-product__mobile {
+  position: absolute;
+  z-index: 2;
+  width: 25%;
+  right: 0;
+  bottom: 2%;
+  padding: 6px;
+  border-radius: 26px;
+  overflow: hidden;
+  background: #151513;
+  transform: rotate(4deg);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.06),
+    0 28px 48px -16px rgb(0 0 0 / 0.55);
+}
+.public-product__mobile::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  left: 50%;
+  width: 26%;
+  height: 5px;
+  border-radius: 3px;
+  background: #151513;
+  transform: translateX(-50%);
+}
+.public-product__mobile img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 20px;
+}
+.public-product > figcaption {
+  padding-top: 0.875rem;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.6;
+  color: var(--care-faint);
+}
+
+/* Lên màn: mặt số quay về vạch, cung cam quét — một lần, không lặp. */
+@media (prefers-reduced-motion: no-preference) {
+  .public-identity .button {
+    transition:
+      transform 100ms var(--ease-mech),
+      background-color 160ms ease,
+      box-shadow 100ms var(--ease-mech);
+  }
+  .public-product__orbit {
+    animation: public-dial-in 1.6s var(--ease-overshoot) both;
+  }
+  .public-product__orbit::before {
+    animation: public-arc-in 1.8s 0.3s var(--ease-mech) both;
+  }
+}
+@keyframes public-dial-in {
+  from {
+    transform: rotate(-35deg) scale(0.92);
+    opacity: 0;
+  }
+}
+@keyframes public-arc-in {
+  from {
+    clip-path: polygon(50% 50%, 0 100%, 0 100%);
+  }
+  40% {
+    clip-path: polygon(50% 50%, 0 100%, 0 0, 0 0);
+  }
+  to {
+    clip-path: polygon(50% 50%, 0 100%, 0 0, 100% 0, 100% 100%);
+  }
+}
+
 @media (max-width: 767px) {
-  .public-identity .site-header__inner { min-height: 68px; gap: .75rem; }
-  .public-identity .brand { font-size: .8rem; gap: .45rem; }
-  .public-identity .brand::before { width: 1.55rem; height: 1.55rem; font-size: 1.3rem; border-radius: 7px; }
-  .public-theme select { font-size: .7rem; padding-inline: .5rem; }
-  .public-product__desktop { border-width: 4px; border-radius: 12px; }
-  .public-product__mobile { padding: 3px; border-radius: 18px; }
-  .public-product__mobile img { border-radius: 13px; }
+  .public-identity .site-header__inner {
+    min-height: 3.75rem;
+    gap: 0.75rem;
+  }
+  .public-identity .brand {
+    font-size: 0.6875rem;
+    gap: 0.55rem;
+  }
+  .public-identity .brand::before {
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 8px;
+  }
+  .public-theme select {
+    font-size: 0.6875rem;
+    padding-inline: 0.55rem 1.9rem;
+  }
+  .public-product__desktop {
+    padding: 1.1rem 4px 4px;
+    border-radius: 12px;
+  }
+  .public-product__desktop::after {
+    display: none;
+  }
+  .public-product__mobile {
+    padding: 4px;
+    border-radius: 18px;
+  }
+  .public-product__mobile img {
+    border-radius: 14px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .public-identity, .public-identity *, .public-identity *::before, .public-identity *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  .public-product__desktop { transform: none; }
-  .public-product__mobile { transform: none; }
+  .public-identity,
+  .public-identity *,
+  .public-identity *::before,
+  .public-identity *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .public-product__desktop,
+  .public-product__mobile {
+    transform: none;
+  }
 }

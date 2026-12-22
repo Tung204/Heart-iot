@@ -241,6 +241,10 @@ Nghiệp vụ, API và contract giữ nguyên; thay toàn bộ nền tảng trì
 
 **Còn mở ở v7:** mới có **một** vòng review độc lập cho W1 foundation (`reports/qa/v7-foundation-review.md`), **chưa có review độc lập cho toàn bộ giao diện v7**; chưa kiểm Firefox/WebKit, thiết bị thật hay AI provider thật. Các khoảng hở nghiệp vụ/backend ở mục “Chưa làm hoặc chưa đủ bằng chứng” bên dưới vẫn nguyên (kiểm MQTT broker thật/P0-1, retention/xóa thật, ngưỡng y khoa, form tạo thiết bị, OpenAPI validator độc lập/generated client, CI đã chạy).
 
+### Giao diện hướng B “Thiết bị” (23/12/2026)
+
+Thay toàn bộ phần nhìn của web theo hướng người dùng chọn: panel nhôm, mô-đun sáng, chữ mực, cam tín hiệu chỉ cho đồ họa, Space Grotesk + JetBrains Mono tự host. Route, nav 4 mục, nội dung nghiệp vụ, quyền, API và contract giữ nguyên. Hôm nay có panel đo, Sức khỏe có màn nhịp tim 24 giờ không nội suy qua khoảng thiếu, header desktop có đồng hồ trang trí; tone “Đã xác nhận” của cảnh báo thống nhất một màu. Người dùng chấp nhận ngày 23/12/2026 khi yêu cầu hợp nhất vào nhánh chính. Kiểm cục bộ: web typecheck, **47 file / 403 test**, build và 12 màn visual đạt; bảng tương phản, đường ảnh hưởng và giới hạn ở [chương 6](06-trai-nghiem-va-man-hinh.md). Chưa đo Lighthouse, chưa thử với người dùng thật.
+
 ### Lệnh kiểm đã dùng (v1–v4, 15/11/2026)
 
 ```bash

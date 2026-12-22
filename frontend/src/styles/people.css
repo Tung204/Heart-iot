@@ -1,6 +1,8 @@
 /* ============================================================
    Lane R — bố cục dùng chung cho Người thân, Chia sẻ và liên hệ,
    Thiết bị, Công việc bảo trì, Tài khoản.
+   Hướng B "Thiết bị": mỗi bản ghi là một mô-đun "bảng tên"; link thao tác
+   là phím nhỏ; vùng nguy hiểm có sọc vàng/đen.
 
    Chỉ đặt placement/row/surface; primitive (button/field/card/alert/
    pill) do `components/primitives.css` sở hữu. Không định nghĩa lại
@@ -21,30 +23,36 @@
   align-items: center;
   min-height: var(--target-min);
   padding-inline: var(--space-1);
-  color: var(--action);
+  color: var(--text-primary);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 @media (hover: hover) {
   .people-textlink:hover {
     color: var(--action-hover);
-    text-decoration: underline;
+    text-decoration-thickness: 3px;
   }
 }
 
 /* ---------- Surface cho form/khối hành động đang mở ---------- */
 
 .people-surface {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
   padding: var(--space-5);
   border: 1px solid var(--border-subtle);
+  border-top: 4px solid var(--signal);
   border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--action-soft) 55%, var(--bg-surface));
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .people-surface__title {
@@ -69,24 +77,28 @@
 .people-list {
   display: flex;
   flex-direction: column;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .people-row {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-2) var(--space-5);
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
   min-width: 0;
-  padding-block: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .people-list > .people-row:first-child {
-  border-top: 0;
-  padding-top: 0;
+  padding-top: var(--space-4);
 }
 
 /* Khối mở tại chỗ (form sửa, xác nhận, kết quả) chiếm trọn hàng. */
@@ -109,9 +121,10 @@
   align-items: center;
   gap: var(--space-1) var(--space-2);
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
   font-weight: var(--weight-semibold);
-  line-height: 1.35;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
@@ -121,8 +134,11 @@
   align-items: center;
   gap: var(--space-1) var(--space-2);
   margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
   overflow-wrap: anywhere;
 }
 
@@ -131,32 +147,44 @@
   flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-2);
 }
 
 .people-row__action {
   display: inline-flex;
   align-items: center;
   min-height: var(--target-min);
-  padding-inline: var(--space-1);
-  color: var(--action);
-  font-size: var(--text-md);
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
+  box-shadow: 0 3px 0 var(--border-subtle), 0 0 0 1px var(--border-subtle);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   text-decoration: none;
+  transition: transform 100ms var(--ease-mech), box-shadow 100ms var(--ease-mech);
 }
 
 @media (hover: hover) {
   .people-row__action:hover {
-    color: var(--action-hover);
-    text-decoration: underline;
+    color: var(--text-primary);
+    box-shadow: 0 3px 0 #c4bfb5, 0 0 0 1px #c4bfb5;
   }
 }
 
 @media (max-width: 639px) {
+  .people-row {
+    padding-inline: var(--space-4);
+  }
   .people-row__actions {
     flex: 1 1 100%;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--space-2);
   }
+}
+
+.people-row__action:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--border-subtle), 0 0 0 1px var(--border-subtle);
 }
 
 /* ---------- Xác nhận tại chỗ (hai bước) ---------- */
@@ -165,12 +193,12 @@
   display: flex;
   flex: 1 1 100%;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
   padding: var(--space-4);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-m);
-  background: var(--bg-subtle);
+  border: 1px dashed var(--border-control);
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
 }
 
 .people-confirm__text {
@@ -188,10 +216,25 @@
 /* ---------- Khối xác nhận nguy hiểm ---------- */
 
 .people-danger {
-  padding: var(--space-4);
-  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border-subtle));
+  position: relative;
+  padding: calc(var(--space-4) + 8px) var(--space-4) var(--space-4);
+  border: 1px solid #efb9bf;
   border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--danger-soft) 60%, var(--bg-surface));
+  background: var(--danger-soft);
+  overflow: hidden;
+}
+
+.people-danger::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 8px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--hazard-a) 0 8px,
+    var(--hazard-b) 8px 16px
+  );
 }
 
 .people-danger__form {
@@ -291,11 +334,11 @@
 .people-filter {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-m);
-  background: var(--bg-surface);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-key);
+  background: var(--bg-well);
+  box-shadow: var(--shadow-well);
 }
 
 .people-filter__item {
@@ -305,9 +348,9 @@
   min-height: var(--target-min);
   padding-inline: var(--space-4);
   border: 0;
-  border-radius: var(--radius-s);
+  border-radius: 9px;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--text-secondary);
   font: inherit;
   font-weight: var(--weight-semibold);
   cursor: pointer;
@@ -315,14 +358,15 @@
 
 @media (hover: hover) {
   .people-filter__item:hover {
-    background: var(--bg-subtle);
+    background: rgb(255 255 255 / 0.6);
+    color: var(--text-primary);
   }
 }
 
 .people-filter__item[aria-pressed='true'] {
-  background: var(--action-soft);
-  color: var(--action);
-  box-shadow: inset 0 0 0 1px var(--action);
+  background: var(--text-primary);
+  color: var(--color-white);
+  box-shadow: 0 2px 0 #000000;
 }
 
 /* ---------- Điều hướng trong trang (anchor 44px) ---------- */
@@ -341,32 +385,42 @@
   align-items: center;
   min-height: var(--target-min);
   padding-inline: var(--space-1);
-  color: var(--action);
+  color: var(--text-primary);
   font-weight: var(--weight-semibold);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 @media (hover: hover) {
   .people-jump__link:hover {
     color: var(--action-hover);
-    text-decoration: underline;
+    text-decoration-thickness: 3px;
   }
 }
 
 /* ---------- Section dạng cột label hẹp (Tài khoản) ---------- */
 
 .people-settings-section {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
-  padding-block: var(--space-5);
-  border-top: 1px solid var(--border-subtle);
+  padding: var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .people-settings-section:first-of-type {
-  padding-top: 0;
-  border-top: 0;
+  padding-top: var(--space-5);
+}
+
+.people-settings-section + .people-settings-section {
+  margin-top: var(--space-4);
 }
 
 .people-settings-section__head {
@@ -375,8 +429,8 @@
 
 .people-settings-section__title {
   margin: 0;
-  font-size: var(--text-xl);
-  line-height: 1.4;
+  font-size: var(--text-lg);
+  line-height: 1.35;
 }
 
 .people-settings-section__lead {
@@ -413,7 +467,13 @@
 }
 
 .people-kv dt {
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  align-self: center;
 }
 
 .people-kv dd {
@@ -460,11 +520,22 @@
   align-items: center;
   min-height: var(--target-min);
   width: fit-content;
-  color: var(--action);
+  color: var(--text-primary);
   font-weight: var(--weight-semibold);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
-.people-breadcrumb:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .people-breadcrumb:hover {
+    text-decoration-thickness: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .people-row__action {
+    transition: none;
+  }
 }
