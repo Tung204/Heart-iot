@@ -152,11 +152,19 @@ try {
   }
   log('admin read endpoints ok');
 
+  // Ngày kết thúc luôn ở tương lai và ghi rõ năm: parser không tự đoán năm kế
+  // tiếp, nên một ngày cố định như "30/11" sẽ thành 422 khi đã qua ngày đó.
+  const endsOn = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(new Date(Date.now() + 7 * 24 * 3600 * 1000));
   const draft = await request(`/subjects/${subjectId}/assistant/drafts/from-text`, {
     method: 'POST',
     cookie: ownerCookie,
     body: {
-      text: 'nhắc tôi uống nước kiểm tra lúc 8h30 và 20h30 hằng ngày đến 30/11',
+      text: `nhắc tôi uống nước kiểm tra lúc 8h30 và 20h30 hằng ngày đến ${endsOn}`,
     },
   });
   assert.equal(draft.status, 201, `tạo nháp phải 201, nhận ${draft.status}: ${draft.text}`);

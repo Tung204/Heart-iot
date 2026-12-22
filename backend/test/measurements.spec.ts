@@ -36,6 +36,14 @@ class TestFiltersModule {}
 let serialCounter = 0;
 const nextSerial = () => `DEV-${String(++serialCounter).padStart(4, '0')}`;
 
+/**
+ * Các test daily-summary gửi mẫu vào ngày cố định 2026-11-13 (sớm nhất 03:00Z).
+ * Mốc assignment của fixture không được muộn hơn mốc này; nếu chỉ lùi 35 ngày
+ * so với hiện tại thì từ 18/12/2026 các mẫu đó rơi ra trước assignment và bị
+ * cách ly (`before_first_assignment`), tổng hợp ngày thành rỗng.
+ */
+const HISTORY_FIXTURE_START_MS = Date.parse('2026-11-01T00:00:00Z');
+
 type Fixture = { subjectId: string; deviceId: string; deviceKey: string; assignmentId: string };
 
 async function createSubject(ctx: TestContext, ownerUserId: string, displayName = 'Bà An') {
@@ -65,7 +73,9 @@ async function createClaimedDevice(ctx: TestContext, admin: TestUser, owner: Tes
   // thật sự nằm trong assignment (mẫu trước assignment có test riêng bị cách ly).
   await ctx.db
     .update(deviceAssignments)
-    .set({ startedAt: new Date(Date.now() - 35 * 24 * 3600 * 1000) })
+    .set({
+      startedAt: new Date(Math.min(Date.now() - 35 * 24 * 3600 * 1000, HISTORY_FIXTURE_START_MS)),
+    })
     .where(eq(deviceAssignments.id, assignmentId));
   return {
     subjectId: subject.id,

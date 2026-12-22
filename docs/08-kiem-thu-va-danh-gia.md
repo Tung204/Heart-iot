@@ -1,6 +1,6 @@
 # Kiểm thử và đánh giá
 
-**Trạng thái 24/11/2026:** có thêm backend V10a (leo thang cảnh báo trong ứng dụng), nền tảng V10b (Web Push sau cờ), ingest MQTT sự kiện/ACK thử nghiệm, retention tùy chọn mặc định tắt, FR-21 backend cho nháp lịch nhắc và nháp việc bảo trì (parser chỉ cho lịch nhắc), quan sát job nền admin, tổng hợp outbox admin và OpenAPI cho quản trị, trợ lý, hồ sơ/số đo/phiếu đi khám/cảnh báo/thiết bị/chia sẻ chăm sóc/lịch nhắc/liên hệ khẩn cấp/bảo trì/cấu hình chính sách/thông báo/xác thực/studio/ingest telemetry/health/realtime; số API mới nhất **36 suite/331 test** ngày 24/11/2026, web **390 test** ngày 22/11/2026 và E2E **78/78** ngày 24/11/2026 (26 × Chromium/Firefox/WebKit, local + CI). Các lát cắt phần mềm v1–v7 đã có test tự động và kết quả chạy thật trên dữ liệu tổng hợp; **chưa** có kết quả cho firmware, độ chính xác té ngã, Web Push thật trên trình duyệt, MQTT thật/benchmark PostgreSQL, khả dụng người cao tuổi hoặc p95. Đã có smoke PostgreSQL 17 thật (local + CI) và CI GitHub pass ngày 24/11/2026. Ma trận T-01…T-15 dưới đây là thiết kế phép kiểm; chỉ dòng có bằng chứng trong bảng “Bằng chứng chạy” mới được coi là đã chạy một phần.
+**Trạng thái 24/11/2026:** có thêm backend V10a (leo thang cảnh báo trong ứng dụng), nền tảng V10b (Web Push sau cờ), ingest MQTT sự kiện/ACK thử nghiệm, retention tùy chọn mặc định tắt, FR-21 backend cho nháp lịch nhắc và nháp việc bảo trì (parser chỉ cho lịch nhắc), quan sát job nền admin, tổng hợp outbox admin và OpenAPI cho quản trị, trợ lý, hồ sơ/số đo/phiếu đi khám/cảnh báo/thiết bị/chia sẻ chăm sóc/lịch nhắc/liên hệ khẩn cấp/bảo trì/cấu hình chính sách/thông báo/xác thực/studio/ingest telemetry/health/realtime; số mới nhất ngày 23/12/2026 (sau khi đổi giao diện hướng B và sửa hai test phụ thuộc ngày chạy): API **36 suite/335 test**, web **47 file/403 test**, contracts **10 test**, simulator **23 test** (máy cục bộ) và E2E **90/90** (30 × Chromium/Firefox/WebKit, CI run 51196493812). Các lát cắt phần mềm v1–v7 đã có test tự động và kết quả chạy thật trên dữ liệu tổng hợp; **chưa** có kết quả cho firmware, độ chính xác té ngã, Web Push thật trên trình duyệt, MQTT thật/benchmark PostgreSQL, khả dụng người cao tuổi hoặc p95. Đã có smoke PostgreSQL 17 thật (local + CI) và CI GitHub pass ngày 24/11/2026. Ma trận T-01…T-15 dưới đây là thiết kế phép kiểm; chỉ dòng có bằng chứng trong bảng “Bằng chứng chạy” mới được coi là đã chạy một phần.
 
 ## Chiến lược chạy
 
@@ -10,6 +10,22 @@
 4. Dùng E2E cho đường demo quan trọng; race test cho xác nhận đồng thời; load/stress chỉ khi đánh giá giới hạn cụ thể. Full suite dành cho gate phát hành hoặc bằng chứng hồi quy rộng cần thiết.
 
 Mặc định chạy tuần tự. Khi fail phải đọc bằng chứng và tìm nguyên nhân trước khi chạy lại. Không bỏ/skip/nới test hợp lệ để làm xanh.
+
+## Bằng chứng chạy ngày 23/12/2026 (giao diện hướng B, sửa test phụ thuộc ngày chạy)
+
+Môi trường: Windows, Node v24.19.0, pnpm 12.5.1, PGlite in-memory; worktree của nhánh `preview/heart-iot-thiet-bi` (tách từ đầu `v10-backend`), chạy tuần tự. CI GitHub chạy trên PR #3 vào `master`.
+
+| Hạng mục | Lệnh / nơi chạy | Kết quả thật |
+| --- | --- | --- |
+| CI lượt đầu của PR #3 | run [51196493812](https://github.com/Tung204/Heart-iot/actions/runs/51196493812), commit `283ab86` | `Browser E2E` **pass 90/90** (30 × Chromium/Firefox/WebKit, 1,5 phút); `check` **fail**: API **4/335** test fail ở `measurements.spec.ts`, các bước sau Test chưa chạy; `PostgreSQL smoke` **fail**: tạo nháp lịch nhắc trả 422 `end_before_start` |
+| Nguyên nhân | Đọc log CI, tái hiện ở máy | Cả hai là dữ liệu test cố định ngày đã qua; mã sản phẩm xử lý đúng. Fixture `createClaimedDevice` lùi mốc assignment “hiện tại − 35 ngày”, nên từ 18/12/2026 không còn bao các mẫu ngày cố định 13/11/2026 → mẫu bị cách ly `before_first_assignment`, tổng hợp ngày rỗng. Smoke tạo nháp “đến 30/11” không ghi năm; parser cố ý không đoán năm kế tiếp → sau 30/11 thành `end_before_start` |
+| Sửa | `backend/test/measurements.spec.ts`, `backend/scripts/postgres-smoke.mjs` | Mốc assignment của fixture không muộn hơn 01/11/2026; smoke dùng ngày kết thúc = hôm nay + 7 ngày theo giờ Việt Nam, ghi rõ năm. Không đổi assertion hay mã sản phẩm |
+| Tái hiện và kiểm sửa | `pnpm test -- test/measurements.spec.ts` (thư mục `backend`); parser thật trong `backend/dist` với câu cũ/mới | Trước sửa **4 fail / 8 pass** (đúng như CI); sau sửa **12/12**. Câu “đến 30/11” bị `end_before_start`; câu “đến 30/12/2026” hợp lệ (`startsOn` 2026-12-23, `endsOn` 2026-12-30) |
+| Toàn bộ job `check` ở máy | `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm openapi:check` | typecheck đạt; test: contracts **10/10**, API **36 suite/335 test**, web **47 file/403 test**, simulator **23/23**; build đạt. `openapi:check` báo lệch chỉ vì Windows checkout artifact với CRLF (`core.autocrlf=true`) trong khi generator so chuỗi LF; sinh lại thì git không thấy khác nội dung và check đạt, không đổi file |
+| Tài liệu, payload, MQTT | `build.py --check`, `check-examples.mjs`, `check-mqtt-exposure.mjs` | Khớp nguồn; **5/5** payload; **16/16** kiểm tĩnh |
+| Giao diện hướng B | Web typecheck/unit/build; `node frontend/e2e/instrument-b-visual.mjs` | Như trên; 12 màn visual đạt, chi tiết ở [chương 6](06-trai-nghiem-va-man-hinh.md) |
+
+**Giới hạn:** smoke PostgreSQL không chạy ở máy (cần PostgreSQL thật), chỉ kiểm phần parser; kết quả smoke sau sửa phụ thuộc CI. Các spec khác còn dùng ngày cố định (`reminders`, `alert-escalation`, `care-*`, `assistant-draft-parser`…) vẫn đạt ngày 23/12/2026 nhưng chưa rà xem có phụ thuộc ngày chạy kiểu này hay không.
 
 ## Bằng chứng chạy ngày 22/11/2026 (backend V10a + V10b + MQTT events + retention + FR-21/task draft + job/outbox + OpenAPI data groups/route contract)
 
