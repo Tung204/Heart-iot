@@ -1,0 +1,236 @@
+{
+  "checkedAt": "2026-11-26T06:13:16.434Z",
+  "base": "http://127.0.0.1:4173",
+  "results": [
+    {
+      "condition": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900,
+        "colorScheme": "light"
+      },
+      "initial": {
+        "noteBottom": 586.859375,
+        "ctaBottom": 515.328125,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(254, 255, 252)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/care/family-care.webp",
+          "width": 1080
+        },
+        {
+          "src": "/images/care/conversation-680.webp",
+          "width": 680
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 770
+        },
+        {
+          "src": "/images/care/shared-care.webp",
+          "width": 600
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "colorScheme": "light"
+      },
+      "initial": {
+        "noteBottom": 402.4375,
+        "ctaBottom": 319.921875,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(254, 255, 252)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/care/family-care.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/care/conversation-680.webp",
+          "width": 680
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 314
+        },
+        {
+          "src": "/images/care/shared-care.webp",
+          "width": 350
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "compact-large",
+        "width": 320,
+        "height": 640,
+        "colorScheme": "light",
+        "large": true
+      },
+      "initial": {
+        "noteBottom": 478.28125,
+        "ctaBottom": 380.28125,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(254, 255, 252)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/care/family-care.webp",
+          "width": 320
+        },
+        {
+          "src": "/images/care/conversation-680.webp",
+          "width": 680
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 243
+        },
+        {
+          "src": "/images/care/shared-care.webp",
+          "width": 280
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "desktop-dark",
+        "width": 1440,
+        "height": 900,
+        "colorScheme": "dark"
+      },
+      "initial": {
+        "noteBottom": 586.859375,
+        "ctaBottom": 515.328125,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(24, 47, 37)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/care/family-care.webp",
+          "width": 1080
+        },
+        {
+          "src": "/images/care/conversation-680.webp",
+          "width": 680
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 770
+        },
+        {
+          "src": "/images/care/shared-care.webp",
+          "width": 600
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "mobile-dark",
+        "width": 390,
+        "height": 844,
+        "colorScheme": "dark"
+      },
+      "initial": {
+        "noteBottom": 402.4375,
+        "ctaBottom": 319.921875,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(24, 47, 37)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/care/family-care.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/care/conversation-680.webp",
+          "width": 680
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 314
+        },
+        {
+          "src": "/images/care/shared-care.webp",
+          "width": 350
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "reduced-motion",
+        "width": 1280,
+        "height": 720,
+        "colorScheme": "light",
+        "reducedMotion": "reduce"
+      },
+      "initial": {
+        "noteBottom": 577.734375,
+        "ctaBottom": 506.203125,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(254, 255, 252)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/care/family-care.webp",
+          "width": 960
+        },
+        {
+          "src": "/images/care/conversation-680.webp",
+          "width": 680
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 770
+        },
+        {
+          "src": "/images/care/shared-care.webp",
+          "width": 600
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    }
+  ]
+}

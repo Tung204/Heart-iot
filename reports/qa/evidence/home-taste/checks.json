@@ -1,0 +1,260 @@
+{
+  "checkedAt": "2026-11-26T05:50:10.837Z",
+  "base": "http://127.0.0.1:4173",
+  "results": [
+    {
+      "condition": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900,
+        "colorScheme": "light"
+      },
+      "initial": {
+        "noteBottom": 367.234375,
+        "ctaBottom": 306.859375,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(247, 249, 253)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/home/family-650.webp",
+          "width": 650
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 850
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 770
+        },
+        {
+          "src": "/images/home/together.webp",
+          "width": 900
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "colorScheme": "light"
+      },
+      "initial": {
+        "noteBottom": 429.3125,
+        "ctaBottom": 346.140625,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(247, 249, 253)",
+        "reducedAnimations": 2
+      },
+      "images": [
+        {
+          "src": "/images/home/family-650.webp",
+          "width": 650
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 312
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 314
+        },
+        {
+          "src": "/images/home/together.webp",
+          "width": 350
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "compact-large",
+        "width": 320,
+        "height": 640,
+        "colorScheme": "light",
+        "large": true
+      },
+      "initial": {
+        "noteBottom": 483.375,
+        "ctaBottom": 364.375,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(247, 249, 253)",
+        "reducedAnimations": 2
+      },
+      "images": [
+        {
+          "src": "/images/home/family-650.webp",
+          "width": 650
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 256
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 243
+        },
+        {
+          "src": "/images/home/together.webp",
+          "width": 280
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "desktop-dark",
+        "width": 1440,
+        "height": 900,
+        "colorScheme": "dark"
+      },
+      "initial": {
+        "noteBottom": 367.234375,
+        "ctaBottom": 306.859375,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(13, 23, 41)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/home/family-650.webp",
+          "width": 650
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 850
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 770
+        },
+        {
+          "src": "/images/home/together.webp",
+          "width": 900
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "mobile-dark",
+        "width": 390,
+        "height": 844,
+        "colorScheme": "dark"
+      },
+      "initial": {
+        "noteBottom": 429.3125,
+        "ctaBottom": 346.140625,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(13, 23, 41)",
+        "reducedAnimations": 2
+      },
+      "images": [
+        {
+          "src": "/images/home/family-650.webp",
+          "width": 650
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 312
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 314
+        },
+        {
+          "src": "/images/home/together.webp",
+          "width": 350
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "reduced-motion",
+        "width": 1280,
+        "height": 720,
+        "colorScheme": "light",
+        "reducedMotion": "reduce"
+      },
+      "initial": {
+        "noteBottom": 346.859375,
+        "ctaBottom": 286.484375,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(247, 249, 253)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/home/family-650.webp",
+          "width": 650
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 850
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 770
+        },
+        {
+          "src": "/images/home/together.webp",
+          "width": 900
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    }
+  ]
+}

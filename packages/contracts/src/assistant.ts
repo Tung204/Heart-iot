@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { idSchema, isoDateTimeSchema } from './core';
 import { measurementGapReasonSchema } from './measurements';
+import { createReminderSchema } from './reminders';
+import { createTaskSchema } from './tasks';
 
 /**
  * Hợp đồng trợ lý AI — wave 2 be-ai.
@@ -112,3 +114,134 @@ export const assistantSummaryQuerySchema = z.object({
   to: isoDateTimeSchema.optional(),
 });
 export type AssistantSummaryQuery = z.infer<typeof assistantSummaryQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// Hành động có kiểm soát (FR-21) — trợ lý chỉ tạo nháp, người dùng xác nhận.
+// ---------------------------------------------------------------------------
+
+/** Nháp hết hạn sau 15 phút; xác nhận sau hạn trả 409 và không ghi nghiệp vụ. */
+export const ASSISTANT_DRAFT_TTL_MINUTES = 15;
+
+/**
+ * Capability trợ lý được phép đề xuất. Danh sách này cố ý hẹp: chỉ thao tác
+ * nghiệp vụ có preview/confirm, không phải quyền tự đóng cảnh báo hay chẩn đoán.
+ */
+export const assistantActionCapabilityIdSchema = z.enum([
+  'care_reminder.create',
+  'maintenance_task.create',
+]);
+export type AssistantActionCapabilityId = z.infer<typeof assistantActionCapabilityIdSchema>;
+
+export const assistantActionCapabilitySchema = z.object({
+  id: assistantActionCapabilityIdSchema,
+  label: z.string().min(1).max(120),
+  description: z.string().min(1).max(400),
+  requiresConfirmation: z.literal(true),
+  /** `false` khi người xem không phải chủ hồ sơ; vẫn hiển thị để giải thích. */
+  available: z.boolean(),
+  unavailableReason: z.string().min(1).max(300).nullable(),
+});
+export type AssistantActionCapability = z.infer<typeof assistantActionCapabilitySchema>;
+
+export const assistantBlockedActionSchema = z.object({
+  id: z.string().min(1).max(80),
+  label: z.string().min(1).max(120),
+  reason: z.string().min(1).max(400),
+});
+export type AssistantBlockedAction = z.infer<typeof assistantBlockedActionSchema>;
+
+export const assistantCapabilitiesSchema = z.object({
+  subjectId: idSchema,
+  can: z.array(assistantActionCapabilitySchema).max(20),
+  cannot: z.array(assistantBlockedActionSchema).max(20),
+});
+export type AssistantCapabilities = z.infer<typeof assistantCapabilitiesSchema>;
+
+export const assistantDraftStatusSchema = z.enum(['draft', 'confirmed', 'cancelled', 'expired']);
+export type AssistantDraftStatus = z.infer<typeof assistantDraftStatusSchema>;
+
+export const assistantDraftResultSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('care_reminder'), id: idSchema }),
+  z.object({ type: z.literal('maintenance_task'), id: idSchema }),
+]);
+export type AssistantDraftResult = z.infer<typeof assistantDraftResultSchema>;
+
+/** Input task draft bỏ `subjectId` vì hồ sơ đã nằm trên path. */
+export const assistantTaskDraftInputSchema = createTaskSchema.omit({ subjectId: true }).strict();
+export type AssistantTaskDraftInput = z.infer<typeof assistantTaskDraftInputSchema>;
+
+const assistantDraftBaseSchema = z.object({
+  id: idSchema,
+  subjectId: idSchema,
+  status: assistantDraftStatusSchema,
+  previewDigest: z.string().regex(/^[0-9a-f]{64}$/),
+  expiresAt: isoDateTimeSchema,
+  createdAt: isoDateTimeSchema,
+  confirmedAt: isoDateTimeSchema.nullable(),
+  result: assistantDraftResultSchema.nullable(),
+});
+
+export const assistantDraftSchema = z.discriminatedUnion('capability', [
+  assistantDraftBaseSchema.extend({
+    capability: z.literal('care_reminder.create'),
+    /** Nội dung đã chuẩn hoá; chỉ trả cho người tạo nháp. */
+    preview: createReminderSchema,
+  }),
+  assistantDraftBaseSchema.extend({
+    capability: z.literal('maintenance_task.create'),
+    preview: assistantTaskDraftInputSchema,
+  }),
+]);
+export type AssistantDraft = z.infer<typeof assistantDraftSchema>;
+
+/**
+ * POST /subjects/:id/assistant/drafts — chỉ chủ hồ sơ.
+ * Cả hai loại đều chỉ ghi bảng nháp; xác nhận mới ghi nghiệp vụ.
+ */
+export const createAssistantDraftSchema = z.discriminatedUnion('capability', [
+  z
+    .object({
+      capability: z.literal('care_reminder.create'),
+      input: createReminderSchema,
+      /** Khóa idempotency do client sinh; retry cùng khóa không tạo nháp trùng. */
+      requestKey: idSchema.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      capability: z.literal('maintenance_task.create'),
+      input: assistantTaskDraftInputSchema,
+      requestKey: idSchema.optional(),
+    })
+    .strict(),
+]);
+export type CreateAssistantDraftInput = z.infer<typeof createAssistantDraftSchema>;
+
+/** PATCH /assistant/drafts/:id — sửa preview trước khi xác nhận; vẫn chỉ là nháp. */
+export const updateAssistantDraftSchema = z.union([
+  z.object({ input: createReminderSchema }).strict(),
+  z.object({ input: assistantTaskDraftInputSchema }).strict(),
+]);
+export type UpdateAssistantDraftInput = z.infer<typeof updateAssistantDraftSchema>;
+
+/** GET /subjects/:id/assistant/drafts — danh sách nháp đang chờ của chủ hồ sơ. */
+export const assistantDraftListQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();
+export type AssistantDraftListQuery = z.infer<typeof assistantDraftListQuerySchema>;
+
+/**
+ * Câu lệnh đơn giản do người dùng gõ. Server parse bằng rule-based parser,
+ * **không gọi LLM**, rồi vẫn trả nháp để xem trước/xác nhận. Raw text không
+ * được lưu vào audit; chỉ nội dung đã parse nằm trong draft.
+ */
+export const assistantDraftFromTextSchema = z
+  .object({
+    text: z.string().trim().min(3).max(500),
+    /** Cùng requestKey + cùng nội dung parse → trả lại nháp đã tạo. */
+    requestKey: idSchema.optional(),
+  })
+  .strict();
+export type AssistantDraftFromTextInput = z.infer<typeof assistantDraftFromTextSchema>;

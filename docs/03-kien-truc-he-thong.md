@@ -2,7 +2,7 @@
 
 > **Baseline v0.1:** kiến trúc gốc chưa bao gồm đầy đủ AI execution, capability registry và cấu hình động. [Chương 11](11-nen-tang-ai-va-cau-hinh-dong.md) ghi hướng bổ sung cần chốt; đường cảnh báo vẫn phải hoạt động độc lập với model.
 
-**Trạng thái 15/11/2026:** đã có web responsive + backend modular monolith + PGlite/PostgreSQL + simulator. **Chưa có firmware ESP32**, broker thật hay AI runtime dài hạn. HTTP `POST /api/v1/ingest/*` là đường ingest đang hỗ trợ; MQTT chỉ là thử nghiệm có kiểm soát. Các mục dưới đây phân biệt rõ thiết kế với phần đã chạy.
+**Trạng thái 21/11/2026:** đã có web responsive + backend modular monolith + PGlite/PostgreSQL + simulator, cùng retention tùy chọn mặc định tắt. **Chưa có firmware ESP32**, broker thật hay AI runtime dài hạn. HTTP `POST /api/v1/ingest/*` là đường ingest đang hỗ trợ; MQTT chỉ là thử nghiệm có kiểm soát. Các mục dưới đây phân biệt rõ thiết kế với phần đã chạy.
 
 **Đề xuất ban đầu:** web responsive + backend modular monolith + PostgreSQL + MQTT broker + firmware ESP32. Chưa khóa cloud hay nhà cung cấp AI.
 
@@ -11,21 +11,21 @@
 ```mermaid
 flowchart LR
     Sensors["PPG / IMU / nút bấm"] --> Device["Firmware: lọc tín hiệu, nghi ngã, hủy, buffer"]
-    Device -->|"HTTPS: POST /api/v1/ingest/* — đường duy nhất đang hỗ trợ"| Ingest["Tiếp nhận, xác thực, chống trùng, cách ly"]
-    Device -->|"MQTT thử nghiệm: chỉ telemetry, chưa có ingest sự kiện"| Broker["MQTT broker (profile mqtt-experimental, tắt mặc định)"]
-    Broker -->|"adapter chỉ subscribe telemetry, chưa kiểm với broker thật"| Ingest
+    Device -->|"HTTPS: POST /api/v1/ingest/* — đường ingest chính thức"| Ingest["Tiếp nhận, xác thực, chống trùng, cách ly"]
+    Device -->|"MQTT thử nghiệm: telemetry + sự kiện, ACK sau commit"| Broker["MQTT broker (profile mqtt-experimental, tắt mặc định)"]
+    Broker -->|"adapter subscribe telemetry/events, chưa kiểm với broker thật"| Ingest
     Ingest --> Backend["Backend: hồ sơ, quyền, dữ liệu, cảnh báo"]
     Backend --> DB[("PostgreSQL")]
     Backend --> Delivery["Outbox và tác vụ gửi thông báo"]
     Delivery -->|"Sự kiện trong ứng dụng"| Web["Web responsive"]
     Web -->|"HTTPS / API"| Backend
-    Backend -->|"Application ACK sau commit — chưa hiện thực"| Broker
-    Broker -->|"Chưa publish ACK (P0-2 mở)"| Device
+    Backend -->|"Application ACK sau commit (thử nghiệm)"| Broker
+    Broker -->|"ACK sự kiện sau commit (thử nghiệm)"| Device
     Backend -->|"Dữ liệu tối thiểu đã kiểm quyền"| AI["Trợ lý AI tùy chọn"]
     AI --> Backend
 ```
 
-> **Trạng thái truyền dữ liệu thiết bị (15/11/2026):** HTTP `POST /api/v1/ingest/*` với header `x-device-id`/`x-device-key` là **đường duy nhất đang được hỗ trợ và đã chạy**. Adapter MQTT trong backend chỉ subscribe telemetry khi đặt `MQTT_URL`; chưa có ingest `fall.*`/`sos.*`/`status`, chưa publish ACK, nên publish sự kiện lên broker **không tạo incident và không có ACK** (finding P0-2 vẫn mở). Broker trong `infra/compose.yaml` nằm sau profile `mqtt-experimental`, tắt khi `docker compose up` mặc định, chỉ bind loopback và bắt buộc `password_file` + ACL theo `device_id`; xem [`infra/README.md`](../infra/README.md). Đây là **giảm bề mặt tấn công và ghi đúng thực tế**, không phải đã triển khai MQTT hay đã xác thực thiết bị trên MQTT.
+> **Trạng thái truyền dữ liệu thiết bị (21/11/2026):** HTTP `POST /api/v1/ingest/*` với header `x-device-id`/`x-device-key` vẫn là **đường ingest chính thức**. Adapter MQTT trong backend subscribe `telemetry` + `events`, gọi chung service nghiệp vụ và publish ACK sự kiện sau commit; phần P0-2 đã có mã/test cục bộ. Tuy vậy đây vẫn là profile **thử nghiệm**: chưa kiểm broker/ACL/TLS thật, chưa có xác thực khóa thiết bị ở tầng ứng dụng (P0-1 mở), nên **không dùng MQTT cho demo cảnh báo**. Broker trong `infra/compose.yaml` nằm sau profile `mqtt-experimental`, tắt khi `docker compose up` mặc định, chỉ bind loopback và bắt buộc `password_file` + ACL theo `device_id`; xem [`infra/README.md`](../infra/README.md).
 
 
 Các module ingest, cảnh báo, thông báo và AI nằm trong một backend triển khai chung ở bản đầu. Có thể chạy worker riêng cùng codebase khi cần khôi phục tác vụ; chưa có lý do để chia microservices hoặc thêm Kubernetes.
@@ -57,7 +57,7 @@ Không có màn hình quản trị vùng cách ly; hiện chỉ kiểm qua DB/au
 | API | NestJS + TypeScript | Tổ chức module theo nghiệp vụ; API, ingest và tác vụ dùng chung domain |
 | Lưu trữ | PostgreSQL | Quan hệ hồ sơ/chia sẻ, transaction và unique constraint; chưa cần database chuỗi thời gian riêng |
 | Thiết bị | ESP32, ESP-IDF, ESP-MQTT | Wi-Fi và MQTT/TLS; chọn board/version sau khảo sát thư viện cảm biến và bộ nhớ |
-| MQTT broker | Mosquitto hoặc broker tương thích | **Chưa dùng trên đường ingest**; adapter chỉ subscribe telemetry. Cấu hình mẫu đã bỏ anonymous, bind loopback và nằm sau profile thử nghiệm; ACL/TLS/hosting/persistence phải thử trước khi dùng |
+| MQTT broker | Mosquitto hoặc broker tương thích | **Chưa dùng trên đường ingest production**; adapter subscribe telemetry/events và publish ACK sự kiện, nhưng chưa kiểm broker/ACL/TLS thật và P0-1 còn mở. Cấu hình mẫu đã bỏ anonymous, bind loopback và nằm sau profile thử nghiệm |
 | Realtime web | SSE hoặc WebSocket, chốt sau thử phiên đăng nhập | Server đẩy dữ liệu/cảnh báo; client reconnect phải lấy lại trạng thái từ API |
 | AI | Adapter phía server | Đổi provider/model mà không đổi luồng cảnh báo; chưa chọn provider |
 | Local demo | Compose khi đã có ứng dụng | Hiện chỉ dựng PostgreSQL (mặc định) và Mosquitto sau profile `mqtt-experimental`; API/web chạy `pnpm dev`, chưa có image |
@@ -97,6 +97,26 @@ MQTT QoS 1 vẫn có thể giao trùng. ACK của broker không có nghĩa ứng
 
 Kết nối realtime cũng có thể đứt. Web tải snapshot/cursor từ API khi reconnect; trạng thái server là nguồn chính. Gửi thành công tới kết nối không đồng nghĩa người dùng đã đọc; `acknowledged` phải là hành động rõ ràng.
 
+## Retention dữ liệu theo tuổi
+
+Job `retention` **mặc định tắt**, không có ngày mặc định. Khi bật bằng `RETENTION_ENABLED=true` và cấu hình ít nhất một `RETENTION_*_DAYS`, job chạy một lần/ngày theo UTC, xóa theo lô 500 và ghi audit `retention.purge` với cutoff + số dòng:
+
+- `telemetry` theo `received_at`;
+- `notification_outbox` chỉ ở trạng thái kết thúc (`sent`/`failed`/`superseded`), không xóa `pending`;
+- `realtime_events`;
+- `ai_summaries`;
+- `assistant_drafts` đã hết hạn theo `expires_at` (không xóa nháp còn hiệu lực).
+
+Job không xóa hồ sơ, incident, audit, care link, cấu hình, backup hay nháp còn hiệu lực; không thay endpoint `deletion-requests` (vẫn chỉ ghi audit). `job_runs` chỉ chống chạy lặp trong ngày trên **một tiến trình**; chưa có advisory lock; đã smoke PostgreSQL 17 thật nhưng chưa benchmark/multi-instance; chưa có API/UI cấu hình. Admin có `GET /admin/retention/preview` chỉ đọc, đếm theo env hiện tại nhưng không xóa/không ghi `job_runs`. Admin cũng có `GET /admin/jobs` chỉ đọc `job_runs` để xem lần chạy gần nhất, lần thành công/thất bại và tuổi lần chạy của 3 job cố định; `never` không đồng nghĩa job lỗi vì job có thể đang tắt, và API này không chứng minh scheduler còn sống. Chi tiết/bằng chứng: [`reports/qa/v12-retention.md`](../reports/qa/v12-retention.md), [`reports/qa/v12-admin-jobs.md`](../reports/qa/v12-admin-jobs.md).
+
+## Trợ lý có hành động có kiểm soát
+
+FR-21 backend tách **nháp** khỏi **ghi nghiệp vụ**: `assistant_drafts` lưu capability, payload đã chuẩn hoá, digest, hạn 15 phút và trạng thái `draft|confirmed|cancelled|expired`. Có hai capability: `care_reminder.create` và `maintenance_task.create`; tạo nháp không ghi `care_reminders`/`maintenance_tasks`. Chỉ `confirm` của chủ hồ sơ mới gọi `RemindersService.createWithTx` hoặc `MaintenanceService.createTaskWithTx` trong cùng transaction với cập nhật nháp, nên lặp lại không tạo bản ghi thứ hai. Nháp task kiểm lại thiết bị còn gắn hồ sơ; hết hạn, hủy, digest sai hoặc mất quyền bị chặn trước khi ghi.
+
+Trợ lý **không** có capability tự xác nhận/đóng/hủy cảnh báo, đổi cấu hình thiết bị, cấp quyền, xóa dữ liệu, chẩn đoán/kê đơn, gửi tin khẩn hay điều khiển firmware. Catalog trả qua `GET /subjects/:id/assistant/capabilities`.
+
+Câu lệnh đơn giản có thể đi qua parser rule-based (`POST /subjects/:id/assistant/drafts/from-text`): hiểu giờ, “hằng ngày”, khoảng thứ 2–6, “mai” và ngày kết thúc dạng ngày/tháng(/năm), nhưng **không gọi LLM**, không suy luận liều lượng hay khoảng thời gian tương đối; mặc định cả tuần nếu không nêu thứ, dời sang mai nếu mọi giờ hôm nay đã qua, và vẫn chỉ tạo nháp. `PATCH /assistant/drafts/:id` cho phép chủ hồ sơ sửa preview trước confirm; sửa nháp không ghi nghiệp vụ, cập nhật digest để confirm cũ bị chặn. `GET /subjects/:id/assistant/drafts` trả các nháp còn hạn để UI khôi phục sau khi tải lại. Đây là backend của FR-21; chưa có UI preview. Nháp việc bảo trì dùng input có cấu trúc (không qua parser câu lệnh).
+
 ## Mạng, đồng hồ và dữ liệu cũ
 
 | Tình huống | Hành vi đề xuất |
@@ -114,7 +134,11 @@ Một confirmed đến trễ hơn 5 phút hoặc không xác định được gi
 
 ## Ranh giới quyền và vận hành
 
-Broker, **khi được bật ở profile thử nghiệm**, chỉ cho thiết bị đăng nhập bằng user riêng và publish/subscribe topic của chính `device_id`; API vẫn phải xác minh payload khớp định danh kết nối vì ACL chưa được kiểm với broker thật. Adapter MQTT hiện chỉ subscribe `v1/devices/+/telemetry`, **không** subscribe sự kiện/status và **không** publish ACK; publish `fall.*`/`sos.*` lên broker không tạo incident. HTTP là đường ingest chính thức.
+Broker, **khi được bật ở profile thử nghiệm**, chỉ cho thiết bị đăng nhập bằng user riêng và publish/subscribe topic của chính `device_id`; API vẫn phải xác minh payload khớp định danh kết nối vì ACL chưa được kiểm với broker thật. Adapter MQTT subscribe `v1/devices/+/telemetry` và `v1/devices/+/events`, publish ACK sự kiện; chỉ là profile thử nghiệm, chưa kiểm broker/ACL/TLS thật và chưa xác thực khóa thiết bị ở tầng ứng dụng. HTTP là đường ingest chính thức.
+
+API gắn header bảo vệ cho mọi response JSON/SSE: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` tắt camera/micro/geolocation, CSP `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'` và `Cache-Control: no-store` để không lưu dữ liệu sức khỏe trong cache. API không trả HTML nên CSP không ảnh hưởng web; chưa đặt HSTS vì repo chưa cấu hình TLS, chưa đặt CORP để không chặn origin hợp lệ đã qua CORS. Test: `backend/test/security-headers.spec.ts` kiểm cả response 200 và 401.
+
+Đăng nhập sai bị giới hạn theo **cặp IP+email** (10 lần/15 phút) và theo **IP** (30 lần/15 phút), không còn bucket toàn tài khoản theo email; nhờ vậy kẻ tấn công từ IP khác không khóa được mật khẩu đúng của nạn nhân. Bộ đếm nằm trong bộ nhớ một tiến trình, có giới hạn 20.000 khóa/bucket; nhiều instance hoặc sau reverse proxy cần store chia sẻ và cấu hình `trust proxy`. Chi tiết/giới hạn: [`reports/qa/v12-auth-hardening.md`](../reports/qa/v12-auth-hardening.md).
 
 API kiểm quyền theo hồ sơ trước truy vấn dữ liệu, đăng ký realtime, xuất báo cáo và gọi AI. Từ v2, quyền xem số đo (`canViewMeasurements`) là cổng riêng, không dùng chung với quyền nhận cảnh báo; trợ lý AI cần cả quyền xem số đo và `canViewAi`. Thu hồi quyền phải ngắt stream và hủy quyền của tác vụ gửi chưa thực hiện. Admin kỹ thuật không mặc định là người xem sức khỏe.
 

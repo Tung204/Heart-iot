@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { idSchema, isoDateTimeSchema, pageSchema, userRoleSchema, userStatusSchema } from './core';
 import { DEFAULT_POLICY_VALUE, policyValueSchema, type PolicyValue } from './policies';
+import { notificationChannelSchema, notificationKindSchema } from './notifications';
 
 /**
  * Hợp đồng quản trị — wave 3 be-admin.
@@ -190,6 +191,162 @@ export const policyStateSchema = z.object({
   history: z.array(policyHistoryEntrySchema).max(10),
 });
 export type PolicyState = z.infer<typeof policyStateSchema>;
+
+// ---------------------------------------------------------------------------
+// Retention — xem trước phạm vi xóa (không xóa)
+// ---------------------------------------------------------------------------
+
+export const retentionLayerSchema = z.enum([
+  'telemetry',
+  'notifications',
+  'realtime',
+  'aiSummaries',
+  'assistantDrafts',
+]);
+export type RetentionLayer = z.infer<typeof retentionLayerSchema>;
+
+export const retentionPreviewLayerSchema = z
+  .object({
+    layer: retentionLayerSchema,
+    /** Số ngày cấu hình; null nếu lớp chưa cấu hình. */
+    days: z.number().int().positive().nullable(),
+    /** Cutoff UTC tương ứng; null nếu lớp chưa cấu hình. */
+    cutoff: isoDateTimeSchema.nullable(),
+    /** Số dòng sẽ bị xóa nếu job chạy tại thời điểm preview. */
+    wouldDelete: z.number().int().nonnegative(),
+  })
+  .strict();
+export type RetentionPreviewLayer = z.infer<typeof retentionPreviewLayerSchema>;
+
+/**
+ * GET /admin/retention/preview — chỉ đọc. Preview dùng đúng cấu hình env hiện tại
+ * và cùng điều kiện với job purge, nhưng **không xóa** và không ghi `job_runs`.
+ * `enabled=false` vẫn có thể có `wouldDelete > 0` để admin thấy nếu bật job.
+ */
+export const retentionPreviewSchema = z
+  .object({
+    enabled: z.boolean(),
+    configured: z.boolean(),
+    generatedAt: isoDateTimeSchema,
+    layers: z.array(retentionPreviewLayerSchema).length(5),
+    totalWouldDelete: z.number().int().nonnegative(),
+  })
+  .strict();
+export type RetentionPreview = z.infer<typeof retentionPreviewSchema>;
+
+// ---------------------------------------------------------------------------
+// Outbox thông báo — tổng hợp vận hành (chỉ đọc)
+// ---------------------------------------------------------------------------
+
+/** Trạng thái outbox; `sending` là đang được worker xử lý, không phải đã gửi. */
+export const outboxStatusSchema = z.enum(['pending', 'sending', 'sent', 'failed', 'superseded']);
+export type OutboxStatus = z.infer<typeof outboxStatusSchema>;
+
+export const adminOutboxCountsSchema = z
+  .object({
+    pending: z.number().int().nonnegative(),
+    sending: z.number().int().nonnegative(),
+    sent: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+    superseded: z.number().int().nonnegative(),
+  })
+  .strict();
+export type AdminOutboxCounts = z.infer<typeof adminOutboxCountsSchema>;
+
+export const adminOutboxChannelCountsSchema = z
+  .object({
+    channel: notificationChannelSchema,
+    counts: adminOutboxCountsSchema,
+  })
+  .strict();
+export type AdminOutboxChannelCounts = z.infer<typeof adminOutboxChannelCountsSchema>;
+
+export const adminOutboxKindCountsSchema = z
+  .object({
+    kind: notificationKindSchema,
+    counts: adminOutboxCountsSchema,
+  })
+  .strict();
+export type AdminOutboxKindCounts = z.infer<typeof adminOutboxKindCountsSchema>;
+
+/**
+ * GET /admin/outbox/summary — chỉ đọc, không trả title/body/người nhận/endpoint.
+ * `dueNow` là pending có `nextAttemptAt <= now`; `inFlight` gồm pending + sending.
+ * `oldestOpenAt` lấy mốc tạo cũ nhất trong pending/sending để phát hiện kẹt.
+ */
+export const adminOutboxSummarySchema = z
+  .object({
+    generatedAt: isoDateTimeSchema,
+    total: z.number().int().nonnegative(),
+    inFlight: z.number().int().nonnegative(),
+    dueNow: z.number().int().nonnegative(),
+    oldestOpenAt: isoDateTimeSchema.nullable(),
+    oldestOpenAgeSeconds: z.number().int().nonnegative().nullable(),
+    byStatus: adminOutboxCountsSchema,
+    byChannel: z.array(adminOutboxChannelCountsSchema).length(2),
+    byKind: z.array(adminOutboxKindCountsSchema).length(5),
+  })
+  .strict();
+export type AdminOutboxSummary = z.infer<typeof adminOutboxSummarySchema>;
+
+// ---------------------------------------------------------------------------
+// Job nền — quan sát vận hành (chỉ đọc)
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /admin/jobs — trạng thái các job nền đã đăng ký trong `job_runs`.
+ *
+ * Đây là **quan sát**, không phải bằng chứng job đang chạy: `lastRun` chỉ là bản ghi
+ * gần nhất; `never` có thể do job chưa từng chạy hoặc đang tắt (ví dụ retention).
+ * Không trả nội dung sức khỏe, chỉ counter vận hành.
+ */
+export const adminJobKeySchema = z.enum(['alert_escalation', 'care_scheduler', 'retention']);
+export type AdminJobKey = z.infer<typeof adminJobKeySchema>;
+
+export const adminJobRunOutcomeSchema = z.enum(['running', 'succeeded', 'failed', 'skipped']);
+export type AdminJobRunOutcome = z.infer<typeof adminJobRunOutcomeSchema>;
+
+export const adminJobRunSchema = z
+  .object({
+    runKey: z.string().min(1).max(200),
+    outcome: adminJobRunOutcomeSchema,
+    startedAt: isoDateTimeSchema,
+    finishedAt: isoDateTimeSchema.nullable(),
+    counters: z.record(z.string(), z.number().int().nonnegative()),
+  })
+  .strict();
+export type AdminJobRun = z.infer<typeof adminJobRunSchema>;
+
+/**
+ * `ok`: lần chạy gần nhất còn trong ngưỡng; `failed`: lần gần nhất thất bại;
+ * `stale`: lần gần nhất cũ hơn `staleAfterSeconds`; `never`: chưa có bản ghi.
+ */
+export const adminJobHealthStatusSchema = z.enum(['ok', 'failed', 'stale', 'never']);
+export type AdminJobHealthStatus = z.infer<typeof adminJobHealthStatusSchema>;
+
+export const adminJobHealthSchema = z
+  .object({
+    key: adminJobKeySchema,
+    label: z.string().min(1).max(120),
+    expectedIntervalSeconds: z.number().int().positive(),
+    staleAfterSeconds: z.number().int().positive(),
+    status: adminJobHealthStatusSchema,
+    /** Tuổi của lần chạy gần nhất; null khi chưa từng chạy. */
+    lastRunAgeSeconds: z.number().int().nonnegative().nullable(),
+    lastRun: adminJobRunSchema.nullable(),
+    lastSuccessAt: isoDateTimeSchema.nullable(),
+    lastFailureAt: isoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type AdminJobHealth = z.infer<typeof adminJobHealthSchema>;
+
+export const adminJobsSchema = z
+  .object({
+    generatedAt: isoDateTimeSchema,
+    jobs: z.array(adminJobHealthSchema).length(3),
+  })
+  .strict();
+export type AdminJobs = z.infer<typeof adminJobsSchema>;
 
 // ---------------------------------------------------------------------------
 // Tổng quan

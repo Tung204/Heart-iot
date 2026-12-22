@@ -1,0 +1,975 @@
+/* ============================================================
+   Hướng B "Thiết bị" — Sức khỏe (/app/overview) + phần dùng chung với Lịch sử.
+   - Sức khỏe: lưới 12 cột, mô-đun đánh số 01–05 theo thứ tự DOM.
+   - Vùng cảnh báo đứng riêng, không phụ thuộc số đo (giữ nguyên nghiệp vụ).
+   ============================================================ */
+
+.health-page {
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Nút quay lại dùng class .button (>=44px); chỉ đặt vị trí ở đây. */
+.health-back {
+  align-self: flex-start;
+  justify-content: flex-start;
+  width: fit-content;
+}
+
+/* Breadcrumb "← Hôm nay" một hàng riêng; H1 + action cùng hàng (lưới 2 cột). */
+.health-page .page-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-1) var(--space-4);
+}
+.health-page .page-header > .health-back {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.health-page .page-header__main {
+  min-width: 0;
+}
+.health-page .page-header__actions {
+  margin: 0;
+  padding-bottom: 4px;
+}
+
+/* ---------- Mô-đun dùng chung ---------- */
+
+.health-alerts,
+.health-region,
+.health-scope,
+.health-layout__aside {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.health-page--overview {
+  counter-reset: hmod;
+}
+.health-page--overview .health-alerts,
+.health-page--overview .health-region,
+.health-page--overview .health-scope,
+.health-page--overview .insight-card,
+.health-page--overview .health-layout__aside {
+  counter-increment: hmod;
+}
+/* Số mô-đun "01 —" phía trên tiêu đề (trang trí, alt rỗng). */
+.health-page--overview .health-region__title::before,
+.health-page--overview .insight-card__title::before {
+  content: counter(hmod, decimal-leading-zero) / '';
+  display: inline-block;
+  min-width: 1.75rem;
+  margin-inline-end: 0.625rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: 6px;
+  background: var(--bg-well);
+  vertical-align: 0.15em;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  color: var(--text-tertiary);
+}
+
+.health-region__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px dashed var(--border-subtle);
+}
+
+.health-region__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+}
+
+.health-region__meta {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  letter-spacing: 0.06em;
+}
+
+.health-region__head .pill {
+  margin-left: auto;
+}
+
+.health-region__loading {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.health-region__action {
+  margin-top: var(--space-2);
+}
+
+.health-region__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.health-coverage {
+  margin: 0;
+  max-width: 46rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.health-coverage__meta {
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.health-coverage .pill {
+  vertical-align: 0.1em;
+}
+
+/* ---------- 01 — Cảnh báo đang mở ---------- */
+
+.health-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.health-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + 8px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
+  overflow: hidden;
+}
+
+/* Đã có người xác nhận: vạch xanh mòng két thay cho sọc khẩn cấp. */
+.health-row--alert:has(.pill--info)::before {
+  background: var(--ack-led);
+}
+
+/* Cảnh báo cần xử lý: dải sọc vàng/đen bên trái + chữ trạng thái. */
+.health-row--alert::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 8px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--hazard-a) 0 5px,
+    var(--hazard-b) 5px 10px
+  );
+}
+
+.health-row__main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.health-row__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+/* Link tiêu đề là action độc lập: giữ vùng chạm >=44px. */
+.health-row__title a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--text-primary);
+}
+
+.health-row__title a:hover {
+  color: var(--action-hover);
+}
+
+.health-row__meta {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.health-row__meta .pill {
+  margin-right: var(--space-1);
+}
+
+.health-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.health-note a {
+  font-weight: var(--weight-semibold);
+}
+
+.health-more {
+  align-self: flex-start;
+}
+
+/* ---------- Bố cục ---------- */
+
+.health-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.health-layout__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Desktop rộng: lưới 12 cột cho cả trang; wrapper trung gian "trong suốt"
+   (display: contents chỉ áp cho div không ngữ nghĩa, aside giữ landmark). */
+@media (min-width: 1100px) {
+  .health-page--overview {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: start;
+  }
+  .health-page--overview > .page-header,
+  .health-page--overview > .health-alerts,
+  .health-page--overview > .page-loader,
+  .health-page--overview > .alert,
+  .health-page--overview > .empty-state {
+    grid-column: 1 / -1;
+  }
+  .health-page--overview > .health-layout,
+  .health-page--overview .health-layout__main {
+    display: contents;
+  }
+  .health-page--overview .health-region {
+    grid-column: span 5;
+    align-self: stretch;
+  }
+  .health-page--overview .health-scope {
+    grid-column: span 7;
+    align-self: stretch;
+  }
+  .health-page--overview .insight-card {
+    grid-column: span 8;
+    align-self: stretch;
+  }
+  .health-page--overview .health-layout__aside {
+    grid-column: span 4;
+    align-self: stretch;
+  }
+  /* Không có màn 24 giờ/xu hướng (thiếu quyền số đo): tổng hợp rộng hơn. */
+  .health-page--overview:not(:has(.health-scope)) .health-region {
+    grid-column: span 8;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1099px) {
+  .health-layout {
+    grid-template-columns: minmax(0, 1.9fr) minmax(16rem, 1fr);
+    align-items: start;
+  }
+}
+
+/* ---------- 02 — Tổng hợp hôm nay: bộ đếm ---------- */
+
+.health-day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin: 0;
+}
+
+.health-day__cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.125rem var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) 0;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.health-day__cell:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.health-day__label {
+  grid-column: 1;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.health-day__value {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: clamp(2rem, 1.6rem + 1.4vw, 2.75rem);
+  line-height: 1;
+  font-weight: var(--weight-medium);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.health-day__value--secondary {
+  font-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.25rem);
+}
+
+.health-day__value--missing {
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0;
+  color: var(--text-secondary);
+}
+
+.health-day__sub {
+  grid-column: 1;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.health-day__meter {
+  grid-column: 1;
+  margin: var(--space-1) 0 0;
+}
+
+/* ---------- 03 — Màn 24 giờ (dao động ký) ---------- */
+
+.health-scope__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px dashed var(--border-subtle);
+}
+
+.health-scope__legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.health-scope__key {
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.5rem;
+  margin-inline-start: var(--space-2);
+  border-radius: 2px;
+}
+.health-scope__key--line {
+  height: 3px;
+  background: var(--signal);
+}
+.health-scope__key--gap {
+  border: 1px solid #9a958b;
+  background: repeating-linear-gradient(-45deg, #9a958b 0 2px, transparent 2px 4px);
+}
+
+.health-scope__screen {
+  position: relative;
+  border-radius: 12px;
+  background: var(--bg-screen);
+  box-shadow: var(--shadow-screen);
+  overflow: hidden;
+}
+
+.health-scope__screen--message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  color: var(--text-on-dark);
+}
+.health-scope__screen--message p {
+  margin: 0;
+}
+
+.health-scope__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.health-scope__grid {
+  stroke: rgb(255 255 255 / 0.07);
+  stroke-width: 1;
+}
+
+.health-scope__axis {
+  fill: #9a958b;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+.health-scope__axis--now {
+  fill: var(--text-on-dark);
+}
+
+.health-scope__hatch {
+  stroke: #77736a;
+  stroke-width: 1.5;
+}
+
+.health-scope__gap {
+  fill: url(#health-scope-hatch);
+  stroke: #77736a;
+  stroke-width: 1;
+}
+
+.health-scope__line {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px rgb(255 79 18 / 0.75));
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: scope-draw 1.6s 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+@keyframes scope-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.health-scope__cursor line {
+  stroke: rgb(237 235 229 / 0.55);
+  stroke-width: 1;
+}
+.health-scope__cursor circle {
+  fill: var(--bg-screen);
+  stroke: var(--signal);
+  stroke-width: 2.5;
+}
+
+.health-scope__overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--text-on-dark-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-align: center;
+  pointer-events: none;
+}
+
+.health-scope__tip {
+  position: absolute;
+  top: 0.5rem;
+  margin: 0;
+  padding: 0.3rem 0.55rem;
+  border-radius: 7px;
+  background: var(--text-on-dark);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.health-scope__tip b {
+  color: var(--signal-text);
+}
+
+.health-scope__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.health-scope__stats > div {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--bg-well);
+}
+.health-scope__stats dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.health-scope__stats dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 05 — Thiết bị ---------- */
+
+.health-devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.health-device {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
+}
+
+.health-device__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.health-device__name {
+  margin: 0;
+  flex: 1 1 10rem;
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.health-kv {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.health-kv > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.health-kv dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.health-kv dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Lịch sử: bộ lọc + hành động ---------- */
+
+.history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Công tắc phân đoạn 7/30/90 ngày: rãnh lõm + phím mực khi chọn. */
+.history-range {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-key);
+  background: var(--bg-well);
+  box-shadow: var(--shadow-well);
+}
+
+.history-range__item {
+  min-height: var(--target-min);
+  min-width: var(--target-min);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.02em;
+}
+
+.history-range__item.is-active {
+  background: var(--text-primary);
+  color: var(--color-white);
+  box-shadow: 0 2px 0 #000000;
+}
+
+.history-range__item:disabled {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .history-range__item:hover:enabled:not(.is-active) {
+    background: rgb(255 255 255 / 0.6);
+    color: var(--text-primary);
+  }
+}
+
+.history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.history-sim {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* Giới hạn quyền: luôn có câu giải thích, không chỉ tooltip trên nút disabled. */
+.history-limit {
+  margin: 0;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--warning);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* ---------- Lịch sử: độ phủ, khoảng thiếu ---------- */
+
+.history-coverage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.history-h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  line-height: var(--leading-title);
+  font-weight: var(--weight-semibold);
+}
+
+.history-kv {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.history-kv > div {
+  min-width: 0;
+}
+
+.history-kv dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.history-kv dd {
+  margin: var(--space-1) 0 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.history-gaps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.history-gaps li {
+  padding-left: var(--space-3);
+  border-left: 4px solid var(--warning-led);
+  font-family: var(--font-mono);
+}
+
+/* ---------- Lịch sử: bảng desktop, danh sách mobile ---------- */
+
+.history-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.history-table {
+  width: 100%;
+  min-width: 42rem;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.history-table caption {
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  color: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.history-table th {
+  padding: var(--space-2) var(--space-4);
+  text-align: left;
+  background: var(--bg-well);
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.history-table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px dashed var(--border-subtle);
+  vertical-align: top;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.history-flags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.history-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.history-card {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.history-card:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.history-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.history-card__time {
+  margin: 0;
+  flex: 1 1 10rem;
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-card__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.history-card__facts dt {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.history-card__facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.history-load-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* ---------- Mobile ---------- */
+
+@media (max-width: 767px) {
+  /* Ưu tiên số liệu chính trong viewport đầu; breadcrumb "Hôm nay" đã có
+     thanh điều hướng dưới nên ẩn trên mobile. */
+  .health-page {
+    gap: var(--space-3);
+  }
+
+  .health-page .page-header {
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .health-back--today {
+    display: none;
+  }
+
+  .health-alerts,
+  .health-region,
+  .health-scope,
+  .health-layout__aside {
+    padding: var(--space-4);
+  }
+
+  .health-region__head .pill {
+    margin-left: 0;
+  }
+
+  .health-kv dd {
+    text-align: left;
+  }
+
+  .health-scope__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .history-kv {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Chữ lớn trên mobile: siết khoảng cách dọc để số liệu chính vẫn nằm trong
+   viewport 360×740 đầu tiên; không giảm cỡ chữ. */
+@media (max-width: 767px) {
+  html[data-text-size='large'] .health-page {
+    gap: var(--space-2);
+  }
+
+  html[data-text-size='large'] .health-alerts,
+  html[data-text-size='large'] .health-region {
+    padding: var(--space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .health-scope__line {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (max-width: 479px) {
+  .history-range {
+    width: 100%;
+  }
+
+  .history-range__item {
+    flex: 1 1 auto;
+  }
+
+  .history-actions {
+    width: 100%;
+  }
+
+  .history-actions .button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Bảng dữ liệu đo: vùng cuộn riêng, không đẩy width trang. */
+.history-table-wrap:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}

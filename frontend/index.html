@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#E6E4DE" />
+    <link rel="icon" href="data:," />
+    <meta
+      name="description"
+      content="Theo dõi sức khỏe người thân: xem dữ liệu thiết bị, xử lý cảnh báo và hỏi trợ lý AI. Dữ liệu mô phỏng · chỉ cập nhật khi ứng dụng đang mở · không tự gọi cấp cứu và không thay thế cấp cứu."
+    />
+    <title>Theo dõi sức khỏe</title>
+    <script>
+      // Tải ảnh hero trước React, chỉ khi mở trang chủ; giữ srcset/sizes khớp LandingPage.
+      if (location.pathname === '/') {
+        const heroPreload = document.createElement('link');
+        heroPreload.rel = 'preload';
+        heroPreload.as = 'image';
+        heroPreload.href = '/images/home/overview.webp';
+        heroPreload.imageSrcset = '/images/home/overview-650.webp 650w, /images/home/overview.webp 1100w';
+        heroPreload.imageSizes = '(max-width: 899px) 88vw, 46vw';
+        heroPreload.fetchPriority = 'high';
+        document.head.appendChild(heroPreload);
+      }
+    </script>
+    <!--
+      Khung tĩnh + CSS tối thiểu: trên mạng chậm, người dùng thấy khung và trạng thái
+      tải ngay khi HTML tới thay vì màn hình trắng chờ JS.
+      React thay toàn bộ nội dung #root ở lần render đầu nên không cần gỡ thủ công.
+      Skeleton tĩnh, không shimmer; dùng font hệ thống để không phát sinh request
+      font trước khi CSS chính tải xong.
+    -->
+    <style>
+      html {
+        background-color: #e6e4de;
+      }
+      body {
+        margin: 0;
+        color: #151513;
+        background-color: #e6e4de;
+        background-image: radial-gradient(rgb(0 0 0 / 0.07) 1px, transparent 1.2px);
+        background-size: 14px 14px;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+        line-height: 1.55;
+      }
+      .boot {
+        font-family: 'Segoe UI', system-ui, sans-serif;
+        max-width: 70rem;
+        margin: 0 auto;
+        padding: 2rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .boot__brand {
+        margin: 0;
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #151513;
+      }
+      .boot__title {
+        margin: 0;
+        font-size: 1.125rem;
+        color: #4f4d47;
+      }
+      .boot__skeleton {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+      }
+      .boot__skeleton span {
+        display: block;
+        height: 0.875rem;
+        border-radius: 4px;
+        background: repeating-linear-gradient(90deg, #d6d1c7 0 3px, transparent 3px 5px);
+      }
+      .boot__skeleton span:nth-child(1) {
+        width: min(100%, 18rem);
+        height: 1.5rem;
+      }
+      .boot__skeleton span:nth-child(2) {
+        width: min(100%, 28rem);
+      }
+      .boot__skeleton span:nth-child(3) {
+        width: min(100%, 22rem);
+      }
+      .boot__note {
+        margin: 0.75rem 0 0;
+        max-width: 38rem;
+        font-size: 0.875rem;
+        color: #4f4d47;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="boot" role="status" aria-live="polite" aria-busy="true">
+        <p class="boot__brand">Theo dõi sức khỏe</p>
+        <p class="boot__title">Đang tải giao diện…</p>
+        <div class="boot__skeleton" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <p class="boot__note">
+          Dữ liệu mô phỏng · cảnh báo chỉ cập nhật khi ứng dụng đang mở · không thay thế cấp cứu.
+        </p>
+      </div>
+    </div>
+    <noscript>
+      <p style="max-width: 70rem; margin: 0 auto; padding: 1rem; color: #151513">
+        Giao diện cần JavaScript để hiển thị. Hãy bật JavaScript rồi tải lại. Cảnh báo được xử lý ở
+        máy chủ; đây không phải kênh cấp cứu — hãy gọi số cấp cứu khi cần.
+      </p>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

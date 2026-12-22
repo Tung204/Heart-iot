@@ -1,0 +1,198 @@
+/* v7 W1 — CSS feature (legacy) của màn ứng dụng; selector foundation
+   (shell/account/context line/button/field...) đã rút khỏi file này.
+   Owner lane C/H/R chuyển tiếp sang stylesheet feature ở W2/W3. */
+
+/* ---------- Người thân: hàng gọn, thao tác phụ gập lại ---------- */
+
+.subjects-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.subjects-page__create {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-l);
+}
+
+.subjects-page__empty {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-md);
+}
+
+/* Hàng hồ sơ thay card settings: phân cách mảnh, không nền/shadow. */
+.subject-list {
+  gap: 0;
+  padding-inline-start: 0;
+}
+
+.subject-list__item {
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--color-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.subject-list__item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.subject-list__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+}
+
+.subject-list__info {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.subject-list__name {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.subject-list__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: 2px;
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+}
+
+.subject-list__actions {
+  flex: 0 1 auto;
+  align-items: flex-start;
+  gap: var(--space-1) var(--space-3);
+  padding-top: 0;
+  border-top: 0;
+}
+
+.subject-list__action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 var(--space-1);
+  color: var(--color-teal-deep);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .subject-list__action:hover {
+    text-decoration: underline;
+  }
+}
+
+.subject-list__more {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.subject-list__more-summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 var(--space-1);
+  cursor: pointer;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.subject-list__more-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-2);
+}
+
+.subject-list__edit {
+  width: 100%;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+
+@media (max-width: 639px) {
+  .subject-list__actions {
+    flex: 1 1 100%;
+    gap: var(--space-1) var(--space-2);
+  }
+}
+
+/* R-11 — nhãn nguồn cạnh khối Tổng hợp; cho hàng tiêu đề xuống dòng thay vì
+   ép tiêu đề “Tổng hợp hôm nay” vỡ chữ ở desktop hẹp. */
+.dashboard__primary .dashboard-section-head {
+  flex-wrap: wrap;
+}
+
+/* R-17 — nhãn nguồn trong card Xu hướng phải xuống dòng; một pill dài
+   nowrap từng đẩy trang rộng 404px ở 360/390 + chữ lớn. */
+.insights-card__notice {
+  min-width: 0;
+}
+
+.insights-card__notice .pill {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+/* F21 — chi tiết kỹ thuật của Lịch sử gập lại, vẫn giữ dữ liệu độ phủ/khoảng thiếu. */
+.history-tech {
+  border-top: 1px solid var(--color-line);
+  padding-top: var(--space-2);
+}
+
+.history-tech > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* F07 — bước hỏi lại trước khi xác nhận từ danh sách cảnh báo. */
+.alert-row__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  text-align: left;
+}
+
+.alert-row__confirm-question {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.alert-row__confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

@@ -1,0 +1,154 @@
+/* ============================================================
+   Liên hệ khẩn cấp — CSS riêng của feature (dùng chung ở trang chia
+   sẻ và chi tiết cảnh báo). Bố cục hàng/xác nhận dùng
+   `styles/people.css`; file này chỉ thêm phần liên hệ.
+   ============================================================ */
+
+.contacts-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.contacts-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.contacts-section__head .page-section__title:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.contacts-form {
+  min-width: 0;
+}
+
+/* Số điện thoại: target riêng ≥44px khi đứng một mình trong hàng. */
+.contact-phone {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+@media (hover: hover) {
+  .contact-phone:hover {
+    color: var(--action-hover);
+    text-decoration-thickness: 3px;
+  }
+}
+
+.contacts-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  font-weight: var(--weight-medium);
+}
+
+.contacts-check input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0;
+}
+
+.contacts-limit {
+  margin-top: var(--space-2);
+}
+
+/* ---------- Card liên hệ chính trên chi tiết cảnh báo (hướng B) ---------- */
+
+/* Liên hệ chính: tấm "danh bạ khẩn" có vạch đỏ, nút Gọi là phím đỏ lớn —
+   đứng trước thao tác đổi trạng thái (thứ tự DOM giữ nguyên). */
+.contact-primary {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+  padding: var(--space-4) var(--space-4) var(--space-4) calc(var(--space-4) + 6px);
+  border: 1px solid #efb9bf;
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
+  overflow: hidden;
+}
+.contact-primary::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 6px;
+  background: var(--danger-led);
+}
+
+.contact-primary__main {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.contact-primary__main > .people-meta:first-child {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--danger);
+}
+
+.contact-primary__name {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+/* Nút gọi liên hệ chính: phím đỏ, vùng chạm ≥52px. */
+.contact-primary > .button--primary {
+  min-height: 3.25rem;
+  min-width: 7rem;
+  background: var(--danger-led);
+  color: var(--color-white);
+  box-shadow: var(--shadow-key-danger);
+  font-size: var(--text-md);
+}
+.contact-primary > .button--primary:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #7d0c1b;
+}
+@media (hover: hover) {
+  .contact-primary > .button--primary:hover {
+    background: #b81a2e;
+    color: var(--color-white);
+  }
+}
+
+.contact-more {
+  min-width: 0;
+}
+
+.contact-more__summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}

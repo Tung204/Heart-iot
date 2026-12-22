@@ -1,6 +1,6 @@
 # Kiểm thử và đánh giá
 
-**Trạng thái 18/11/2026 (giao diện v7):** đã có test tự động và kết quả chạy thật cho lát cắt phần mềm v1–v7 trên dữ liệu tổng hợp; **chưa** có kết quả cho firmware, độ chính xác té ngã, Web Push, PostgreSQL/MQTT thật, khả dụng người cao tuổi hoặc p95. Ma trận T-01…T-14 dưới đây là thiết kế phép kiểm; chỉ dòng có bằng chứng trong bảng “Bằng chứng chạy” mới được coi là đã chạy một phần.
+**Trạng thái 24/11/2026:** có thêm backend V10a (leo thang cảnh báo trong ứng dụng), nền tảng V10b (Web Push sau cờ), ingest MQTT sự kiện/ACK thử nghiệm, retention tùy chọn mặc định tắt, FR-21 backend cho nháp lịch nhắc và nháp việc bảo trì (parser chỉ cho lịch nhắc), quan sát job nền admin, tổng hợp outbox admin và OpenAPI cho quản trị, trợ lý, hồ sơ/số đo/phiếu đi khám/cảnh báo/thiết bị/chia sẻ chăm sóc/lịch nhắc/liên hệ khẩn cấp/bảo trì/cấu hình chính sách/thông báo/xác thực/studio/ingest telemetry/health/realtime; số mới nhất ngày 23/12/2026 (sau khi đổi giao diện hướng B và sửa hai test phụ thuộc ngày chạy): API **36 suite/335 test**, web **47 file/403 test**, contracts **10 test**, simulator **23 test** (máy cục bộ) và E2E **90/90** (30 × Chromium/Firefox/WebKit, CI run 51200490173). Các lát cắt phần mềm v1–v7 đã có test tự động và kết quả chạy thật trên dữ liệu tổng hợp; **chưa** có kết quả cho firmware, độ chính xác té ngã, Web Push thật trên trình duyệt, MQTT thật/benchmark PostgreSQL, khả dụng người cao tuổi hoặc p95. Đã có smoke PostgreSQL 17 thật (local + CI) và CI GitHub pass ngày 24/11/2026 và 23/12/2026 (run 51200490173). Ma trận T-01…T-15 dưới đây là thiết kế phép kiểm; chỉ dòng có bằng chứng trong bảng “Bằng chứng chạy” mới được coi là đã chạy một phần.
 
 ## Chiến lược chạy
 
@@ -10,6 +10,58 @@
 4. Dùng E2E cho đường demo quan trọng; race test cho xác nhận đồng thời; load/stress chỉ khi đánh giá giới hạn cụ thể. Full suite dành cho gate phát hành hoặc bằng chứng hồi quy rộng cần thiết.
 
 Mặc định chạy tuần tự. Khi fail phải đọc bằng chứng và tìm nguyên nhân trước khi chạy lại. Không bỏ/skip/nới test hợp lệ để làm xanh.
+
+## Bằng chứng chạy ngày 23/12/2026 (giao diện hướng B, sửa test phụ thuộc ngày chạy)
+
+Môi trường: Windows, Node v24.19.0, pnpm 12.5.1, PGlite in-memory; worktree của nhánh `preview/heart-iot-thiet-bi` (tách từ đầu `v10-backend`), chạy tuần tự. CI GitHub chạy trên PR #3 vào `master`.
+
+| Hạng mục | Lệnh / nơi chạy | Kết quả thật |
+| --- | --- | --- |
+| CI lượt đầu của PR #3 | run [51196493812](https://github.com/Tung204/Heart-iot/actions/runs/51196493812), commit `283ab86` | `Browser E2E` **pass 90/90** (30 × Chromium/Firefox/WebKit, 1,5 phút); `check` **fail**: API **4/335** test fail ở `measurements.spec.ts`, các bước sau Test chưa chạy; `PostgreSQL smoke` **fail**: tạo nháp lịch nhắc trả 422 `end_before_start` |
+| Nguyên nhân | Đọc log CI, tái hiện ở máy | Cả hai là dữ liệu test cố định ngày đã qua; mã sản phẩm xử lý đúng. Fixture `createClaimedDevice` lùi mốc assignment “hiện tại − 35 ngày”, nên từ 18/12/2026 không còn bao các mẫu ngày cố định 13/11/2026 → mẫu bị cách ly `before_first_assignment`, tổng hợp ngày rỗng. Smoke tạo nháp “đến 30/11” không ghi năm; parser cố ý không đoán năm kế tiếp → sau 30/11 thành `end_before_start` |
+| Sửa | `backend/test/measurements.spec.ts`, `backend/scripts/postgres-smoke.mjs` | Mốc assignment của fixture không muộn hơn 01/11/2026; smoke dùng ngày kết thúc = hôm nay + 7 ngày theo giờ Việt Nam, ghi rõ năm. Không đổi assertion hay mã sản phẩm |
+| Tái hiện và kiểm sửa | `pnpm test -- test/measurements.spec.ts` (thư mục `backend`); parser thật trong `backend/dist` với câu cũ/mới | Trước sửa **4 fail / 8 pass** (đúng như CI); sau sửa **12/12**. Câu “đến 30/11” bị `end_before_start`; câu “đến 30/12/2026” hợp lệ (`startsOn` 2026-12-23, `endsOn` 2026-12-30) |
+| Toàn bộ job `check` ở máy | `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm openapi:check` | typecheck đạt; test: contracts **10/10**, API **36 suite/335 test**, web **47 file/403 test**, simulator **23/23**; build đạt. `openapi:check` báo lệch chỉ vì Windows checkout artifact với CRLF (`core.autocrlf=true`) trong khi generator so chuỗi LF; sinh lại thì git không thấy khác nội dung và check đạt, không đổi file |
+| Tài liệu, payload, MQTT | `build.py --check`, `check-examples.mjs`, `check-mqtt-exposure.mjs` | Khớp nguồn; **5/5** payload; **16/16** kiểm tĩnh |
+| CI sau khi sửa | run [51200490173](https://github.com/Tung204/Heart-iot/actions/runs/51200490173), commit `e002af0` | **Pass cả ba job.** `check` 3m54s: contracts **10/10**, API **36 suite/335 test**, web **47 file**, simulator **23/23**, build, OpenAPI khớp schema (trên Linux), docs, payload **5/5**, MQTT **16/16**. `PostgreSQL smoke` 44s: PASS (nháp → confirm idempotent, đúng một lịch nhắc, logout thu hồi phiên). `Browser E2E` 2m6s: **90/90** |
+| Giao diện hướng B | Web typecheck/unit/build; `node frontend/e2e/instrument-b-visual.mjs` | Như trên; 12 màn visual đạt, chi tiết ở [chương 6](06-trai-nghiem-va-man-hinh.md) |
+
+**Giới hạn:** smoke PostgreSQL không chạy ở máy (cần PostgreSQL thật); ở máy chỉ kiểm phần parser, smoke đầy đủ sau sửa đạt trên CI. Các spec khác còn dùng ngày cố định (`reminders`, `alert-escalation`, `care-*`, `assistant-draft-parser`…) vẫn đạt ngày 23/12/2026 nhưng chưa rà xem có phụ thuộc ngày chạy kiểu này hay không.
+
+## Bằng chứng chạy ngày 22/11/2026 (backend V10a + V10b + MQTT events + retention + FR-21/task draft + job/outbox + OpenAPI data groups/route contract)
+
+Môi trường: Windows, Node v24.22.2, pnpm 12.5.1, PGlite in-memory; chạy trên nhánh `v10-backend`. Chỉ chạy lại phần backend bị thay đổi; **không chạy lại web/E2E** vì không sửa UI.
+
+| Hạng mục | Lệnh | Kết quả thật |
+| --- | --- | --- |
+| API toàn bộ | `pnpm --filter @heart-iot/api test` | **36/36 suite, 331/331 test pass** |
+| Chính sách cảnh báo | `alert-policy.spec.ts` | 4 test: mặc định tắt, owner-only, preview có người nhận/cảnh báo, version/validation |
+| Chi tiết cảnh báo | `incidents.spec.ts` | thêm 1 test `recipients[].deliveries` (kênh/trạng thái/thời điểm) |
+| Leo thang | `alert-escalation.spec.ts` | 10 test: mốc thời gian, dedupe, open-only, no_recipient, quyền, worker dừng sau ack, outbox push |
+| Tuỳ chọn nhận thông báo | `notification-settings.spec.ts` | 3 test: mặc định tắt, bật preference, subscription CRUD, chặn endpoint/khóa sai và endpoint IP/localhost |
+| Worker Web Push | `push-delivery.spec.ts` | 3 test: gửi thành công, 410 xoá subscription, lỗi tạm thời backoff, preference tắt |
+| MQTT events/ACK | `ingest.spec.ts` | 1 test: handler MQTT nhận `fall.candidate`, tạo incident `suspected`, publish ACK đúng topic/JSON; duplicate + payload/topic sai bị chặn. Chi tiết: [`reports/qa/v12-mqtt-events.md`](../reports/qa/v12-mqtt-events.md) |
+| Retention | `retention.spec.ts`, `admin.spec.ts` | 3 test retention: mặc định tắt không xóa; preview chỉ đọc đếm đúng lớp; bật chỉ xóa lớp cấu hình theo cutoff, giữ `pending`, giữ nháp trợ lý còn hiệu lực, audit đếm, chạy lại cùng ngày skip. Admin preview từ chối user thường. Chi tiết: [`reports/qa/v12-retention.md`](../reports/qa/v12-retention.md) |
+| Job nền admin | `admin.spec.ts` | 1 test: user thường 403; admin thấy 3 job cố định; trạng thái `failed/ok/never/stale`; lần chạy gần nhất/lần thành công/lần thất bại; chỉ counter vận hành, không lộ email/nội dung sức khỏe; đọc không tạo run/audit. Chi tiết: [`reports/qa/v12-admin-jobs.md`](../reports/qa/v12-admin-jobs.md) |
+| Outbox admin | `admin.spec.ts` | 1 test: user thường 403; đếm theo trạng thái/kênh/kind; `dueNow`/`inFlight`/tuổi bản ghi mở cũ nhất; không lộ title/body/người nhận/lỗi gửi. Chi tiết: [`reports/qa/v12-admin-outbox.md`](../reports/qa/v12-admin-outbox.md) |
+| Trợ lý — hành động | `assistant-actions.spec.ts` | 11 test: catalog việc được/không được làm; nháp không ghi lịch/task; confirm tạo đúng một bản ghi và lặp không nhân đôi; caregiver 403/outsider 404; hết hạn/hủy/digest sai không ghi; nháp từ câu lệnh, từ chối liều, sửa nháp trước confirm, danh sách nháp còn hạn, `requestKey`, nháp việc bảo trì và rollback khi thiết bị đã tháo. Chi tiết: [`reports/qa/v11a-assistant-actions.md`](../reports/qa/v11a-assistant-actions.md) |
+| Trợ lý — parser | `assistant-draft-parser.spec.ts` | 11 test: giờ/ngày, hằng ngày, thứ 2–6, nhiều giờ, “mai”, giờ đã qua, ngày kết thúc có/không năm, lỗi liều/thiếu giờ/ngày không hợp lệ/trước ngày bắt đầu/bị lặp |
+| API randomized | `pnpm --filter @heart-iot/api test:random --seed=20261121` | **36/36 suite, 331/331 test pass** |
+| Security headers | `security-headers.spec.ts` | 1 test: response 200 và 401 đều có `nosniff`, `DENY`, `no-referrer`, `Permissions-Policy`, CSP chặt, `Cache-Control: no-store` |
+| Auth hardening | `auth.spec.ts` | 5 test: 10 sai cặp IP+email → 429; IP khác đăng nhập đúng; đúng reset bộ đếm; 30 sai/IP → 429; burst 20 song song chỉ 10 lần được kiểm |
+| Typecheck API | `pnpm --filter @heart-iot/api typecheck` | pass |
+| Migration | `drizzle/0006_yielding_gargoyle.sql`, `0007_fine_gambit.sql`, `0008_smart_wrecker.sql`, `0009_dapper_gladiator.sql`, `0010_confused_klaw.sql`, `0011_absent_pete_wisdom.sql` | 0006 mở `subject_rules.kind`; 0007 tạo preference/subscription + check channel; 0008 thêm index retention; 0009 tạo `assistant_drafts`; 0010 thêm index `expires_at` cho retention nháp; 0011 thêm `request_key` + unique index theo actor; PGlite test migrate từ DB rỗng; migration cũng đã chạy trên PostgreSQL 17 thật (local + CI) |
+| Docs HTML | `build.py --check` | khớp nguồn, **381 liên kết/296 ID/22 mục** |
+| Live smoke API | process thật + PGlite mới + `curl` | pass 23/11/2026: health, login 3 vai trò, owner/caregiver/admin 401/403 đúng, nháp → confirm tạo đúng một lịch, logout thu hồi phiên. PGlite, không phải PostgreSQL; chi tiết [`reports/qa/v12-live-smoke.md`](../reports/qa/v12-live-smoke.md) |
+| CI GitHub Actions | `.github/workflows/ci.yml` | **pass** run [45438392309](https://github.com/Tung204/Heart-iot/actions/runs/45438392309) ngày 24/11/2026: `check` 3m52s + `PostgreSQL smoke` 42s + `Browser E2E` 2m33s (test 78/78 trong 49,9s). Chi tiết: [`reports/qa/v12-ci-local.md`](../reports/qa/v12-ci-local.md), [`reports/qa/v12-postgres-smoke.md`](../reports/qa/v12-postgres-smoke.md) |
+| Browser E2E | `pnpm --filter @heart-iot/web test:e2e` | **78/78 pass** ngày 24/11/2026: 26 test × Chromium/Firefox/WebKit, local và job CI `Browser E2E`; API PGlite + seed ở cổng 3000, Playwright tự bật Vite 5173 |
+| PostgreSQL tải ngắn | `pnpm --filter @heart-iot/api smoke:postgres-load` | pass 23/11/2026: 2 lượt × 5 giây × 3 endpoint × concurrency 1/10/25/50; khoảng 40k request/lượt, **0 lỗi**; p95 ở concurrency 50: health 47–51 ms, subjects 156–166 ms, alerts 281–285 ms. Local, một process, pool 10; chi tiết [`reports/qa/v12-postgres-load.md`](../reports/qa/v12-postgres-load.md) |
+| OpenAPI route | `pnpm openapi:check` | pass; 79 path/99 operation, 105 schema, kiểm `$ref` và path param; test hợp đồng so route metadata 21 controller (toàn bộ controller backend) với artifact. **Chưa kiểm schema/response runtime**. Chi tiết: [`reports/qa/v12-openapi.md`](../reports/qa/v12-openapi.md) |
+| MQTT exposure | `node infra/check-mqtt-exposure.mjs` | **16/16 kiểm tra đạt** (cấu hình tĩnh; chưa chứng minh broker chạy) |
+| API thật | DB `.data/v10a`, API cổng 3023 | health/login 200; `POST /subjects/:id/alert-policy/previews` 200, chính sách bật 2 bậc, `recipientCount=2` (chủ hồ sơ + người thân), không cảnh báo |
+| API thật V10b | API cổng 3024, `WEB_PUSH_ENABLED=true` | health/login 200; `GET/PUT /me/notification-preferences` 200 (`webPushAvailable=true`); `POST /me/push-subscriptions` 201 trả id/host, không trả endpoint/khóa |
+
+**Giới hạn:** FR-21 mới có backend nháp lịch nhắc và nháp việc bảo trì; parser rule-based chỉ cho lịch nhắc (đã hiểu ngày kết thúc dạng ngày/tháng/năm), chưa hiểu câu phức tạp/khoảng tương đối, chưa có UI; retention cho nháp đã hết hạn có thể bật qua `RETENTION_ASSISTANT_DRAFT_DAYS` nhưng mặc định tắt. Retention mặc định tắt, mới có `GET /admin/retention/preview` chỉ đọc, chưa có API/UI cấu hình, chưa xóa toàn bộ hồ sơ/export/backup. API đã smoke trên PostgreSQL 17 thật (local + CI job `PostgreSQL smoke`, run 45438392309), nhưng chưa benchmark tải/multi-instance/backup. MQTT mới kiểm handler/ACK trong test, chưa mở broker/ACL/TLS thật và chưa xác thực thiết bị ở tầng ứng dụng (P0-1). Job nền mới có API đọc `job_runs` và test theo fixture; outbox mới có tổng hợp chỉ đọc, chưa có UI/cảnh báo khi kẹt; chưa có cảnh báo khi job quá hạn, chưa kiểm scheduler thật/nhiều tiến trình; PostgreSQL mới smoke luồng chính, chưa kiểm tải/failover. Web Push mới kiểm bằng transport giả và API thật với subscription giả; khóa subscription lưu trong DB dạng thô (chưa mã hóa at-rest); **chưa có service worker/UI**, chưa gửi tới push service thật/Chromium, chưa kiểm iOS. Chưa có E2E hai tài khoản, benchmark PostgreSQL hay đo p95; E2E chỉ desktop Chromium/Firefox/WebKit, chưa mobile thật/axe. OpenAPI đã phủ đủ route của toàn bộ 21 controller backend (gồm health/realtime) và test hợp đồng so đúng tập route; tuy vậy path vẫn khai báo thủ công, chưa kiểm schema/response runtime; đã có validator nội bộ + 10 test và CI đã chạy pass (run 45438392309) gồm `check`, `PostgreSQL smoke` và `Browser E2E`; chưa có validator độc lập/generated client. API đã chạy lại ngày 24/11/2026 (331/331, randomized 331/331); web unit không chạy lại trong lượt này; E2E 78/78 đã chạy lại ngày 24/11/2026 trên CI.
 
 ## Bằng chứng chạy ngày 18/11/2026 (giao diện v7)
 
@@ -68,9 +120,11 @@ Môi trường: Windows, Node v24.22.2, pnpm 12.5.1, PGlite in-memory cho API, V
 | T-09 offline/clock/reboot | `devices.spec.ts`, `ingest.spec.ts`; UI offline/pin null | Chưa có thiết bị thật, buffer đầy hay mất nguồn |
 | T-10 SOS/hủy | `incidents.spec.ts` T11; simulator `sos` | Không có nút SOS/anti-mistap trên firmware |
 | T-11 AI thiếu dữ liệu/quyền | `assistant.spec.ts` (fallback, quyền, HR null, câu hỏi ngoài phạm vi), `dataQuality` test | Chưa test prompt injection; chưa provider thật; chưa RAG |
-| T-12 admin/export/xóa | `admin.spec.ts`, `subjects.spec.ts`, `measurements.spec.ts`; UI archive/deletion-request | Chưa có xóa cứng/retention/backup; chưa kiểm admin với dữ liệu thật |
-| T-13 Web Push | Không có service worker/Web Push | **Chưa làm**, ngoài phạm vi v2 |
+| T-12 admin/export/xóa | `admin.spec.ts`, `subjects.spec.ts`, `measurements.spec.ts`, `retention.spec.ts`; UI archive/deletion-request | **Một phần**: retention env cho telemetry/outbox/realtime/AI summary/nháp trợ lý đã hết hạn; preview admin chỉ đọc; trạng thái job nền chỉ đọc `job_runs`; chưa xóa toàn bộ hồ sơ/backup, chưa có UI cấu hình/giám sát; đã smoke PostgreSQL 17, chưa benchmark/multi-instance |
+| T-13 Web Push | Backend push sau cờ; chưa có service worker/kiểm trình duyệt thật | **Một phần**: test transport giả + API subscription; chưa kiểm push service thật |
+| T-10b MQTT sự kiện | `ingest.spec.ts` handler MQTT; chưa có broker thật | **Một phần**: `fall.candidate` → incident + ACK; chưa kiểm QoS/retry/ACL broker |
 | T-14 độ trễ p95 | Không có instrumentation p50/p95 | **Chưa đo**; NFR-07 vẫn là mục tiêu |
+| T-15 trợ lý hành động | `assistant-actions.spec.ts`, `assistant-draft-parser.spec.ts`: nháp không ghi, confirm một lần, lặp không nhân đôi, hết hạn/hủy/digest sai, quyền owner/caregiver/ngoài; parser câu đơn giản; sửa nháp trước confirm; danh sách nháp còn hạn; `requestKey` chống tạo trùng; retention nháp đã hết hạn | **Một phần backend**: đã hiểu ngày kết thúc dạng ngày/tháng/năm; chưa hiểu câu phức tạp/khoảng tương đối, chưa có UI; retention nháp có thể bật nhưng mặc định tắt |
 
 ## Ma trận yêu cầu và bằng chứng
 
@@ -91,9 +145,9 @@ Môi trường: Windows, Node v24.22.2, pnpm 12.5.1, PGlite in-memory cho API, V
 | T-13 | FR-12 | Trình duyệt đóng/tắt quyền push/kênh lỗi | Chỉ công bố hỗ trợ ở nền tảng đã kiểm; trạng thái thất bại không bị coi đã nhận |
 | T-14 | NFR-07 | Đo chuỗi timestamp khi dashboard online | Báo p50/p95 và số mẫu; tách cửa sổ hủy, truyền mạng, xử lý, hiển thị |
 
-T-13 chỉ chạy khi triển khai Web Push/P1. Các phép kiểm ở bảng vẫn là **mục tiêu**: một phần đã có test tự động ở lớp sở hữu hành vi (ví dụ `apps/api/test/incidents.spec.ts` cho state machine/dedupe/ack-resolve, `apps/api/test/measurements.spec.ts` cho coverage và quyền lịch sử, `apps/api/test/care.spec.ts` cho mời/thu hồi; số suite/test hiện tại ở `README.md` mục Kiểm thử), phần còn lại chưa có test hoặc chưa có kết quả đạt. Test của một module không chứng minh phép kiểm liên thành phần (phần cứng, Web Push, độ trễ mạng thật) đã đạt.
+T-13 chỉ chạy khi triển khai Web Push/P1. Các phép kiểm ở bảng vẫn là **mục tiêu**: một phần đã có test tự động ở lớp sở hữu hành vi (ví dụ `backend/test/incidents.spec.ts` cho state machine/dedupe/ack-resolve, `backend/test/measurements.spec.ts` cho coverage và quyền lịch sử, `backend/test/care.spec.ts` cho mời/thu hồi; số suite/test hiện tại ở `README.md` mục Kiểm thử), phần còn lại chưa có test hoặc chưa có kết quả đạt. Test của một module không chứng minh phép kiểm liên thành phần (phần cứng, Web Push, độ trễ mạng thật) đã đạt.
 
-**Phần chưa chạy trong lượt này:** PostgreSQL thật/nhiều instance, MQTT broker + ACL + ACK, AI provider thật, Web Push, backup/restore, retention/xóa thật, p50/p95, load/stress, kiểm khả dụng với người cao tuổi/người chăm sóc, kiểm TLS/secret rotation, CI. Không được dùng kết quả unit/integration thay cho các phép đo này.
+**Phần chưa chạy trong lượt này (18/11):** PostgreSQL nhiều instance/benchmark, MQTT broker + ACL + ACK, AI provider thật, Web Push thật trên trình duyệt/push service, backup/restore, retention/xóa thật, p50/p95, load/stress, kiểm khả dụng với người cao tuổi/người chăm sóc, kiểm TLS/secret rotation, CI. Sau đó ngày 23/11 đã có smoke PostgreSQL và CI pass, nhưng các phép đo tải/độ bền vẫn chưa có.
 
 ## Bổ sung cho AI thực thi và cấu hình động
 
