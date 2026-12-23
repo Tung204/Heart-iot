@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { SkipLink } from '../../components/SkipLink';
 import { PublicThemeSelect, usePublicTheme } from '../../components/PublicTheme';
-import { PublicProductVisual } from '../../components/PublicProductVisual';
+import { SignalMark } from '../../components/SignalMark';
 import '../../styles/auth.css';
 import '../../styles/public-identity.css';
 import '../../styles/auth-editorial.css';
@@ -17,7 +17,7 @@ interface AuthLayoutProps {
 }
 
 /**
- * Hai trang tài khoản dùng hệ ảnh/màu công khai; form một cột và nhãn giữ nguyên.
+ * Hai trang tài khoản dùng chung nhận diện công khai và biểu mẫu một cột.
  * Các selector opt-in qua auth-editorial, không thay trang lời mời.
  */
 export function AuthLayout({ title, mode, intro, children, footer }: AuthLayoutProps) {
@@ -27,8 +27,8 @@ export function AuthLayout({ title, mode, intro, children, footer }: AuthLayoutP
       <SkipLink />
       <header className="auth-topbar">
         <div className="auth-topbar__inner">
-          <Link to="/" className="brand">
-            Theo dõi sức khỏe
+          <Link to="/" className="brand" aria-label="Theo dõi sức khỏe">
+            <SignalMark /> Heart-iot
           </Link>
           <PublicThemeSelect theme={theme} onChange={setTheme} />
         </div>
@@ -36,7 +36,6 @@ export function AuthLayout({ title, mode, intro, children, footer }: AuthLayoutP
       <main id="main" tabIndex={-1} className="auth-body">
         <div className="auth-columns">
           <section className="auth-panel" aria-labelledby="auth-title">
-            <p className="auth-panel__eyebrow">{mode === 'login' ? 'Chào mừng trở lại' : 'Bắt đầu kết nối'}</p>
             <h1 id="auth-title" className="auth-panel__title">
               {title}
             </h1>
@@ -46,13 +45,13 @@ export function AuthLayout({ title, mode, intro, children, footer }: AuthLayoutP
             <p className="auth-footnote">Dữ liệu mô phỏng · không thay thế cấp cứu.</p>
           </section>
           <aside className="auth-aside" aria-label="Quyền truy cập dữ liệu">
-            <p className="auth-aside__heading"><span>{mode === 'login' ? 'Ở xa vẫn có thể' : 'Một tài khoản.'}</span>{' '}<span>{mode === 'login' ? 'cùng chăm sóc.' : 'Kết nối cả gia đình.'}</span></p>
-            <PublicProductVisual variant="account" />
-            <div className="auth-aside__content">
-              <p className="auth-aside__text">
-                Chủ hồ sơ quyết định ai được xem số đo và nhận cảnh báo.
-              </p>
-            </div>
+            <SignalMark />
+            <h2 className="auth-aside__heading">Bạn chọn thông tin chia sẻ</h2>
+            <p className="auth-aside__text">Chủ hồ sơ quyết định ai được xem số đo và ai được nhận cảnh báo.</p>
+            <ul className="auth-aside__list">
+              <li><strong>Xem số đo</strong><span>Nhịp tim, vận động và lịch sử</span></li>
+              <li><strong>Nhận cảnh báo</strong><span>Cập nhật và phối hợp hỗ trợ</span></li>
+            </ul>
           </aside>
         </div>
       </main>

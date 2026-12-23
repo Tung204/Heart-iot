@@ -59,8 +59,9 @@ describe('Dòng ngữ cảnh hồ sơ (shell)', () => {
     expect(screen.queryByText(/Hồ sơ đang xem/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Quản lý và chia sẻ' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Danh sách hồ sơ' })).not.toBeInTheDocument();
-    // Một hồ sơ thì không có select, và không còn card switcher cũ.
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    // Một hồ sơ thì không có select đổi hồ sơ; select Giao diện có mục đích riêng.
+    expect(within(context).queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Người được theo dõi' })).not.toBeInTheDocument();
     expect(document.querySelector('.subject-switcher')).toBeNull();
   });
 

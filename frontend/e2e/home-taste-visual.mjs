@@ -37,8 +37,7 @@ try {
       body: JSON.stringify({ code: 'UNAUTHENTICATED', message: 'Chưa đăng nhập.', requestId: 'home-preview' }),
     }));
     await page.goto(base);
-    await page.getByRole('link', { name: 'Tạo tài khoản', exact: true }).waitFor();
-    await page.waitForFunction(() => document.querySelector('.home')?.dataset.motionState);
+    await page.getByRole('link', { name: 'Đăng ký', exact: true }).waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     // Chụp sau entrance thực tế; không dùng copy wrapper tĩnh để suy animation đã xong.
     await page.evaluate(async () => {
@@ -50,10 +49,10 @@ try {
     await expect(page.locator('.home-hero__visual')).toHaveCSS('opacity', '1');
     const initial = await page.evaluate(() => {
       const note = document.querySelector('.home-hero__note');
-      const cta = document.querySelector('a.home-hero__primary-action');
+      const cta = document.querySelector('a[href="/register"]');
       return {
         noteBottom: note.getBoundingClientRect().bottom,
-        ctaBottom: cta.getBoundingClientRect().bottom,
+      ctaBottom: cta.getBoundingClientRect().bottom,
         overflow: document.documentElement.scrollWidth - innerWidth,
         headings: document.querySelectorAll('h1').length,
         themeBackground: getComputedStyle(document.querySelector('.home')).backgroundColor,
@@ -66,8 +65,8 @@ try {
     assert(initial.ctaBottom < initial.noteBottom);
     if (condition.reducedMotion) assert.equal(initial.reducedAnimations, 0);
     await page.screenshot({ path: join(out, `${condition.name}.png`) });
-    await expect(page.locator('.home-hero__title')).toHaveCSS('clip-path', 'none');
-    await expect(page.locator('.home-hero__visual img')).toHaveCount(2);
+    await expect(page.locator('.home-hero__title')).toBeVisible();
+    await expect(page.locator('.home-hero__visual img')).toHaveCount(1);
 
     // Cuộn từng đoạn để các trigger ở phần dưới section cũng chạy thực tế.
     await page.evaluate(async () => {
@@ -99,7 +98,7 @@ try {
     await page.locator('.home-questions summary').first().click();
     assert.equal(await page.locator('.home-questions details[open]').count(), 1);
     await page.locator('.home-footer').scrollIntoViewIfNeeded();
-    await expect(page.locator('.home-footer__brand')).toBeInViewport();
+    await expect(page.locator('.home-footer__inner strong')).toBeInViewport();
 
     const images = await page.locator('img:not([hidden])').evaluateAll(async (images) => {
       await Promise.all(images.map((image) => image.decode()));

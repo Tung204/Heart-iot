@@ -12,6 +12,8 @@ import { Alert } from '../components/Alert';
 import { AppErrorBoundary } from '../components/AppErrorBoundary';
 import { Button, ButtonLink } from '../components/Button';
 import { SkipLink } from '../components/SkipLink';
+import { SignalMark } from '../components/SignalMark';
+import { PublicThemeSelect, usePublicTheme } from '../components/PublicTheme';
 import { TextSizeToggle } from '../components/TextSizeToggle';
 import { useLogout, useMe } from '../features/auth/useAuth';
 import { fetchOpenAlerts } from '../features/dashboard/api';
@@ -31,7 +33,7 @@ type NavIconName = 'home' | 'alert' | 'health' | 'person' | 'admin';
 
 type AccountPlacement = 'sidebar' | 'topbar';
 
-/** Một nguồn duy nhất cho menu tài khoản: desktop ở cuối rail, mobile ở topbar. */
+/** Một nguồn duy nhất cho menu tài khoản: dùng ở thanh trên của mỗi bố cục. */
 function useIsDesktop(): boolean {
   const supportsMediaQuery = () =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function';
@@ -207,7 +209,7 @@ function LogoutConfirm({
 
 /**
  * Menu tài khoản gọn ở avatar:
- * - Một bản duy nhất: rail ở desktop, topbar ở mobile.
+ * - Một bản duy nhất trong thanh trên ở mỗi kích thước.
  * - Tên + vai trò, không email; Tài khoản → /app/settings; Quản trị chỉ admin.
  * - Aa chữ lớn và Đăng xuất (hỏi lại) trong cùng menu; không Studio.
  * - Đóng bằng Escape/click ngoài/focus-out; arrow/Home/End; focus trả trigger.
@@ -455,7 +457,7 @@ function AccountMenu({
 
 /**
  * Khung ứng dụng /app:
- * - Desktop ≥1024px: rail xanh mực 216px, bốn mục chính ở trên, avatar ở dưới.
+ * - Desktop ≥1024px: thanh ngang gồm thương hiệu, bốn mục chính và tài khoản.
  * - <1024px: header gọn + thanh dưới bốn mục; không menu "Thêm".
  * - Admin không hồ sơ: nav chỉ Quản trị (tránh các trang sức khỏe 404).
  * - Dòng ngữ cảnh "Người được theo dõi" đặt trên H1, chỉ ở 5 loại trang
@@ -465,6 +467,7 @@ function AccountMenu({
  * - Bị thu hồi quyền → banner role=alert + dọn cache đúng hồ sơ + điều hướng an toàn.
  */
 export function AppShell() {
+  const [theme, setTheme] = usePublicTheme();
   const me = useMe();
   const logout = useLogout();
   const navigate = useNavigate();
@@ -603,32 +606,36 @@ export function AppShell() {
     <div className="shell">
       <SkipLink />
 
-      <aside className="shell__sidebar">
-        <div className="shell__brand">
-          <Link to="/app" className="brand" aria-label="Theo dõi sức khỏe">
-            <span className="shell__brand-line" aria-hidden="true">
-              Theo dõi
-            </span>
-            <span className="shell__brand-line" aria-hidden="true">
-              sức khỏe
-            </span>
-          </Link>
+      <header className="shell__sidebar">
+        <div className="shell__desktop-row">
+          <div className="shell__brand">
+            <Link to="/app" className="brand" aria-label="Theo dõi sức khỏe">
+              <SignalMark />
+              <span aria-hidden="true">Heart-iot</span>
+            </Link>
+          </div>
+          <nav className="shell__nav" aria-label="Điều hướng ứng dụng">
+            {navItems.map((item) => renderNavItem(item, 'rail'))}
+          </nav>
+          <div className="shell__desktop-actions">
+            <PublicThemeSelect theme={theme} onChange={setTheme} />
+            {isDesktop ? accountMenu : null}
+          </div>
         </div>
-        <nav className="shell__nav" aria-label="Điều hướng ứng dụng">
-          {navItems.map((item) => renderNavItem(item, 'rail'))}
-        </nav>
-        {isDesktop ? accountMenu : null}
-      </aside>
+      </header>
 
       <div className="shell__body">
         <header className="shell__topbar">
           <div className="shell__topbar-row">
             <div className="shell__mobile-brand">
-              <Link to="/app" className="brand">
-                Theo dõi sức khỏe
+              <Link to="/app" className="brand" aria-label="Theo dõi sức khỏe">
+                <SignalMark /> Heart-iot
               </Link>
             </div>
-            <div className="shell__topbar-actions">{isDesktop ? null : accountMenu}</div>
+            <div className="shell__topbar-actions">
+              <PublicThemeSelect theme={theme} onChange={setTheme} />
+              {isDesktop ? null : accountMenu}
+            </div>
           </div>
         </header>
 

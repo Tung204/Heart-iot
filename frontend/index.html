@@ -3,27 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#F4F7FB" />
-    <link rel="icon" href="data:," />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F7F8F7" />
+    <link rel="icon" href="/signal.svg" type="image/svg+xml" />
     <meta
       name="description"
       content="Theo dõi sức khỏe người thân: xem dữ liệu thiết bị, xử lý cảnh báo và hỏi trợ lý AI. Dữ liệu mô phỏng · chỉ cập nhật khi ứng dụng đang mở · không tự gọi cấp cứu và không thay thế cấp cứu."
     />
-    <title>Theo dõi sức khỏe</title>
-    <script>
-      // Tải ảnh hero trước React, chỉ khi mở trang chủ; giữ srcset/sizes khớp LandingPage.
-      if (location.pathname === '/') {
-        const heroPreload = document.createElement('link');
-        heroPreload.rel = 'preload';
-        heroPreload.as = 'image';
-        heroPreload.href = '/images/home/overview.webp';
-        heroPreload.imageSrcset = '/images/home/overview-650.webp 650w, /images/home/overview.webp 1100w';
-        heroPreload.imageSizes = '(max-width: 899px) 88vw, 46vw';
-        heroPreload.fetchPriority = 'high';
-        document.head.appendChild(heroPreload);
-      }
-    </script>
+    <title>Heart-iot | Theo dõi sức khỏe</title>
+
     <!--
       Khung tĩnh + CSS tối thiểu: trên mạng chậm, người dùng thấy khung và trạng thái
       tải ngay khi HTML tới thay vì màn hình trắng chờ JS.
@@ -33,12 +21,12 @@
     -->
     <style>
       html {
-        background-color: #f4f7fb;
+        background-color: #f7f8f7;
       }
       body {
         margin: 0;
-        color: #18263d;
-        background-color: #f4f7fb;
+        color: #182421;
+        background-color: #f7f8f7;
         font-family: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
         line-height: 1.55;
       }
@@ -55,12 +43,12 @@
         margin: 0;
         font-size: 1rem;
         font-weight: 700;
-        color: #15253e;
+        color: #182421;
       }
       .boot__title {
         margin: 0;
         font-size: 1.125rem;
-        color: #526176;
+        color: #53615d;
       }
       .boot__skeleton {
         display: flex;
@@ -72,7 +60,7 @@
         display: block;
         height: 0.875rem;
         border-radius: 6px;
-        background: #dfe7f1;
+        background: #e6ece9;
       }
       .boot__skeleton span:nth-child(1) {
         width: min(100%, 18rem);
@@ -87,7 +75,7 @@
       .boot__note {
         margin: 0.75rem 0 0;
         max-width: 38rem;
-        color: #526176;
+        color: #53615d;
         font-size: 0.875rem;
       }
     </style>
@@ -106,7 +94,7 @@
       </div>
     </div>
     <noscript>
-      <p style="max-width: 70rem; margin: 0 auto; padding: 1rem; color: #18263d">
+      <p style="max-width: 70rem; margin: 0 auto; padding: 1rem; color: #182421">
         Giao diện cần JavaScript để hiển thị. Hãy bật JavaScript rồi tải lại. Cảnh báo được xử lý ở
         máy chủ; đây không phải kênh cấp cứu — hãy gọi số cấp cứu khi cần.
       </p>

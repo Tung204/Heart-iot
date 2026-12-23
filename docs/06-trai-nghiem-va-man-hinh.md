@@ -4,6 +4,25 @@
 
 **Trạng thái 30/11/2026 (v7 ứng dụng V9.2–V11a + preview Connect):** giao diện ứng dụng sau đăng nhập giữ nguyên hệ thiết kế v7, shell 4 mục (**Hôm nay / Cảnh báo / Sức khỏe / Người thân**) và các bất biến an toàn, đồng thời bổ sung bản triển khai hoàn chỉnh cho **V9.2** (xem trước cấu hình nháp chưa lưu trên `/app/care`, deep link `?subjectId=`), **V10a** (tab **Nhắc lại cảnh báo** `/app/alerts?view=policy`, chi tiết `deliveries` trong `/app/alerts/:id`, phân loại thông báo leo thang/chăm sóc trong hộp thông báo), **V10b** (Service Worker `frontend/public/sw.js` và khối **Thông báo trình duyệt** trong `/app/settings#notifications` với hai công tắc tách biệt khẩn/chăm sóc, tự dọn subscription khi đăng xuất) và **V11a / FR-21** (tạo/sửa/xác nhận/hủy nháp lịch nhắc và nháp việc bảo trì kèm bảng ranh giới `can/cannot` trên `/app`). Trang chủ `/` và `/login`, `/register` giữ phương án **preview Connect** đã được người dùng chấp nhận về hướng giao diện (27/11/2026). Thiết kế kỹ thuật v0.1 vẫn là đề xuất chưa được giảng viên duyệt; Web Push là kênh phụ (mới kiểm đăng ký `/sw.js` + `showNotification` trên Chromium local, chưa kiểm nhận push thật qua FCM/APNs khi đóng trình duyệt) và chưa kiểm khả dụng với người cao tuổi/người chăm sóc thật.
 
+## Bản xem trước giao diện Heart-iot
+
+**22/12/2026 · chờ người dùng chấp nhận.** Bản này thay phương án Sóng Nhịp 0.1 theo phản hồi muốn cả web công khai lẫn ứng dụng đơn giản, chuyên nghiệp và phù hợp đồ án. Phạm vi đã chốt: làm mới phần nhìn, giữ nguyên URL, bốn mục điều hướng và luồng nghiệp vụ. Bản xem trước ở worktree riêng trên nhánh `preview/heart-iot-song-nhip`; phần v7/Connect bên dưới mô tả bản nền và hợp đồng hành vi.
+
+**Tham khảo.** [Apple Health](https://www.apple.com/ios/health/) sắp xếp số đo hằng ngày và xu hướng để người xem nhận ra điều đáng chú ý. [NHS Warning callout](https://service-manual.nhs.uk/design-system/components/warning-callout) dùng vùng cảnh báo riêng với tiêu đề ngắn, dễ quét. Heart-iot áp dụng hai nguyên tắc này bằng các vùng riêng cho cảnh báo đang mở, số đo theo kỳ và tình trạng thiết bị; ảnh giới thiệu là ảnh chụp của chính hệ thống với dữ liệu seed tổng hợp.
+
+| Bề mặt | Thay đổi trong bản xem trước | Hành vi cần giữ |
+| --- | --- | --- |
+| Công khai, đăng nhập, đăng ký, lời mời và 404 | Trang chủ đặt lời giới thiệu và ảnh Sức khỏe cạnh nhau trên màn rộng. Đăng nhập/đăng ký dùng form một cột, cạnh phần giải thích quyền chia sẻ ở màn rộng. | CTA theo phiên; lỗi theo trường; dòng giới hạn ở màn đầu; tab tính năng dùng được bằng bàn phím. |
+| Khung, Hôm nay, Cảnh báo và Thông báo | Thanh ngang trên desktop, thanh dưới trên điện thoại. Cảnh báo cần xử lý có màu đỏ và trạng thái bằng chữ; trợ lý đứng sau vùng cảnh báo. | Bốn mục giữ nguyên; badge đếm cảnh báo mở; nút Gọi trên chi tiết đứng trước thao tác trạng thái; giữ thông báo mất kết nối và thu hồi quyền. |
+| Sức khỏe, Lịch sử và Phiếu đi khám | Số đo dùng chữ số có bề rộng cố định; thiết bị và chất lượng dữ liệu có vùng riêng; phiếu vẫn in nền trắng. | Nguồn mô phỏng, kỳ đo, giá trị thiếu, quyền tải CSV và phạm vi bản in giữ nguyên theo dữ liệu trả về. |
+| Người thân, Thiết bị, Công việc, Nhắc chăm sóc, Tài khoản, Quản trị, Studio | Cùng hệ chữ, đường viền, trạng thái và màu điều khiển; gọn vùng danh sách, form và bảng. | Quyền xem số đo và nhận cảnh báo độc lập; nhắc chăm sóc giữ preview; quản trị không mặc định xem số đo; Studio giữ luồng xác nhận và công bố. |
+
+**Chữ, màu và chuyển động.** Giữ Be Vietnam Pro tự host, nền trắng/xám nhẹ, xanh ngọc đậm cho hành động chính và màu ngữ nghĩa đi cùng nhãn. Sáng/Tối/Tự động tiếp tục dùng khóa `heart-iot:public-theme`; chữ lớn giữ khóa `an:text-size`. Trang chủ dùng ảnh tĩnh và phản hồi ngắn theo thao tác chọn tab, nhấn nút. CSS áp dụng [prefers-reduced-motion](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion); cảnh báo, nút Gọi và thông báo quyền không chờ chuyển động. Bản này dùng React 19.3.1, Vite 8.3.8, CSS và Playwright 1.65.1 có sẵn. Không đổi backend, schema, endpoint, service worker hay cấu hình Studio.
+
+**Xem và kiểm.** [Trang chủ](http://localhost:5173/), [đăng nhập](http://localhost:5173/login) và [bộ ảnh](../reports/qa/evidence/heart-iot-clear/README.md). Dùng riêng `PGLITE_DATA_DIR=.data/song-nhip-preview` khi chạy API và seed; tài khoản tổng hợp có trong README gốc của repo. Bản xem trước chưa được kiểm khả dụng với người cao tuổi thật.
+
+**Kết quả local.** Build web và 403 kiểm thử Vitest đạt. Lượt Playwright đầy đủ đạt 90/90 trên Chromium, Firefox và WebKit, gồm trang chủ 320 × 640 chữ lớn và thao tác bằng bàn phím. Soát 35 ảnh ở các kích thước và chế độ màu khác nhau; ở 390 × 844, nút Gọi nằm trong màn đầu chi tiết cảnh báo. Kiểm riêng trên Chromium xác nhận menu tài khoản trên thanh ngang mở xuống và Escape trả focus ở 1024 px chữ lớn; chủ đề tối giữ qua đăng nhập; phiếu mô phỏng in một trang A4 nền trắng.
+
 ## Nguyên tắc trình bày
 
 1. **Một màn một mục đích.** Mỗi trang trả lời một câu hỏi và có một hành động chính; chi tiết số liệu nằm ở trang chuyên biệt (Sức khỏe, Lịch sử đo), không lặp trên màn đầu.

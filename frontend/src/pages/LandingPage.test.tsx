@@ -18,15 +18,12 @@ describe('LandingPage', () => {
   it('khách: một H1, một câu giá trị, CTA đúng đích và dòng giới hạn sau CTA', async () => {
     renderApp('/', () => me401Response());
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute(
-      'aria-label',
-      'Hiểu sức khỏe. Gần người thân.',
-    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleName('Theo dõi sức khỏe gia đình');
     expect(
-      screen.getByText('Theo dõi sức khỏe, nhận cảnh báo và cùng chăm sóc người thân trên một giao diện.'),
+      screen.getByText('Xem nhịp tim và vận động của người thân, nhận cảnh báo và biết ai đang hỗ trợ.'),
     ).toBeInTheDocument();
 
-    const registerLinks = await screen.findAllByRole('link', { name: 'Tạo tài khoản' });
+    const registerLinks = await screen.findAllByRole('link', { name: 'Đăng ký' });
     expect(registerLinks).toHaveLength(1);
     const registerLink = registerLinks[0]!;
     expect(registerLink).toHaveAttribute('href', '/register');
@@ -38,12 +35,14 @@ describe('LandingPage', () => {
     const header = document.querySelector('header.site-header') as HTMLElement | null;
     expect(header).not.toBeNull();
     if (header) {
-      expect(within(header).getAllByRole('link')).toHaveLength(4);
+      expect(within(header).getAllByRole('link')).toHaveLength(6);
       expect(within(header).getByRole('link', { name: 'Khám phá' })).toHaveAttribute('href', '#landing-rows-title');
       expect(within(header).getByRole('link', { name: 'Theo dõi sức khỏe' })).toHaveAttribute(
         'href',
         '/',
       );
+      expect(within(header).getByRole('link', { name: 'Đăng nhập' })).toHaveAttribute('href', '/login');
+      expect(within(header).getByRole('link', { name: 'Đăng ký' })).toHaveAttribute('href', '/register');
     }
 
     // Dòng giới hạn nằm trong hero, sau CTA chính, đủ bốn ý và không bị rút gọn.
@@ -74,7 +73,7 @@ describe('LandingPage', () => {
     const user = userEvent.setup();
 
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Một góc nhìn chung. Nhiều cách để quan tâm.' }),
+      screen.getByRole('heading', { level: 2, name: 'Xem ứng dụng' }),
     ).toBeInTheDocument();
     const tabs = screen.getAllByRole('tab');
     expect(tabs).toHaveLength(3);
@@ -109,7 +108,7 @@ describe('LandingPage', () => {
     expect(openAppLinks).toHaveLength(1);
     expect(openAppLinks[0]).toHaveAttribute('href', '/app');
     await waitFor(() => {
-      expect(screen.queryByRole('link', { name: 'Tạo tài khoản' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Đăng ký' })).toBeNull();
       expect(screen.queryByRole('link', { name: 'Đăng nhập' })).toBeNull();
     });
   });
@@ -124,13 +123,13 @@ describe('LandingPage', () => {
     const loading = screen.getByRole('status');
     expect(loading).toHaveAttribute('aria-busy', 'true');
     expect(loading).toHaveTextContent('Đang kiểm tra phiên đăng nhập…');
-    expect(screen.queryByRole('link', { name: 'Tạo tài khoản' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Đăng ký' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Đăng nhập' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Thử lại/ })).toBeNull();
     expect(document.querySelector('.landing-hero__actions')?.querySelectorAll('a')).toHaveLength(0);
 
     resolveMe(me401Response());
-    expect(await screen.findByRole('link', { name: 'Tạo tài khoản' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Đăng ký' })).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByText('Đang kiểm tra phiên đăng nhập…')).toBeNull();
     });
@@ -158,7 +157,7 @@ describe('LandingPage', () => {
         .map((link) => [link.textContent, link.getAttribute('href')]),
     ).toEqual([
       ['Đăng nhập', '/login'],
-      ['Tạo tài khoản', '/register'],
+      ['Đăng ký', '/register'],
     ]);
     expect(within(session).getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Mở ứng dụng' })).toBeNull();
@@ -169,7 +168,7 @@ describe('LandingPage', () => {
     await waitFor(() => {
       expect(screen.queryByText(SESSION_UNKNOWN)).toBeNull();
     });
-    expect(screen.getAllByRole('link', { name: 'Tạo tài khoản' })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: 'Đăng ký' })).toHaveLength(1);
     expect(screen.getAllByRole('link', { name: 'Đăng nhập' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /Thử lại/ })).toBeNull();
   });

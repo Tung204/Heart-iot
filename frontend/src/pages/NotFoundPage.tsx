@@ -2,6 +2,7 @@ import { ButtonLink } from '../components/Button';
 import { SiteFooter } from '../components/SiteFooter';
 import { SiteHeader } from '../components/SiteHeader';
 import { SkipLink } from '../components/SkipLink';
+import { PublicThemeSelect, usePublicTheme } from '../components/PublicTheme';
 import '../styles/public.css';
 
 /**
@@ -9,10 +10,11 @@ import '../styles/public.css';
  * 404 trong khung ứng dụng do `AppNotFoundPage` + shell đảm nhiệm.
  */
 export function NotFoundPage() {
+  const [theme, setTheme] = usePublicTheme();
   return (
     <div className="public">
       <SkipLink />
-      <SiteHeader />
+      <SiteHeader><PublicThemeSelect theme={theme} onChange={setTheme} /></SiteHeader>
       <main id="main" tabIndex={-1} className="public-main">
         <div className="container">
           <div className="not-found">

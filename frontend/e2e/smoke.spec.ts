@@ -26,21 +26,16 @@ test('landing hiển thị tên sản phẩm, trợ lý AI và dữ liệu mô p
 }) => {
   await page.goto('/');
 
-  // v7 đổi H1 sang câu mô tả sản phẩm (bỏ "Người thân ở nhà"); title tĩnh vẫn là
-  // "Theo dõi sức khỏe" nên không còn chữ "trợ lý AI" trong <title>.
-  await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute(
-    'aria-label',
-    'Hiểu sức khỏe. Gần người thân.',
-  );
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Theo dõi sức khỏe gia đình');
   await expect(page).toHaveTitle(/Theo dõi sức khỏe/);
-  await expect(page.getByText('Theo dõi sức khỏe', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Theo dõi sức khỏe' })).toHaveText('Heart-iot');
   // Nội dung giới thiệu trợ lý được giữ trong phần khám phá tính năng.
   await expect(page.getByText('Hỏi trợ lý AI về số liệu của người thân.')).toBeVisible();
 
   // Mục lục trong header không lặp các CTA tài khoản ở hero.
   const header = page.getByRole('banner');
-  await expect(header.getByRole('link')).toHaveCount(4);
-  await expect(page.getByRole('link', { name: 'Tạo tài khoản' })).toHaveCount(1);
+  await expect(header.getByRole('link')).toHaveCount(6);
+  await expect(page.getByRole('link', { name: 'Đăng ký' })).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Đăng nhập' })).toHaveCount(1);
 
   // Disclaimer nằm dưới CTA và vẫn thấy trong viewport đầu (mặc định 1280×720).
@@ -77,7 +72,7 @@ test.describe('landing 390×844', () => {
   test('CTA và dòng cảnh báo nằm trong màn đầu, không tràn ngang', async ({ page }) => {
     await page.goto('/');
 
-    const cta = page.getByRole('link', { name: 'Tạo tài khoản' });
+    const cta = page.getByRole('link', { name: 'Đăng ký' });
     const note = page.getByText(HERO_NOTE);
     await expect(cta).toHaveCount(1);
     await expect(note).toHaveCount(1);
@@ -158,7 +153,7 @@ for (const viewport of COMPACT_VIEWPORTS) {
       await page.addInitScript(() => window.localStorage.setItem('an:text-size', 'large'));
       await page.goto('/');
 
-      const cta = page.getByRole('link', { name: 'Tạo tài khoản' });
+      const cta = page.getByRole('link', { name: 'Đăng ký' });
       const note = page.getByText(HERO_NOTE);
       await expect(cta).toHaveCount(1);
       await expect(note).toHaveCount(1);
@@ -210,11 +205,11 @@ test.describe('/me chậm hoặc lỗi', () => {
     // v7 đổi class khối trạng thái phiên ở hero từ `.hero__session` sang `.landing-session`.
   const loading = page.locator('[role="status"][aria-busy="true"]');
     await expect(loading).toContainText('Đang kiểm tra phiên đăng nhập…');
-    await expect(page.getByRole('link', { name: 'Tạo tài khoản' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Đăng ký' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Đăng nhập' })).toHaveCount(0);
 
     release();
-    await expect(page.getByRole('link', { name: 'Tạo tài khoản' })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Đăng ký' })).toHaveCount(1);
     await expect(loading).toHaveCount(0);
   });
 
@@ -240,7 +235,7 @@ test.describe('/me chậm hoặc lỗi', () => {
     await page.goto('/');
     await expect(page.getByText('Không kiểm tra được phiên đăng nhập.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Đăng nhập' })).toHaveCount(1);
-    await expect(page.getByRole('link', { name: 'Tạo tài khoản' })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Đăng ký' })).toHaveCount(1);
     await expect(page.locator('.landing-session').getByRole('button', { name: 'Thử lại' })).toBeVisible();
     // Khối lỗi phiên nằm ngoài vùng CTA: hero không render CTA khách khi chưa biết phiên.
     await expect(page.locator('.landing-hero__actions a')).toHaveCount(0);
@@ -248,7 +243,7 @@ test.describe('/me chậm hoặc lỗi', () => {
     allowRecovery = true;
     await page.getByRole('button', { name: 'Thử lại' }).click();
     await expect(page.getByText('Không kiểm tra được phiên đăng nhập.')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Tạo tài khoản' })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Đăng ký' })).toHaveCount(1);
   });
 });
 

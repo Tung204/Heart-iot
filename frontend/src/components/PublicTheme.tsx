@@ -1,16 +1,25 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 export type PublicTheme = 'auto' | 'light' | 'dark';
 const KEY = 'heart-iot:public-theme';
 
-/** Tùy chọn hiển thị chung cho ba trang công khai, không chạm theme /app. */
+function readTheme(value: string | null | undefined): PublicTheme {
+  return value === 'light' || value === 'dark' ? value : 'auto';
+}
+
+function getTheme(): PublicTheme {
+  try { return readTheme(window.localStorage.getItem(KEY)); }
+  catch { return readTheme(document.documentElement.dataset.uiTheme); }
+}
+
+export function applyInitialTheme() {
+  document.documentElement.dataset.uiTheme = getTheme();
+}
+
+/** Tùy chọn hiển thị dùng chung cho web, tương thích giá trị đã lưu của Connect. */
 export function usePublicTheme() {
-  const [theme, setTheme] = useState<PublicTheme>(() => {
-    try {
-      const saved = localStorage.getItem(KEY);
-      return saved === 'light' || saved === 'dark' ? saved : 'auto';
-    } catch { return 'auto'; }
-  });
+  const [theme, setTheme] = useState(getTheme);
+  useLayoutEffect(() => { document.documentElement.dataset.uiTheme = theme; }, [theme]);
   function changeTheme(value: PublicTheme) {
     setTheme(value);
     try { localStorage.setItem(KEY, value); } catch { /* Dùng được khi storage bị chặn. */ }

@@ -16,6 +16,8 @@ import {
 import { queryKeys } from '../../lib/query';
 import { useMe } from '../auth/useAuth';
 import { acceptInvitation, fetchPublicInvitation } from './api';
+import { SignalMark } from '../../components/SignalMark';
+import { PublicThemeSelect, usePublicTheme } from '../../components/PublicTheme';
 import '../../styles/auth.css';
 
 /**
@@ -76,6 +78,7 @@ export function InvitePage() {
 }
 
 function InviteView({ token }: { token: string }) {
+  const [theme, setTheme] = usePublicTheme();
   const me = useMe();
   const queryClient = useQueryClient();
   const [acceptError, setAcceptError] = useState<string | null>(null);
@@ -251,9 +254,10 @@ function InviteView({ token }: { token: string }) {
       <SkipLink />
       <header className="auth-topbar">
         <div className="auth-topbar__inner">
-          <Link to="/" className="brand">
-            Theo dõi sức khỏe
+          <Link to="/" className="brand" aria-label="Theo dõi sức khỏe">
+            <SignalMark /> Heart-iot
           </Link>
+          <PublicThemeSelect theme={theme} onChange={setTheme} />
         </div>
       </header>
       <main id="main" tabIndex={-1} className="auth-body">

@@ -20,6 +20,7 @@ import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
 import { AssistantDraftsSection } from './AssistantDraftsSection';
 import { askAssistant, assistantAskSchema, looksLikeReminderCommand } from './api';
+import { SignalMark } from '../../components/SignalMark';
 import '../../styles/assistant.css';
 
 /** Cùng cỡ danh sách với badge điều hướng để hai nơi dùng chung một lần tải. */
@@ -484,7 +485,7 @@ export function AssistantPage() {
 
           <section className="today-ask" aria-labelledby="today-ask-heading">
             <h2 id="today-ask-heading" className="today-ask__title">
-              Hỏi trợ lý AI
+              <SignalMark /> Hỏi trợ lý AI
             </h2>
             <form className="today-ask__form" onSubmit={handleAsk} noValidate>
               <label className="today-ask__label" htmlFor="assistant-question">

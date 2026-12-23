@@ -1,5 +1,5 @@
 /* ============================================================
-   v7 — shell: rail desktop, header + thanh dưới mobile, menu tài khoản,
+   Shell: thanh ngang desktop, header + thanh dưới mobile, menu tài khoản,
    dòng ngữ cảnh người được theo dõi, banner toàn cục.
    Chỉ selector của khung; không selector trang nghiệp vụ.
    Đặc tả: reports/orchestration/v7/design-system.md §3.
@@ -67,7 +67,7 @@
   max-width: var(--max-today);
 }
 
-/* ---------- Sidebar / rail (desktop) ---------- */
+/* ---------- Thanh ngang (desktop) ---------- */
 
 .shell__sidebar {
   display: none;
@@ -75,15 +75,13 @@
 
 .shell__brand {
   display: flex;
-  flex-direction: column;
-  gap: 0;
+  align-items: center;
   min-width: 0;
 }
 .shell__brand .brand {
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
+  align-items: center;
+  gap: .55rem;
   color: var(--nav-text);
   font-size: 1rem;
   line-height: 1.2;
@@ -102,9 +100,9 @@
 
 .shell__nav {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: var(--space-1);
-  margin-top: var(--space-5);
   min-width: 0;
 }
 
@@ -112,13 +110,13 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: .42rem;
   min-height: var(--target-min);
-  padding: var(--space-2) var(--space-3);
+  padding: .45rem clamp(.55rem, 1.15vw, 1rem);
   border-radius: var(--radius-s);
   color: var(--nav-text);
   text-decoration: none;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   line-height: 1.4;
   transition:
@@ -128,18 +126,18 @@
 .shell__nav-link.is-active,
 .shell__nav-link[aria-current='page'] {
   background: var(--nav-active);
-  color: var(--nav-text);
+  color: var(--action);
   font-weight: var(--weight-semibold);
 }
 .shell__nav-link.is-active::before,
 .shell__nav-link[aria-current='page']::before {
   content: '';
   position: absolute;
-  inset-block: var(--space-2);
-  inset-inline-start: 0;
-  width: 3px;
+  inset-inline: .65rem;
+  bottom: .13rem;
+  height: 2px;
   border-radius: 2px;
-  background: var(--color-white);
+  background: var(--action);
 }
 @media (hover: hover) {
   .shell__nav-link:hover {
@@ -345,7 +343,7 @@
 .shell__sidebar .brand:focus-visible,
 .shell__sidebar .shell__nav-link:focus-visible,
 .shell__sidebar .shell__account-trigger:focus-visible {
-  outline-color: var(--focus-on-dark);
+  outline-color: var(--focus);
 }
 
 /* ---------- Banner toàn cục ---------- */
@@ -397,16 +395,11 @@
   }
 }
 
-/* ---------- Menu tài khoản (một bản: rail desktop / header mobile) ---------- */
+/* ---------- Menu tài khoản (một bản trong header của mỗi bố cục) ---------- */
 
 .shell__account {
   position: relative;
   min-width: 0;
-}
-.shell__sidebar .shell__account {
-  margin-top: auto;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--nav-active);
 }
 .shell__account-trigger {
   display: flex;
@@ -517,9 +510,9 @@
   box-shadow: var(--shadow-pop);
 }
 .shell__sidebar .shell__account-menu {
-  inset-inline: 0;
-  bottom: calc(100% + var(--space-2));
-  width: auto;
+  top: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  max-height: calc(100dvh - 5.5rem);
 }
 .shell__topbar .shell__account-menu {
   top: calc(100% + var(--space-2));
@@ -557,7 +550,7 @@
   background: transparent;
   color: var(--text-primary);
   font: inherit;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   text-align: left;
   text-decoration: none;
@@ -588,7 +581,7 @@
 .shell__account-row .text-size-toggle {
   width: 100%;
   justify-content: flex-start;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }
 .shell__account-error {
@@ -631,44 +624,44 @@
 }
 
 @media (min-width: 1024px) {
-  .shell {
-    display: grid;
-    grid-template-columns: var(--shell-rail-width) minmax(0, 1fr);
-    align-items: start;
-  }
   .shell__topbar,
   .shell__bottomnav {
     display: none;
   }
   .shell__sidebar {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
+    display: block;
     position: sticky;
     top: 0;
-    height: 100vh;
-    overflow-y: auto;
-    padding: var(--space-5) var(--space-4);
+    z-index: var(--z-topbar);
+    border-bottom: 1px solid var(--border-subtle);
     background: var(--nav-bg);
     color: var(--nav-text);
   }
+  .shell__desktop-row {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+    align-items: center;
+    min-height: 4.15rem;
+    gap: clamp(.65rem, 1.6vw, 1.45rem);
+    max-width: 83rem;
+    padding: .35rem clamp(.85rem, 3vw, 2rem);
+    margin-inline: auto;
+  }
+  .shell__desktop-actions { justify-self: end; }
+  .shell__sidebar .shell__account-trigger { max-width: 11.25rem; padding-block: .22rem; }
   .shell__main {
-    max-width: var(--max-content);
+    margin-inline: auto;
     padding: var(--space-6) var(--space-6) var(--space-7);
   }
-  .shell__main--today {
-    max-width: var(--max-today);
-  }
   .shell__body {
-    min-height: 100vh;
+    min-height: calc(100dvh - 4.15rem);
   }
+  html { scroll-padding-top: 4.4rem; scroll-padding-bottom: 2rem; }
 }
 
-/* Chữ lớn trên desktop: rail rộng hơn để nhãn không bị bóp, không co nav. */
-@media (min-width: 1024px) {
-  html[data-text-size='large'] .shell {
-    grid-template-columns: 15.5rem minmax(0, 1fr);
-  }
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .shell__sidebar .shell__account-trigger-text,
+  .shell__sidebar .shell__account-chevron { display: none; }
 }
 
 /* ---------- Giảm chuyển động ---------- */

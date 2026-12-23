@@ -1,0 +1,285 @@
+{
+  "checks": [
+    {
+      "path": "/",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Theo dõi sức khỏe gia đình"
+    },
+    {
+      "path": "/login",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Đăng nhập"
+    },
+    {
+      "path": "/register",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Tạo tài khoản"
+    },
+    {
+      "path": "/invite/duong-dan-khong-hop-le",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Lời mời không hợp lệ"
+    },
+    {
+      "path": "/duong-dan-khong-co",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Không tìm thấy trang"
+    },
+    {
+      "path": "/app",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Hôm nay"
+    },
+    {
+      "path": "/app/alerts",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Cảnh báo"
+    },
+    {
+      "path": "/app/alerts/ffffffff-ffff-4fff-8fff-ffffffffffff",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Nghi ngã"
+    },
+    {
+      "path": "/app/alerts?view=notifications",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Cảnh báo"
+    },
+    {
+      "path": "/app/alerts?view=policy",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Cảnh báo"
+    },
+    {
+      "path": "/app/overview",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Sức khỏe"
+    },
+    {
+      "path": "/app/history",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Lịch sử đo"
+    },
+    {
+      "path": "/app/history/report",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Phiếu theo dõi sức khỏe"
+    },
+    {
+      "path": "/app/subjects",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Người thân"
+    },
+    {
+      "path": "/app/subjects/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/share",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Chia sẻ và liên hệ"
+    },
+    {
+      "path": "/app/care",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Nhắc chăm sóc"
+    },
+    {
+      "path": "/app/devices",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Thiết bị"
+    },
+    {
+      "path": "/app/tasks",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Công việc bảo trì"
+    },
+    {
+      "path": "/app/settings",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Tài khoản"
+    },
+    {
+      "path": "/app/studio",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Studio"
+    },
+    {
+      "path": "/app/studio/39237aa8-d935-4da0-9470-a29d12e36216",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Theo dõi hằng ngày"
+    },
+    {
+      "path": "/app/studio/39237aa8-d935-4da0-9470-a29d12e36216/data",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Theo dõi hằng ngày"
+    },
+    {
+      "path": "/app/duong-dan-khong-co",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Không tìm thấy trang"
+    },
+    {
+      "path": "/app/admin",
+      "variant": "light",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Quản trị"
+    },
+    {
+      "path": "/",
+      "variant": "mobile",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Theo dõi sức khỏe gia đình"
+    },
+    {
+      "path": "/login",
+      "variant": "mobile",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Đăng nhập"
+    },
+    {
+      "path": "/app",
+      "variant": "mobile",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Hôm nay"
+    },
+    {
+      "path": "/app/subjects",
+      "variant": "mobile",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Người thân"
+    },
+    {
+      "path": "/app/settings",
+      "variant": "mobile",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Tài khoản"
+    },
+    {
+      "path": "/app/alerts/ffffffff-ffff-4fff-8fff-ffffffffffff",
+      "variant": "mobile",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Nghi ngã"
+    },
+    {
+      "path": "/app",
+      "variant": "large",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Hôm nay"
+    },
+    {
+      "path": "/app/overview",
+      "variant": "large",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "light",
+      "heading": "Sức khỏe"
+    },
+    {
+      "path": "/",
+      "variant": "dark",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "dark",
+      "heading": "Theo dõi sức khỏe gia đình"
+    },
+    {
+      "path": "/app",
+      "variant": "dark",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "dark",
+      "heading": "Hôm nay"
+    },
+    {
+      "path": "/app/overview",
+      "variant": "dark",
+      "h1": 1,
+      "overflow": 0,
+      "theme": "dark",
+      "heading": "Sức khỏe"
+    }
+  ],
+  "errors": []
+}

@@ -1,13 +1,40 @@
 /* ============================================================
    Tài khoản — CSS riêng của feature.
-   Section dạng cột label hẹp + cặp nhãn/giá trị dùng chung ở
-   `styles/people.css`; file này chỉ giữ phần tài khoản.
+   Mỗi tác vụ có vùng riêng, dùng một cột form và cùng nhịp với thông báo.
    ============================================================ */
 
 .settings-sections {
   display: flex;
   flex-direction: column;
+  gap: 1rem;
+  max-width: 63rem;
   min-width: 0;
+}
+
+.shell .settings-sections > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1.1rem;
+  min-width: 0;
+  padding: clamp(1rem, 2.6vw, 1.5rem);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-l);
+  background: var(--bg-surface);
+  scroll-margin-top: 5rem;
+}
+
+.shell .settings-sections > section .people-section__hint {
+  margin: .25rem 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+@media (min-width: 880px) {
+  .shell .settings-sections > section {
+    grid-template-columns: minmax(12rem, .75fr) minmax(0, 1.25fr);
+    gap: clamp(1rem, 3vw, 2.75rem);
+  }
 }
 
 /* Action “Thu hồi tất cả phiên khác” nằm dưới danh sách, không lẫn trong hàng. */

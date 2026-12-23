@@ -10,6 +10,7 @@ import './styles/public-simple.css';
 import './styles/app-simple.css';
 import './styles/admin-simple.css';
 import './styles/shell.css';
+import './styles/song-nhip.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -17,9 +18,11 @@ import { RouterProvider } from 'react-router-dom';
 import { router } from './app/router';
 import { queryClient } from './lib/query';
 import { applyInitialTextSize } from './lib/text-size';
+import { applyInitialTheme } from './components/PublicTheme';
 
 // Áp dụng chế độ chữ lớn trước khi render để tránh nhấp nháy.
 applyInitialTextSize();
+applyInitialTheme();
 
 const root = document.getElementById('root');
 if (!root) {
