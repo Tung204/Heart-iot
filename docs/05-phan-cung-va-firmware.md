@@ -60,7 +60,11 @@ Hàng đợi có dung lượng/tuổi tối đa được cấu hình và đo. Kh
 
 ## BOM và hồ sơ phần cứng
 
-Mỗi linh kiện được chọn phải có: mã cụ thể, số lượng, đường dẫn datasheet/module, nhà cung cấp, giá tại ngày kiểm, tổng tiền, tình trạng sẵn có và lý do chọn. Hồ sơ lưu ở [hardware](../hardware/README.md). Giá để chưa xác minh cho đến khi đọc được nguồn; không đặt số 0 thay cho chưa biết.
+Mỗi linh kiện được chọn phải có: mã cụ thể, số lượng, đường dẫn datasheet/module, nhà cung cấp, giá tại ngày kiểm, tổng tiền, tình trạng sẵn có và lý do chọn. Hồ sơ lưu ở [hardware](../hardware/README.md).
+
+**Bản hiện hành (kiểm tra ngày 23/12/2026):** [Heart-IoT-Linh-kien-phan-cung-v2.pdf](../hardware/bom/Heart-IoT-Linh-kien-phan-cung-v2.pdf), sinh từ [bom-linh-kien-v2.csv](../hardware/bom/bom-linh-kien-v2.csv) bằng `node tools/hardware/build-bom-pdf.mjs`. Danh sách có 32 dòng chia theo mức Bắt buộc, Đánh giá, Tùy chọn, Giai đoạn sau và một việc cần làm (thiết kế CAD vỏ); kèm sơ đồ khối, gán chân đề xuất, bước kiểm khi nhận hàng và 15 điểm sửa so với bản 06/12/2026. Các điểm chính: thêm diode cho đường sạc vào chân 5V theo hướng dẫn của Seeed; module USB-C của đế phải có điện trở CC 5,1 kΩ; thêm thiết bị tham chiếu nhịp tim và vật tư thử va chạm cho phép đánh giá ở [chương 8](08-kiem-thu-va-danh-gia.md); ghi rõ INA219 chỉ đo được dòng trung bình, không đo được dòng ngủ hay xung ngắn. Thông số trong bản 2 đã đối chiếu với Seeed wiki và datasheet Bosch BMI160, Analog Devices MAX30102, TI INA219.
+
+Bản 06/12/2026 ([PDF](../hardware/bom/Heart-IoT-BOM-va-Mo-Hinh-Phan-Cung.pdf), [bom-linh-kien.md](../hardware/bom/bom-linh-kien.md), [bom-linh-kien.csv](../hardware/bom/bom-linh-kien.csv)) được giữ để đối chiếu. Giá tham khảo trong bản này không kèm link sản phẩm nên không được chép sang bản 2. Ba ảnh trong `hardware/enclosure` là ảnh minh họa; repo chưa có file CAD/STL, và kích thước khoảng 45 × 37 × 16 mm chưa được kiểm. Giá mua thực tế điền vào cột `Tien_thuc_tra_VND` khi đã mua; mục chưa có nguồn giữ trạng thái chưa xác minh, không đặt số 0 thay cho chưa biết.
 
 ## Hạng mục phần cứng và firmware mở rộng (bổ sung 18/11/2026)
 
