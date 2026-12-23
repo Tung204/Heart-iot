@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-theme="auto">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#F4F7FB" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F6F7F9" />
     <link rel="icon" href="data:," />
     <meta
       name="description"
@@ -12,14 +12,33 @@
     />
     <title>Theo dõi sức khỏe</title>
     <script>
+      // Áp dụng theme đã lưu sớm trước khi vẽ khung tải để tránh nháy sáng/tối.
+      (function () {
+        try {
+          var saved =
+            localStorage.getItem('heart-iot:theme') ||
+            localStorage.getItem('heart-iot:public-theme') ||
+            'auto';
+          var theme = saved === 'light' || saved === 'dark' ? saved : 'auto';
+          document.documentElement.setAttribute('data-theme', theme);
+          var dark =
+            theme === 'dark' ||
+            (theme === 'auto' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', dark ? '#0D1016' : '#F6F7F9');
+        } catch (e) {}
+      })();
       // Tải ảnh hero trước React, chỉ khi mở trang chủ; giữ srcset/sizes khớp LandingPage.
       if (location.pathname === '/') {
         const heroPreload = document.createElement('link');
         heroPreload.rel = 'preload';
         heroPreload.as = 'image';
         heroPreload.href = '/images/home/overview.webp';
-        heroPreload.imageSrcset = '/images/home/overview-650.webp 650w, /images/home/overview.webp 1100w';
-        heroPreload.imageSizes = '(max-width: 899px) 88vw, 46vw';
+        heroPreload.imageSrcset =
+          '/images/home/overview-650.webp 650w, /images/home/overview.webp 1100w';
+        heroPreload.imageSizes = '(max-width: 899px) 88vw, 48vw';
         heroPreload.fetchPriority = 'high';
         document.head.appendChild(heroPreload);
       }
@@ -27,20 +46,29 @@
     <!--
       Khung tĩnh + CSS tối thiểu: trên mạng chậm, người dùng thấy khung và trạng thái
       tải ngay khi HTML tới thay vì màn hình trắng chờ JS.
-      React thay toàn bộ nội dung #root ở lần render đầu nên không cần gỡ thủ công.
-      Skeleton tĩnh, không shimmer; dùng font hệ thống để không phát sinh request
-      font trước khi CSS chính tải xong.
     -->
     <style>
       html {
-        background-color: #f4f7fb;
+        background-color: #f3f5f4;
       }
       body {
         margin: 0;
-        color: #18263d;
-        background-color: #f4f7fb;
+        color: #0c1419;
+        background-color: #f3f5f4;
         font-family: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
         line-height: 1.55;
+      }
+      html[data-theme='dark'],
+      html[data-theme='dark'] body {
+        background-color: #06090f;
+        color: #f3f7fa;
+      }
+      @media (prefers-color-scheme: dark) {
+        html[data-theme='auto'],
+        html[data-theme='auto'] body {
+          background-color: #06090f;
+          color: #f3f7fa;
+        }
       }
       .boot {
         font-family: 'Segoe UI', system-ui, sans-serif;
@@ -55,12 +83,12 @@
         margin: 0;
         font-size: 1rem;
         font-weight: 700;
-        color: #15253e;
+        color: #047857;
       }
       .boot__title {
         margin: 0;
         font-size: 1.125rem;
-        color: #526176;
+        color: #465563;
       }
       .boot__skeleton {
         display: flex;
@@ -71,8 +99,8 @@
       .boot__skeleton span {
         display: block;
         height: 0.875rem;
-        border-radius: 6px;
-        background: #dfe7f1;
+        border-radius: 8px;
+        background: #e2e8e6;
       }
       .boot__skeleton span:nth-child(1) {
         width: min(100%, 18rem);
@@ -87,8 +115,30 @@
       .boot__note {
         margin: 0.75rem 0 0;
         max-width: 38rem;
-        color: #526176;
+        color: #465563;
         font-size: 0.875rem;
+      }
+      html[data-theme='dark'] .boot__brand {
+        color: #10b981;
+      }
+      html[data-theme='dark'] .boot__title,
+      html[data-theme='dark'] .boot__note {
+        color: #98a8bc;
+      }
+      html[data-theme='dark'] .boot__skeleton span {
+        background: #151e2e;
+      }
+      @media (prefers-color-scheme: dark) {
+        html[data-theme='auto'] .boot__brand {
+          color: #10b981;
+        }
+        html[data-theme='auto'] .boot__title,
+        html[data-theme='auto'] .boot__note {
+          color: #98a8bc;
+        }
+        html[data-theme='auto'] .boot__skeleton span {
+          background: #151e2e;
+        }
       }
     </style>
   </head>
@@ -106,7 +156,7 @@
       </div>
     </div>
     <noscript>
-      <p style="max-width: 70rem; margin: 0 auto; padding: 1rem; color: #18263d">
+      <p style="max-width: 70rem; margin: 0 auto; padding: 1rem">
         Giao diện cần JavaScript để hiển thị. Hãy bật JavaScript rồi tải lại. Cảnh báo được xử lý ở
         máy chủ; đây không phải kênh cấp cứu — hãy gọi số cấp cứu khi cần.
       </p>

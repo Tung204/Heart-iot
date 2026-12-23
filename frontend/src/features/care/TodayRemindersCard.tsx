@@ -36,6 +36,8 @@ export function TodayRemindersCard({ subject }: { subject: SubjectSummary }) {
   if (!canView || day.isPending || day.isError || items.length === 0) return null;
 
   const pending = items.filter((item) => item.status === 'pending');
+  const completedCount = items.length - pending.length;
+  const progressPct = items.length > 0 ? Math.round((completedCount / items.length) * 100) : 0;
   const preview = pending.slice(0, MAX_PREVIEW);
   const hiddenPending = pending.length - preview.length;
 
@@ -48,6 +50,12 @@ export function TodayRemindersCard({ subject }: { subject: SubjectSummary }) {
         <Link className="care-today-card__link" to="/app/care">
           Xem tất cả
         </Link>
+      </div>
+      <div className="care-today-card__progress" aria-hidden="true">
+        <span
+          className="care-today-card__progress-fill"
+          style={{ width: `${progressPct}%` }}
+        />
       </div>
 
       {preview.length === 0 ? (

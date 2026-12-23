@@ -1,21 +1,18 @@
 /* ============================================================
-   v7 lane H — dữ liệu sức khỏe: Sức khỏe (/app/overview) và
-   Lịch sử đo (/app/history).
-   Vùng phẳng dạng hàng, không card kem, không gradient trang trí.
-   Chỉ dùng token ở styles/tokens.css và primitive dùng chung.
+   Obsidian Vitality × Ivory Silk — Sức khỏe (/app/overview) &
+   Lịch sử đo (/app/history). Asymmetric Biometric Hero Bento,
+   animated SVG ECG waveform, visual battery cell meter,
+   machined Double-Bezel device hardware module.
    ============================================================ */
 
 .health-page {
   min-width: 0;
 }
 
-/* Nút quay lại dùng class .button (>=44px); chỉ đặt vị trí ở đây. */
 .health-back {
   align-self: flex-start;
 }
 
-/* PageHeader mặc định flex row ở desktop; với hai trang này breadcrumb là một
-   hàng riêng phía trên, còn H1 + action mới nằm cùng hàng (H1 không bị căn giữa). */
 .health-page .page-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -48,17 +45,32 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 1.25rem 1.4rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-l);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
+  animation: health-bento-in var(--motion-card) both;
+}
+
+.health-alerts:has(.health-row--alert) {
+  border-color: var(--danger-border);
+  background:
+    radial-gradient(ellipse 46% 120% at 0% 0%, color-mix(in srgb, var(--danger-solid) 12%, transparent), transparent 68%),
+    var(--bg-surface);
 }
 
 .health-region {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
+  padding: var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-l);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
+  animation: health-bento-in var(--motion-card) 55ms both;
 }
 
 .health-region__head {
@@ -89,10 +101,11 @@
 .health-region__loading {
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  border-left: 3px solid var(--border-control);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-s);
   background: var(--bg-subtle);
   color: var(--text-secondary);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
 }
 
 .health-region__action {
@@ -115,11 +128,12 @@
   min-width: 0;
   color: var(--text-secondary);
   font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .health-coverage__meta {
   color: var(--text-primary);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
 }
 
 .health-coverage .pill {
@@ -134,6 +148,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
 }
 
 .health-row {
@@ -142,19 +157,15 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border-subtle);
+  padding: 0.9rem 1.05rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-subtle);
 }
 
-.health-row:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-
-/* Cảnh báo cần xử lý: vạch đỏ + chữ trạng thái, màu không phải tín hiệu duy nhất. */
 .health-row--alert {
-  border-left: 3px solid var(--danger);
-  padding-left: var(--space-3);
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
 }
 
 .health-row__main {
@@ -169,24 +180,26 @@
   overflow-wrap: anywhere;
 }
 
-/* Link tiêu đề là action độc lập: giữ vùng chạm >=44px, không chỉ 18px chữ. */
 .health-row__title a {
   display: inline-flex;
   align-items: center;
   min-height: var(--target-min);
   color: var(--text-primary);
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
 }
 
-.health-row__title a:hover {
-  color: var(--action-hover);
+@media (hover: hover) {
+  .health-row__title a:hover {
+    color: var(--action);
+  }
 }
 
 .health-row__meta {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .health-row__meta .pill {
@@ -230,70 +243,189 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-l);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
   min-width: 0;
+  animation: health-bento-in var(--motion-card) 100ms both;
 }
 
 @media (min-width: 1024px) {
   .health-layout {
-    grid-template-columns: minmax(0, 1.9fr) minmax(16rem, 1fr);
+    grid-template-columns: minmax(0, 1.95fr) minmax(18rem, 1fr);
     align-items: start;
   }
 }
 
-/* ---------- Dữ liệu ngày: dl 3 cột desktop, hàng label/value mobile ---------- */
+/* ---------- Asymmetric Biometric Hero Bento (3 ô chỉ số sinh học) ---------- */
 
 .health-day {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 0.9fr);
+  gap: var(--space-3);
   margin: 0;
 }
 
 .health-day__cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   min-width: 0;
-  padding: 0 var(--space-4);
-  border-left: 1px solid var(--border-subtle);
+  padding: 1.15rem 1.2rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-subtle);
+  box-shadow: var(--shadow-inset);
+  overflow: hidden;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
-.health-day__cell:first-child {
-  padding-left: 0;
-  border-left: 0;
+/* Hero Vital Card: Nhịp tim với hào quang Emerald tinh tế + sóng ECG */
+.health-day__cell--hr {
+  border-color: var(--action-border);
+  background:
+    radial-gradient(ellipse 80% 70% at 100% 0%, color-mix(in srgb, var(--action) 16%, transparent), transparent 68%),
+    var(--bg-subtle);
+}
+
+/* Activity Card: điểm nhấn ấm tinh tế */
+.health-day__cell--steps {
+  background:
+    radial-gradient(ellipse 75% 65% at 100% 100%, color-mix(in srgb, var(--accent-warm) 10%, transparent), transparent 70%),
+    var(--bg-subtle);
+}
+
+.health-day__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.health-day__ecg {
+  flex: none;
+  width: 6rem;
+  height: 1.6rem;
+  color: var(--action);
+  overflow: visible;
+}
+
+.health-day__ecg-trace {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 180;
+  stroke-dashoffset: 0;
+  filter: drop-shadow(0 0 6px var(--action-glow));
+  animation: ecg-sweep 2.8s var(--ease-in-out) infinite;
+}
+
+@keyframes ecg-sweep {
+  0% {
+    stroke-dashoffset: 180;
+    opacity: 0.45;
+  }
+  45% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  80% {
+    stroke-dashoffset: 0;
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: -180;
+    opacity: 0.35;
+  }
 }
 
 .health-day__label {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
 }
 
 .health-day__value {
-  margin: var(--space-1) 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--text-primary);
-  font-size: var(--text-3xl);
-  line-height: 1.2;
-  font-weight: var(--weight-semibold);
+  font-size: clamp(1.75rem, 2.75vw, 2.4rem);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
+.health-day__cell--hr .health-day__value {
+  color: var(--action-hover);
+}
+html[data-theme='dark'] .health-day__cell--hr .health-day__value {
+  color: var(--action-bright);
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme='auto'] .health-day__cell--hr .health-day__value {
+    color: var(--action-bright);
+  }
+}
+
 .health-day__value--secondary {
-  font-size: var(--text-2xl);
+  font-size: clamp(1.45rem, 2.1vw, 1.85rem);
 }
 
 .health-day__value--missing {
   font-size: var(--text-md);
   font-weight: var(--weight-medium);
+  letter-spacing: 0;
   color: var(--text-secondary);
 }
 
 .health-day__sub {
   margin: var(--space-1) 0 0;
   color: var(--text-secondary);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Thiết bị ---------- */
+/* Visual live battery cell meter */
+.health-day__meter-wrap {
+  margin: var(--space-2) 0 0;
+  height: 0.45rem;
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--border-strong) 45%, transparent);
+  overflow: hidden;
+}
+
+.health-day__meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--action), var(--action-bright));
+  transform-origin: left center;
+  animation: bar-grow-x 600ms var(--ease-out) both;
+}
+.health-day__meter-fill.is-mid {
+  background: var(--warning);
+}
+.health-day__meter-fill.is-low {
+  background: var(--danger-solid);
+}
+
+@keyframes bar-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ---------- Thiết bị (Machined Wearable Module) ---------- */
 
 .health-devices {
   list-style: none;
@@ -301,16 +433,15 @@
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: var(--space-3);
 }
 
 .health-device {
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.health-device:first-child {
-  border-top: 0;
-  padding-top: 0;
+  padding: 1.05rem 1.15rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-subtle);
+  box-shadow: var(--shadow-inset);
 }
 
 .health-device__head {
@@ -318,7 +449,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .health-device__name {
@@ -333,7 +466,7 @@
 .health-kv {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   margin: 0;
 }
 
@@ -353,6 +486,7 @@
   margin: 0;
   color: var(--text-primary);
   font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -370,30 +504,40 @@
 .history-range {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-s);
-  background: var(--bg-surface);
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-subtle);
 }
 
 .history-range__item {
   min-height: var(--target-min);
   min-width: var(--target-min);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border: 1px solid transparent;
-  border-radius: var(--radius-chip);
+  border-radius: calc(var(--radius-m) - 4px);
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-ui);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
+  transition:
+    background-color var(--motion-fast),
+    color var(--motion-fast),
+    box-shadow var(--motion-fast),
+    transform var(--motion-press);
+}
+
+.history-range__item:active:enabled {
+  transform: scale(0.97);
 }
 
 .history-range__item.is-active {
-  background: var(--action-soft);
-  border-color: var(--action);
-  color: var(--action-hover);
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-nav-active);
 }
 
 .history-range__item:disabled {
@@ -403,7 +547,6 @@
 
 @media (hover: hover) {
   .history-range__item:hover:enabled:not(.is-active) {
-    background: var(--bg-subtle);
     color: var(--text-primary);
   }
 }
@@ -421,12 +564,13 @@
   font-size: var(--text-sm);
 }
 
-/* Giới hạn quyền: luôn có câu giải thích, không chỉ tooltip trên nút disabled. */
 .history-limit {
   margin: 0;
-  padding-left: var(--space-3);
-  border-left: 3px solid var(--warning);
-  color: var(--text-secondary);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-s);
+  background: var(--warning-soft);
+  color: var(--text-primary);
   font-size: var(--text-sm);
 }
 
@@ -436,10 +580,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-m);
+  border-radius: var(--radius-l);
   background: var(--bg-surface);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
 }
 
 .history-h2 {
@@ -458,11 +603,15 @@
 
 .history-kv > div {
   min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-subtle);
 }
 
 .history-kv dt {
   color: var(--text-secondary);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 
 .history-kv dd {
@@ -480,24 +629,28 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   font-size: var(--text-sm);
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .history-gaps li {
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--warning);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-chip);
+  background: var(--warning-soft);
+  font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Lịch sử: bảng desktop, danh sách mobile ---------- */
+/* ---------- Lịch sử: bảng desktop, thẻ mobile ---------- */
 
 .history-table-wrap {
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-m);
+  border-radius: var(--radius-l);
   background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .history-table {
@@ -516,10 +669,11 @@
 }
 
 .history-table th {
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
   text-align: left;
   background: var(--bg-subtle);
-  color: var(--text-primary);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -535,6 +689,12 @@
   border-bottom: 0;
 }
 
+@media (hover: hover) {
+  .history-table tbody tr:hover td {
+    background: color-mix(in srgb, var(--action-soft) 45%, transparent);
+  }
+}
+
 .history-flags {
   display: inline-flex;
   flex-wrap: wrap;
@@ -547,16 +707,15 @@
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
 }
 
 .history-card {
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.history-card:first-child {
-  border-top: 0;
-  padding-top: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .history-card__head {
@@ -584,7 +743,7 @@
 
 .history-card__facts dt {
   color: var(--text-secondary);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 
 .history-card__facts dd {
@@ -600,11 +759,20 @@
   gap: var(--space-3);
 }
 
-/* ---------- Mobile: hàng label/value, không ba cột ---------- */
+@keyframes health-bento-in {
+  from {
+    opacity: 0.45;
+    transform: translateY(12px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Mobile ---------- */
 
 @media (max-width: 767px) {
-  /* Ưu tiên số liệu chính trong viewport đầu: khoảng cách gọn hơn, action Lịch sử
-     đo nằm cùng hàng H1; breadcrumb "Hôm nay" đã có bottom-nav nên ẩn trên mobile. */
   .health-page {
     gap: var(--space-3);
   }
@@ -617,12 +785,10 @@
     display: none;
   }
 
-  .health-alerts {
-    padding-bottom: var(--space-3);
-  }
-
-  .health-region {
-    padding-top: var(--space-3);
+  .health-alerts,
+  .health-region,
+  .health-layout__aside {
+    padding: var(--space-4);
   }
 
   .health-region__head .pill {
@@ -632,47 +798,23 @@
   .health-day {
     display: flex;
     flex-direction: column;
+    gap: var(--space-2);
   }
 
   .health-day__cell {
-    display: grid;
-    grid-template-columns: minmax(7.5rem, 45%) minmax(0, 1fr);
-    gap: 0 var(--space-3);
-    padding: var(--space-3) 0;
-    border-left: 0;
-    border-top: 1px solid var(--border-subtle);
-  }
-
-  .health-day__cell:first-child {
-    border-top: 0;
-    padding-top: 0;
-  }
-
-  .health-day__label {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-    align-self: start;
+    padding: var(--space-3) var(--space-4);
   }
 
   .health-day__value {
-    grid-column: 2;
-    grid-row: 1;
-    margin-top: 0;
     font-size: var(--text-2xl);
   }
 
   .health-day__value--secondary {
-  font-size: var(--text-2xl);
-}
-
-.health-day__value--missing {
-    font-size: var(--text-md);
+    font-size: var(--text-2xl);
   }
 
-  .health-day__sub {
-    grid-column: 2;
-    grid-row: 2;
-    margin-top: var(--space-1);
+  .health-day__value--missing {
+    font-size: var(--text-md);
   }
 
   .health-kv dd {
@@ -684,19 +826,15 @@
   }
 }
 
-/* Chữ lớn trên mobile: siết khoảng cách dọc để số liệu chính (nhịp tim trung
-   bình) vẫn nằm trong viewport 360×740 đầu tiên; không giảm cỡ chữ. */
 @media (max-width: 767px) {
   html[data-text-size='large'] .health-page {
-    gap: var(--space-1);
+    gap: var(--space-2);
   }
 
-  html[data-text-size='large'] .health-alerts {
-    padding-bottom: var(--space-2);
-  }
-
-  html[data-text-size='large'] .health-region {
-    padding-top: var(--space-2);
+  html[data-text-size='large'] .health-alerts,
+  html[data-text-size='large'] .health-region,
+  html[data-text-size='large'] .health-layout__aside {
+    padding: var(--space-3);
   }
 }
 
@@ -718,8 +856,17 @@
   }
 }
 
-/* Bảng dữ liệu đo: vùng cuộn riêng, không đẩy width trang. */
 .history-table-wrap:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .health-alerts,
+  .health-region,
+  .health-layout__aside,
+  .health-day__ecg-trace,
+  .health-day__meter-fill {
+    animation: none;
+  }
 }

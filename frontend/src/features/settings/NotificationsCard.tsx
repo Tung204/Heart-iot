@@ -183,20 +183,20 @@ export function NotificationsCard({ userId }: NotificationsCardProps) {
   return (
     <section
       id="notifications"
-      className="people-section"
+      className="people-settings-section"
       aria-labelledby="settings-notifications-heading"
     >
-      <div className="people-section__label">
-        <h2 id="settings-notifications-heading" className="people-section__title">
+      <div className="people-settings-section__head">
+        <h2 id="settings-notifications-heading" className="people-settings-section__title">
           Thông báo trình duyệt
         </h2>
-        <p className="people-section__hint">
+        <p className="people-settings-section__lead">
           Nhận thông báo Web Push ngoài tab ứng dụng. Thông báo trong ứng dụng luôn bật và là kênh
           chính.
         </p>
       </div>
 
-      <div className="people-section__body settings-push">
+      <div className="people-settings-section__body settings-push">
         {preferences.isPending ? (
           <PageLoader label="Đang tải cài đặt thông báo…" />
         ) : preferences.isError ? (

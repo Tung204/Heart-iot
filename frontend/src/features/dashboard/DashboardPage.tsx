@@ -296,8 +296,24 @@ export function DashboardPage() {
             {!measurementsBlocked && summary.data ? (
               <>
                 <dl className="health-day">
-                  <div className="health-day__cell">
-                    <dt className="health-day__label">Nhịp tim trung bình</dt>
+                  <div className="health-day__cell health-day__cell--hr">
+                    <div className="health-day__top">
+                      <dt className="health-day__label">Nhịp tim trung bình</dt>
+                      {summary.data.heartRate ? (
+                        <svg
+                          className="health-day__ecg"
+                          viewBox="0 0 112 28"
+                          fill="none"
+                          aria-hidden="true"
+                          focusable="false"
+                        >
+                          <path
+                            className="health-day__ecg-trace"
+                            d="M2 15H24L31 15L36 6L42 24L48 4L54 19L59 15H78L84 10L89 18L94 15H110"
+                          />
+                        </svg>
+                      ) : null}
+                    </div>
                     {summary.data.heartRate ? (
                       <>
                         <dd className="health-day__value">
@@ -316,7 +332,7 @@ export function DashboardPage() {
                     )}
                   </div>
 
-                  <div className="health-day__cell">
+                  <div className="health-day__cell health-day__cell--steps">
                     <dt className="health-day__label">Vận động</dt>
                     {summary.data.steps.completeness === 'unavailable' ? (
                       <>
@@ -337,7 +353,7 @@ export function DashboardPage() {
                     )}
                   </div>
 
-                  <div className="health-day__cell">
+                  <div className="health-day__cell health-day__cell--battery">
                     <dt className="health-day__label">Pin</dt>
                     <dd className="health-day__value">
                       {summary.data.batteryPercent !== null ? (
@@ -346,6 +362,22 @@ export function DashboardPage() {
                         <span className="health-day__value--missing">Chưa có thông tin pin</span>
                       )}
                     </dd>
+                    {summary.data.batteryPercent !== null ? (
+                      <dd className="health-day__meter-wrap" aria-hidden="true">
+                        <span
+                          className={`health-day__meter-fill${
+                            summary.data.batteryPercent < 20
+                              ? ' is-low'
+                              : summary.data.batteryPercent < 40
+                                ? ' is-mid'
+                                : ''
+                          }`}
+                          style={{
+                            width: `${Math.max(4, Math.min(100, summary.data.batteryPercent))}%`,
+                          }}
+                        />
+                      </dd>
+                    ) : null}
                   </div>
                 </dl>
 

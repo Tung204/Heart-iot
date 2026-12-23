@@ -17,9 +17,11 @@ import { RouterProvider } from 'react-router-dom';
 import { router } from './app/router';
 import { queryClient } from './lib/query';
 import { applyInitialTextSize } from './lib/text-size';
+import { applyInitialTheme } from './lib/theme';
 
-// Áp dụng chế độ chữ lớn trước khi render để tránh nhấp nháy.
+// Áp dụng chế độ chữ lớn và giao diện sáng/tối trước khi render để tránh nhấp nháy.
 applyInitialTextSize();
+applyInitialTheme();
 
 const root = document.getElementById('root');
 if (!root) {

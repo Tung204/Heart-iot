@@ -1,7 +1,5 @@
 /* ============================================================
-   Tài khoản — CSS riêng của feature.
-   Section dạng cột label hẹp + cặp nhãn/giá trị dùng chung ở
-   `styles/people.css`; file này chỉ giữ phần tài khoản.
+   An Nhiên Clarity — Tài khoản (/app/settings) & V10b Web Push.
    ============================================================ */
 
 .settings-sections {
@@ -10,7 +8,6 @@
   min-width: 0;
 }
 
-/* Action “Thu hồi tất cả phiên khác” nằm dưới danh sách, không lẫn trong hàng. */
 .settings-all-others {
   display: flex;
   flex-direction: column;
@@ -40,9 +37,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-m);
   background: var(--bg-subtle);
 }
 
@@ -60,13 +57,26 @@
 .settings-push__check {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-height: var(--target-min);
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-m);
   background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+
+.settings-push__check:has(input:checked) {
+  border-color: var(--action-border);
+  background: color-mix(in srgb, var(--action-soft) 45%, var(--bg-surface));
+}
+
+@media (hover: hover) {
+  .settings-push__check:hover {
+    border-color: var(--border-control);
+  }
 }
 
 .settings-push__check input {

@@ -48,7 +48,7 @@ function InsightChart({ data }: { data: InsightsResponse }) {
       <h3 className="insight-chart__title">Nhịp tim trung bình mỗi ngày (bpm)</h3>
       <div className="insight-chart__scroll">
         <ul className="insight-chart__list" aria-label="Nhịp tim trung bình theo ngày">
-          {data.days.map((day) => {
+          {data.days.map((day, index) => {
             const average = day.heartRate?.avg ?? null;
             const height =
               average === null ? null : Math.max(4, Math.round((average / maxHeartRate) * 100));
@@ -61,7 +61,13 @@ function InsightChart({ data }: { data: InsightsResponse }) {
                   {height === null ? (
                     <span className="insight-chart__missing">—</span>
                   ) : (
-                    <span className="insight-chart__bar" style={{ height: `${height}%` }} />
+                    <span
+                      className="insight-chart__bar"
+                      style={{
+                        height: `${height}%`,
+                        animationDelay: `${Math.min(index, 14) * 32}ms`,
+                      }}
+                    />
                   )}
                 </span>
                 <time className="insight-chart__date" dateTime={day.date} aria-hidden="true">

@@ -1,13 +1,7 @@
 /* ============================================================
-   Lane R — bố cục dùng chung cho Người thân, Chia sẻ và liên hệ,
-   Thiết bị, Công việc bảo trì, Tài khoản.
-
-   Chỉ đặt placement/row/surface; primitive (button/field/card/alert/
-   pill) do `components/primitives.css` sở hữu. Không định nghĩa lại
-   primitive ở đây và không dùng `!important`.
+   An Nhiên Clarity — Bố cục dùng chung cho Người thân, Chia sẻ,
+   Thiết bị, Công việc bảo trì và Tài khoản.
    ============================================================ */
-
-/* ---------- Hàng action dưới H1 + link theo ngữ cảnh ---------- */
 
 .people-header__actions {
   display: flex;
@@ -22,15 +16,17 @@
   min-height: var(--target-min);
   padding-inline: var(--space-1);
   color: var(--action);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   text-decoration: none;
+  transition: color var(--motion-fast);
 }
 
 @media (hover: hover) {
   .people-textlink:hover {
     color: var(--action-hover);
     text-decoration: underline;
+    text-underline-offset: 4px;
   }
 }
 
@@ -43,8 +39,9 @@
   min-width: 0;
   padding: var(--space-5);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--action-soft) 55%, var(--bg-surface));
+  border-radius: var(--radius-l);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
 }
 
 .people-surface__title {
@@ -64,11 +61,12 @@
   margin-top: var(--space-3);
 }
 
-/* ---------- Hàng dữ liệu (một bản ghi = một hàng) ---------- */
+/* ---------- Hàng dữ liệu ---------- */
 
 .people-list {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -80,16 +78,21 @@
   align-items: flex-start;
   gap: var(--space-2) var(--space-5);
   min-width: 0;
-  padding-block: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-l);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
-.people-list > .people-row:first-child {
-  border-top: 0;
-  padding-top: 0;
+@media (hover: hover) {
+  .people-row:hover {
+    border-color: var(--border-control);
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 
-/* Khối mở tại chỗ (form sửa, xác nhận, kết quả) chiếm trọn hàng. */
 .people-row > :not(.people-row__identity):not(.people-row__actions) {
   flex: 1 1 100%;
   min-width: 0;
@@ -99,7 +102,7 @@
   display: flex;
   flex: 1 1 14rem;
   flex-direction: column;
-  gap: 2px;
+  gap: 0.2rem;
   min-width: 0;
 }
 
@@ -123,6 +126,7 @@
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
@@ -138,17 +142,19 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--target-min);
-  padding-inline: var(--space-1);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-chip);
   color: var(--action);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   text-decoration: none;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
 @media (hover: hover) {
   .people-row__action:hover {
+    background: var(--action-soft);
     color: var(--action-hover);
-    text-decoration: underline;
   }
 }
 
@@ -159,7 +165,7 @@
   }
 }
 
-/* ---------- Xác nhận tại chỗ (hai bước) ---------- */
+/* ---------- Xác nhận tại chỗ ---------- */
 
 .people-confirm {
   display: flex;
@@ -189,9 +195,9 @@
 
 .people-danger {
   padding: var(--space-4);
-  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border-subtle));
+  border: 1px solid var(--danger-border);
   border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--danger-soft) 60%, var(--bg-surface));
+  background: var(--danger-soft);
 }
 
 .people-danger__form {
@@ -232,7 +238,7 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   padding-top: var(--space-2);
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--danger-border);
 }
 
 .people-danger__form-actions {
@@ -286,16 +292,16 @@
   overflow-wrap: anywhere;
 }
 
-/* ---------- Bộ lọc dạng hai lựa chọn ---------- */
+/* ---------- Bộ lọc dạng segmented tray kiểu Linear ---------- */
 
 .people-filter {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
-  padding: var(--space-1);
+  gap: 0.25rem;
+  padding: 0.25rem;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-m);
-  background: var(--bg-surface);
+  border-radius: var(--radius-s);
+  background: var(--bg-subtle);
 }
 
 .people-filter__item {
@@ -304,28 +310,39 @@
   justify-content: center;
   min-height: var(--target-min);
   padding-inline: var(--space-4);
-  border: 0;
-  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-s) - 3px);
   background: transparent;
-  color: var(--text-primary);
+  color: var(--text-secondary);
   font: inherit;
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast),
+    color var(--motion-fast),
+    box-shadow var(--motion-fast),
+    transform var(--motion-press);
+}
+
+.people-filter__item:active {
+  transform: scale(0.975);
 }
 
 @media (hover: hover) {
-  .people-filter__item:hover {
-    background: var(--bg-subtle);
+  .people-filter__item:hover:not([aria-pressed='true']) {
+    color: var(--text-primary);
   }
 }
 
 .people-filter__item[aria-pressed='true'] {
-  background: var(--action-soft);
-  color: var(--action);
-  box-shadow: inset 0 0 0 1px var(--action);
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-nav-active);
 }
 
-/* ---------- Điều hướng trong trang (anchor 44px) ---------- */
+/* ---------- Điều hướng trong trang ---------- */
 
 .people-jump {
   display: flex;
@@ -342,6 +359,7 @@
   min-height: var(--target-min);
   padding-inline: var(--space-1);
   color: var(--action);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   text-decoration: none;
 }
@@ -350,6 +368,7 @@
   .people-jump__link:hover {
     color: var(--action-hover);
     text-decoration: underline;
+    text-underline-offset: 4px;
   }
 }
 
@@ -358,15 +377,14 @@
 .people-settings-section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
-  padding-block: var(--space-5);
-  border-top: 1px solid var(--border-subtle);
-}
-
-.people-settings-section:first-of-type {
-  padding-top: 0;
-  border-top: 0;
+  padding: var(--space-5);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-l);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
 }
 
 .people-settings-section__head {
@@ -376,7 +394,7 @@
 .people-settings-section__title {
   margin: 0;
   font-size: var(--text-xl);
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
 .people-settings-section__lead {
@@ -392,7 +410,7 @@
 
 @media (min-width: 1024px) {
   .people-settings-section {
-    grid-template-columns: 15rem minmax(0, 1fr);
+    grid-template-columns: 16rem minmax(0, 1fr);
     gap: var(--space-2) var(--space-6);
     align-items: start;
   }
@@ -419,6 +437,7 @@
 .people-kv dd {
   margin: 0;
   color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
@@ -453,7 +472,7 @@
   gap: var(--space-2);
 }
 
-/* ---------- Breadcrumb (ngoài PageHeader) ---------- */
+/* ---------- Breadcrumb ---------- */
 
 .people-breadcrumb {
   display: inline-flex;
@@ -461,10 +480,15 @@
   min-height: var(--target-min);
   width: fit-content;
   color: var(--action);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   text-decoration: none;
 }
 
-.people-breadcrumb:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .people-breadcrumb:hover {
+    color: var(--action-hover);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }

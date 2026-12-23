@@ -13,6 +13,7 @@ import { AppErrorBoundary } from '../components/AppErrorBoundary';
 import { Button, ButtonLink } from '../components/Button';
 import { SkipLink } from '../components/SkipLink';
 import { TextSizeToggle } from '../components/TextSizeToggle';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { useLogout, useMe } from '../features/auth/useAuth';
 import { fetchOpenAlerts } from '../features/dashboard/api';
 import { useUnreadNotifications } from '../features/notifications/useUnreadNotifications';
@@ -415,6 +416,7 @@ function AccountMenu({
 
           <div className="shell__account-row" role="none">
             <TextSizeToggle />
+            <ThemeToggle />
           </div>
 
           {confirming ? (
@@ -606,11 +608,9 @@ export function AppShell() {
       <aside className="shell__sidebar">
         <div className="shell__brand">
           <Link to="/app" className="brand" aria-label="Theo dõi sức khỏe">
-            <span className="shell__brand-line" aria-hidden="true">
-              Theo dõi
-            </span>
-            <span className="shell__brand-line" aria-hidden="true">
-              sức khỏe
+            <span className="shell__brand-text" aria-hidden="true">
+              <span className="shell__brand-line">Theo dõi</span>
+              <span className="shell__brand-line">sức khỏe</span>
             </span>
           </Link>
         </div>

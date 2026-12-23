@@ -471,18 +471,26 @@ export function AssistantPage() {
             className={`today-signal today-signal--${statusCard.tone}`}
             aria-label="Trạng thái hôm nay"
           >
-            <p className="today-signal__text">{statusCard.text}</p>
-            {statusCard.detail ? (
-              <p className="today-signal__detail">{statusCard.detail}</p>
+            <div className="today-signal__body">
+              <span className="today-signal__beacon" aria-hidden="true" />
+              <div className="today-signal__copy">
+                <p className="today-signal__text">{statusCard.text}</p>
+                {statusCard.detail ? (
+                  <p className="today-signal__detail">{statusCard.detail}</p>
+                ) : null}
+              </div>
+            </div>
+            {statusCard.action ? (
+              <div className="today-signal__action-wrap">{statusCard.action}</div>
             ) : null}
-            {statusCard.action ? <div>{statusCard.action}</div> : null}
           </section>
 
-          {/* Nhắc việc tự đặt: chỉ hiện khi có occurrence hôm nay; không phải
-              nav mới và không phụ thuộc lời trả lời của trợ lý. */}
-          <TodayRemindersCard subject={activeSubject} />
+          <div className="today-bento">
+            {/* Nhắc việc tự đặt: chỉ hiện khi có occurrence hôm nay; giữ đúng thứ tự DOM,
+                desktop ≥1024px tự sắp xếp thành Bento 2 cột cạnh ô trợ lý AI. */}
+            <TodayRemindersCard subject={activeSubject} />
 
-          <section className="today-ask" aria-labelledby="today-ask-heading">
+            <section className="today-ask" aria-labelledby="today-ask-heading">
             <h2 id="today-ask-heading" className="today-ask__title">
               Hỏi trợ lý AI
             </h2>
@@ -622,6 +630,7 @@ export function AssistantPage() {
               onConsumeIncomingText={() => setIncomingReminderText(null)}
             />
           </section>
+          </div>
 
           {/* Theo thứ tự §5.4: link Sức khỏe + giới hạn đứng sau ô hỏi/hội thoại,
               không chen giữa dải tín hiệu và composer. */}

@@ -336,6 +336,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-m);
   background: var(--bg-surface);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
 }
 
 .studio-widget__title {
@@ -525,8 +526,8 @@
   gap: var(--space-2);
   flex-basis: 100%;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius-s);
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-m);
   background: var(--danger-soft);
 }
 
