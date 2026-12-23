@@ -369,7 +369,7 @@ ${tasks.length ? `<p class="stats__task"><span class="chip chip--task">Việc c�
 
 <aside class="note">
   <b>Tài liệu không ghi giá tham khảo, độ chính xác, thời lượng pin hay kết quả đo.</b>
-  Các mục này chỉ điền khi đã có hóa đơn và số đo thật (AGENTS.md, docs/05). Giá tham khảo trong bản ${PREVIOUS_VERSION} không kèm link sản phẩm nên không được chép sang. Bản cũ vẫn giữ nguyên trong <span class="mono">hardware/bom</span> để đối chiếu.
+  Các mục này chỉ điền khi đã có hóa đơn và số đo thật (AGENTS.md, docs/05). Giá tham khảo trong bản ${PREVIOUS_VERSION} không kèm link sản phẩm nên không được chép sang. Bản cũ đã gỡ khỏi <span class="mono">hardware/bom</span>; khi cần đối chiếu, lấy lại từ lịch sử git của repo.
 </aside>`;
 }
 
