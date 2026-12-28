@@ -48,6 +48,25 @@ Còn hai API không có màn riêng: tóm tắt của trợ lý (`assistant/summ
 
 **Đính chính phép đo đợt một:** hai màn Quản trị (Cài đặt, Nhật ký) bị mở sai địa chỉ nên thực ra đo lại trang Tổng quan. Đo đúng thì Nhật ký tràn ngang 5 px ở 360 px chữ lớn; đã sửa và đo lại.
 
+## Đợt ba: soát lại UI/UX và sửa (28/12/2026)
+
+Xem 22 màn ở 390 và 1366 px, thử thao tác trên trình duyệt thật với dữ liệu mô phỏng.
+
+| Vấn đề | Trước | Sau |
+|---|---|---|
+| Người thân thứ hai bị ngã | Đang xem người này thì Hôm nay và số ở menu không báo ca của người kia; chỉ có số ở tab Thông báo và dải “Thông báo mới” lúc tin vừa tới | Dải đỏ ở mọi trang, số ở menu cộng cả ca đó |
+| Chạm đúp “Đã làm” | Đánh dấu luôn việc kế tiếp, không có Hoàn tác ở Hôm nay | Việc đứng yên, có Hoàn tác |
+| Thuốc quá giờ | Trông giống việc chưa tới giờ | Nhãn “Đến giờ”, rồi “Quá giờ” khi quá mốc; mốc tự động 30 phút tới 2 giờ, chỉnh được từng lịch |
+| Tên người đang theo dõi trên điện thoại | Bị cắt, chữ lớn chỉ còn “Bà…” | Hiện đủ, tự xuống dòng |
+| Trang Cảnh báo | Hai hàng tab giống nhau, nút Gọi ở khung khác | Một hàng ba tab, nút Gọi trong thẻ |
+| Mật khẩu | Không xem lại được chữ đã gõ | Nút Hiện/Ẩn ở mọi ô mật khẩu |
+| Phiếu đi khám | “bpm”, “mẫu hợp lệ”, “562,9 giờ”, tên trang khác tên nút | “nhịp/phút”, “23 ngày 11 giờ”, cùng tên |
+| Thêm người | Bắt chọn múi giờ `Asia/Ho_Chi_Minh` | Mặc định Việt Nam, mở thêm khi ở nước ngoài |
+
+Lỗi nhỏ đã sửa: viền xanh quanh trang khi đổi trang, nút quay lại luôn ở đầu trang, “xoá/huỷ” thống nhất thành “xóa/hủy” trong Lịch nhắc, bỏ khung “Báo trên máy này” khi không có gì để bấm.
+
+**Chưa làm:** “Quên mật khẩu” (cần dịch vụ gửi email).
+
 ## Trợ lý từ chối ngưng thuốc
 
 Máy chủ chặn trước khi gọi AI và kiểm lại lịch AI trả về, giống phần đổi liều. “Đừng bỏ thuốc”, “bỏ thuốc lá”, “bỏ thuốc vào hộp” và “ngừng nhắc uống thuốc” không bị chặn. Bộ 76 ca đánh giá không có câu nào bị chặn nhầm. Điểm 97,4% của [báo cáo đánh giá](v17-danh-gia-tro-ly-tao-lich.md) đo trước khi có hai bộ lọc này, chưa đo lại.
@@ -73,14 +92,22 @@ Máy chủ chặn trước khi gọi AI và kiểm lại lịch AI trả về, g
 | Ô chọn cho từng loại khung | Giữ ô JSON cho người rành kỹ thuật | Máy chủ chỉ nhận vài lựa chọn, ô chọn là đủ. |
 | Xem trước tự tải khi chọn người hoặc lưu | Giữ nút Xem trước | Bớt một bước, không còn cảnh xem nhầm bản cũ. |
 | Gọi là “Bảng theo dõi”, lối vào ở cuối trang Sức khỏe | Thêm mục thứ bảy; đặt nút trên đầu trang Sức khỏe | Menu đã đủ sáu mục; đầu trang dành cho Phiếu đi khám và Tải số đo. Người dùng đã đồng ý ngày 28/12/2026. |
+| Báo ca của người khác bằng dải đỏ ở khung chung | Tự chuyển sang người đó; gộp mọi người vào một danh sách | Không đổi màn khi người dùng đang thao tác, mà vẫn không thể bỏ sót. |
+| Việc đã làm đứng yên, thay bằng Hoàn tác | Ẩn sau vài giây; hỏi lại trước khi đánh dấu | Không việc nào đổi chỗ dưới ngón tay, không thêm bước. |
+| Mốc “Quá giờ” tự động theo số lần trong ngày, gia đình chỉnh được từng lịch | Một mốc 30 phút cho tất cả; một mốc chung cho cả hồ sơ | Người dùng chọn hướng kết hợp. Căn cứ và giới hạn ở [chương 16](../../docs/16-moc-qua-gio.md). |
+| Hai nấc “Đến giờ” rồi “Quá giờ” | Chỉ có “Quá giờ” | Mốc 2 giờ khá dài; vẫn cần phân biệt việc đã tới giờ với việc buổi chiều. |
+| Ẩn múi giờ sau “Người này ở nước ngoài?” | Bỏ hẳn; đoán theo máy | Hiếm dùng nhưng sai giờ nhắc thuốc thì nguy hiểm. |
+| Nút chữ “Hiện” trong ô mật khẩu | Biểu tượng con mắt | Chữ rõ hơn với người lớn tuổi. |
 | Tab “Cài đặt”, nút “Áp dụng” | Giữ “Chính sách”, “Phát hành” | Từ quen thuộc hơn. |
 
 ## Kiểm chứng
 
-- API **559/559**, web **449/449**, E2E **81/81** trên Chromium, Firefox, WebKit. Typecheck, build, đối chiếu OpenAPI đạt.
+- API **560/560**, web **471/471**, E2E **84/84** trên Chromium, Firefox, WebKit. Typecheck, build, đối chiếu OpenAPI đạt.
 - Bộ test đổi theo bố cục mới. Hai tệp test của màn đã bỏ được thay bằng test cho ô số, Từng ngày, Nếu chưa ai nhận và tình trạng hệ thống.
 - Chromium: 30 màn × 1366, 390, 320 px và 360 px chữ lớn (120 lượt) không có lỗi tràn ngang, tương phản, nút thấp hay chữ cắt trong phạm vi đo. Ở 1024 px chữ lớn, bảng từng lần đo, bảng người dùng và Nhật ký cuộn trong khung.
 - Firefox và WebKit: đợt một 120 lượt; đợt hai đo lại các màn vừa đổi, 42 lượt. Không có lỗi đo được.
 - Với AI và máy chủ thật, dữ liệu mô phỏng: hai câu hỏi gợi ý trả lời đúng dạng; lệnh ngưng thuốc và tăng liều bị từ chối, không ghi lịch nào.
 - Lối vào Bảng theo dõi: bấm vào, quay lại và mục Sức khỏe sáng đúng ở 1366 và 390 px; đo lại 4 màn × 4 cỡ trên Chromium, 0 lỗi.
+- Đợt ba, mã cuối: Chromium 30 màn × 4 cỡ, Firefox và WebKit 30 lượt mỗi loại, 0 lỗi đo được. Chạm đúp cách 0,35 giây ở Hôm nay và Lịch nhắc trên ba trình duyệt, kể cả khi máy tắt chuyển động: chỉ một việc được đánh dấu, hoàn tác được. Gỡ chốt thì test E2E mới hỏng.
+- Mốc quá giờ: nâng cấp bản sao cơ sở dữ liệu cũ (17 migration, hai lịch) thì lịch giữ nguyên và dùng mốc tự động. Hai lịch cùng trễ 20 phút trên web và API thật: lịch đặt 15 phút hiện “Quá giờ”, lịch tự động hiện “Đến giờ”. 4 màn × 4 cỡ trên Chromium, 0 lỗi.
 - **Chưa kiểm:** điện thoại thật, trình đọc màn hình, người dùng thật. Chưa đo lại chất lượng trợ lý.

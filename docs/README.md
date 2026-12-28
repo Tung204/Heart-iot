@@ -27,6 +27,7 @@ Ngày soạn thiết kế: **10/11/2026**; cập nhật trạng thái phần m�
 | [13 — Đặc tả thực thi AI và cấu hình](13-dac-ta-thuc-thi-ai-va-cau-hinh.md) | Quyền, tác vụ, retry, preview, lịch/trigger, code và bằng chứng được quản lý cụ thể ra sao? |
 | [14 — Kế hoạch triển khai và trạng thái](14-ke-hoach-trien-khai-phan-mem.md) | Đã làm gì (v1/v2), chạy/kiểm thế nào, còn giới hạn nào, kết quả review và trạng thái xử lý ra sao? |
 | [15 — Tự động tạo lịch từ hội thoại](15-tu-dong-tao-lich.md) | Khi nào tự thực hiện, khi nào hỏi, retry/undo và quyền được kiểm thế nào? |
+| [16 — Mốc “Quá giờ”](16-moc-qua-gio.md) | Khi nào một việc bị coi là quá giờ, căn cứ ở đâu, gia đình chỉnh thế nào? |
 | [Quyết định kiến trúc dự thảo](decisions/0001-dinh-huong-prototype.md) | Vì sao đề xuất các lựa chọn hiện tại, khi nào xem xét lại? |
 | [Quyết định nền tảng triển khai](decisions/0002-nen-tang-trien-khai.md) | Stack, PGlite/PostgreSQL, phiên cookie, SSE và phạm vi v1 đã chốt thế nào? |
 | [Quyết định trợ lý là trung tâm](decisions/0003-tro-ly-la-trung-tam.md) | Vì sao `/app` mặc định là trợ lý, dashboard xuống `/app/overview`, và cách giữ trung thực dữ liệu? |

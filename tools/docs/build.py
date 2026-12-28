@@ -35,6 +35,7 @@ CHAPTERS = [
     ("13", "thuc-thi-ai", "docs/13-dac-ta-thuc-thi-ai-va-cau-hinh.md", "Thực thi AI và cấu hình động"),
     ("14", "ke-hoach-trien-khai", "docs/14-ke-hoach-trien-khai-phan-mem.md", "Kế hoạch triển khai và trạng thái"),
     ("15", "tu-dong-tao-lich", "docs/15-tu-dong-tao-lich.md", "Tự động tạo lịch từ hội thoại"),
+    ("16", "moc-qua-gio", "docs/16-moc-qua-gio.md", "Mốc “Quá giờ” của lịch nhắc"),
     ("R", "review", "docs/reviews/01-thiet-ke-v0.1.md", "Review thiết kế v0.1"),
     ("R2", "review-ai", "docs/reviews/02-nen-tang-ai-va-cau-hinh-dong.md", "Review nền tảng AI"),
     ("A", "quyet-dinh", "docs/decisions/0001-dinh-huong-prototype.md", "Quyết định kiến trúc"),

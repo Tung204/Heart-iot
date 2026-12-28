@@ -70,7 +70,7 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 ### Công khai và vào hệ thống
 
 - **Trang chủ `/`:** một câu giá trị, đường vào chính (Tạo tài khoản/Đăng nhập, hoặc “Mở ứng dụng” khi đã có phiên), dòng giới hạn bốn ý (dữ liệu mô phỏng, cảnh báo chỉ hiện khi web đang kết nối, không tự gọi cấp cứu, không thay thế cấp cứu) và biểu đồ một ngày ghi rõ “Hình minh họa”. Đang kiểm phiên thì chỉ báo tải để CTA không nhấp nháy; không kiểm được phiên thì vẫn giữ đường vào và cho thử lại.
-- **Đăng nhập `/login`, đăng ký `/register`:** một thẻ, lỗi theo trường, thông báo lỗi được focus để trình đọc màn hình đọc ngay. Không còn khối tự điền tài khoản demo.
+- **Đăng nhập `/login`, đăng ký `/register`:** một thẻ, lỗi theo trường, thông báo lỗi được focus để trình đọc màn hình đọc ngay. Mọi ô mật khẩu có nút **Hiện/Ẩn**. Chưa có “Quên mật khẩu” vì máy chủ chưa gửi email. Không còn khối tự điền tài khoản demo.
 - **Lời mời `/invite/:token`:** hiển thị người mời, hồ sơ và quyền sẽ nhận; token sai/thiếu/hết hạn có câu riêng (không gộp thành “lỗi kết nối”); khách được mời đăng nhập/đăng ký rồi quay lại chấp nhận.
 - **404 công khai:** một H1 “Không tìm thấy trang”, gợi ý kiểm tra link lời mời và một đường về trang chủ.
 
@@ -80,6 +80,8 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 
 - **Dải tình trạng** (`aria-label="Trạng thái hôm nay"`) đứng đầu và không chờ số đo. Cảnh báo đang mở là khối duy nhất tô đỏ đặc, có nút Gọi và Xem cảnh báo. Thiết bị ngoại tuyến dùng màu hổ phách.
 - **Nhịp tim hôm nay:** lần đo hợp lệ mới nhất, thấp nhất/trung bình/cao nhất và **trục 24 giờ** (`DayTimeline`). Trục gộp đường nhịp tim, giờ nhắc và mốc cảnh báo theo giờ của hồ sơ. Đường **ngắt** khi hai lần đo cách nhau hơn 30 phút; khoảng thiếu tô nền, không nội suy.
+- **Người khác bị ngã:** mọi trang có dải đỏ khi một người thân **không phải** hồ sơ đang xem có cảnh báo chưa ai nhận; số ở mục Cảnh báo cộng cả những ca này. Hỏi lại mỗi 30 giây và ngay khi có thông báo mới. Không tải được thì nói rõ chưa kiểm tra được ai. Thiếu `canReceiveAlerts` thì không gọi API.
+- **Việc hôm nay:** việc vừa đánh dấu đứng yên và đổi nút thành **Hoàn tác**, việc sau không trồi lên chỗ ngón tay. Hoàn tác nhận chạm sau 0,8 giây để chạm đúp không tự gỡ. Việc đã tới giờ có nhãn **Đến giờ**, quá mốc mà chưa đánh dấu thì đổi thành **Quá giờ**. Mốc tự động là 2 giờ (một lần/ngày), 1 giờ (nhiều lần) hoặc 30 phút (dày hơn mỗi 4 giờ); gia đình đặt riêng cho từng lịch được. Tính theo giờ nơi người được theo dõi, Lịch nhắc dùng cùng quy tắc. Căn cứ: [chương 16](16-moc-qua-gio.md).
 - **Nhắc hôm nay**, **Vận động**, **Thiết bị** (kết nối, pin) và lối sang Trợ lý. Câu hỏi gợi ý mở Trợ lý với ô đã điền, không tự gửi.
 - Số đo tự làm mới mỗi phút khi tab đang hiện. Trục tải tối đa 4.000 mẫu; thiết bị gửi dày hơn thì ghi rõ biểu đồ dừng ở mốc nào.
 - Thiếu `canViewMeasurements`: không gọi API số đo, không hiện các ô số đo, không hiện số 0 giả.
@@ -94,11 +96,11 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 
 ### Cảnh báo — `/app/alerts` và hộp thông báo
 
-- **v19:** cột phải có số khẩn cấp để gọi, **Nếu chưa ai nhận** (người quản lý bật, tắt, đổi thời gian báo lại; dùng `alert-policy`) và tình trạng nhận thông báo của máy này.
+- **v19:** nút **Gọi** nằm ngay trong thẻ cảnh báo chưa ai nhận; không có ca nào thì cột phải hiện khung liên hệ. Cột phải còn có **Nếu chưa ai nhận** (người quản lý bật, tắt, đổi thời gian báo lại; dùng `alert-policy`) và lối bật thông báo cho máy này; máy chủ chưa bật thông báo đẩy thì ẩn khung đó, câu cuối trang nói rõ cảnh báo chỉ hiện khi đang mở ứng dụng.
 
-- H1 “Cảnh báo” + câu “Cảnh báo chỉ cập nhật khi ứng dụng đang mở.” Hai tab dạng liên kết: **Cảnh báo** và **Thông báo đã nhận** (kèm số chưa đọc, đọc được bằng trình đọc màn hình).
-- Tab cảnh báo lọc **Đang mở / Đã đóng**; mỗi hàng mở chi tiết. Nghi ngã rồi thiết bị im lặng nằm trong **Đang mở** với nhãn “Chưa rõ, mất liên lạc”, câu nói rõ phải gọi kiểm tra và nút nhận hỗ trợ. Màn Hôm nay đưa ca chưa ai nhận lên trước; đã có người nhận thì nói rõ ai đang hỗ trợ.
-- **Hộp thông báo `?view=notifications`:** phạm vi **toàn tài khoản**, gộp mọi hồ sơ người xem có quyền nhận cảnh báo. Thao tác duy nhất ở đây là **đánh dấu đã đọc** (tối ưu trước, hoàn lại nếu lỗi); **không** xác nhận/đóng cảnh báo, không phải tab “Đã đóng”. Mỗi hàng mở đúng `incidentId` của thông báo, không dùng hồ sơ đang chọn. Chưa đọc/đã đọc phân biệt bằng chữ, không chỉ bằng chấm màu.
+- Một hàng ba tab dạng liên kết: **Cần xử lý**, **Đã xong** (`?view=closed`), **Thông báo** (`?view=notifications`, kèm số chưa đọc).
+- Mỗi hàng mở chi tiết. Nghi ngã rồi thiết bị im lặng nằm trong **Cần xử lý** với nhãn “Mất liên lạc”, câu nói rõ phải gọi kiểm tra và nút nhận hỗ trợ. Màn Hôm nay đưa ca chưa ai nhận lên trước; đã có người nhận thì nói rõ ai đang hỗ trợ.
+- **Hộp thông báo `?view=notifications`:** phạm vi **toàn tài khoản**, gộp mọi hồ sơ người xem có quyền nhận cảnh báo. Thao tác duy nhất ở đây là **đánh dấu đã đọc** (tối ưu trước, hoàn lại nếu lỗi); **không** xác nhận/đóng cảnh báo, không phải tab “Đã xong”. Mỗi hàng mở đúng `incidentId` của thông báo, không dùng hồ sơ đang chọn. Chưa đọc/đã đọc phân biệt bằng chữ, không chỉ bằng chấm màu.
 - Thiếu `canReceiveAlerts` → câu nghiệp vụ thay cho danh sách, không gọi API cảnh báo.
 
 ### Chi tiết cảnh báo — `/app/alerts/:id`
@@ -205,7 +207,7 @@ Dữ liệu telemetry trong demo là tổng hợp (`source=simulator`, `is_synth
 | Mất mạng/offline | Nhãn offline và “lần nhận cuối”; không hiển thị màu bình thường dựa trên số cũ |
 | Pin chưa biết | “Chưa có thông tin pin”, không mặc định đầy |
 | Nhận cảnh báo trễ | Hiển thị giờ xảy ra nếu biết và giờ nhận; nêu chưa rõ tình trạng hiện tại |
-| Candidate thiếu kết quả | “Chưa rõ, mất liên lạc” trong tab Đang mở, có gửi thông báo; không nói là đã ngã và không tự chuyển thành an toàn |
+| Candidate thiếu kết quả | “Mất liên lạc” trong tab Cần xử lý, có gửi thông báo; không nói là đã ngã và không tự chuyển thành an toàn |
 | Cảnh báo bắt đầu trước mốc chia sẻ | Hiển thị trạng thái an toàn hiện tại kèm ghi chú “Bắt đầu trước khi bạn được chia sẻ quyền”; không lộ lịch sử trước mốc |
 | Kênh thông báo lỗi | Hộp cảnh báo vẫn lưu; badge cảnh báo đang mở và banner thông báo mới là tín hiệu trong ứng dụng, chưa hiển thị trạng thái gửi/đang thử/hết lượt của kênh ngoài |
 | Không được chia sẻ số đo | Sức khỏe/Lịch sử hiện “Chủ hồ sơ không chia sẻ số đo”; cảnh báo vẫn hiển thị nếu có `canReceiveAlerts`; không hiện số 0 giả |
