@@ -1,6 +1,6 @@
 # Hồ sơ phần cứng
 
-Nơi lưu BOM được xác minh, sơ đồ mạch/pin mapping, thiết kế vỏ và bằng chứng đo nguồn/tín hiệu. **Hiện chưa có BOM chốt, schematic hoặc giá linh kiện.**
+Nơi lưu BOM được xác minh, sơ đồ mạch/pin mapping, thiết kế vỏ và bằng chứng đo nguồn/tín hiệu. **Đã có sơ đồ nối dây đề xuất trên breadboard** ở [schematics](schematics/README.md), theo bảng gán chân của BOM bản 2 (23/12/2026). Chưa mua, chưa lắp, chưa đo; chưa có giá linh kiện hay sơ đồ nguyên lý.
 
 Các ứng viên và trình tự khảo sát nằm ở [thiết kế phần cứng](../docs/05-phan-cung-va-firmware.md).
 

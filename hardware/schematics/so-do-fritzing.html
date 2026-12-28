@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<title>Heart-IoT — sơ đồ nối dây (Fritzing)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1760px; padding: 44px 48px; background: #fff; color: #1b2430; font: 17px/1.45 "Be Vietnam Pro", "Segoe UI", sans-serif; }
+  h1 { font-size: 34px; line-height: 1.2; }
+  .lead { margin: 6px 0 26px; color: #55606e; }
+  .fig { position: relative; width: 1660px; margin-top: 64px; }
+  .fig img { display: block; width: 100%; }
+  .l { position: absolute; transform: translate(-50%, -50%); padding: 3px 9px; border-radius: 5px; background: #1b2430; color: #fff; font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+  .l small { font-weight: 400; font-size: 13px; opacity: .82; }
+  .l.p { background: #fff; color: #1b2430; border: 1px solid #aab3bf; padding: 1px 6px; font-size: 13px; }
+  .cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 44px; margin-top: 34px; }
+  h2 { font-size: 20px; margin-bottom: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+  th, td { padding: 6px 10px 6px 0; text-align: left; border-bottom: 1px solid #dfe4ea; vertical-align: top; }
+  th { color: #55606e; font-weight: 600; }
+  i { display: inline-block; width: 22px; height: 8px; border-radius: 4px; margin-right: 8px; vertical-align: 2px; }
+  li { margin-bottom: 7px; } ul { padding-left: 20px; }
+</style>
+<h1>Sơ đồ nối dây Heart-IoT trên breadboard</h1>
+<p class="lead">XIAO ESP32C3 · theo bảng gán chân BOM bản 2 (23/12/2026) · đề xuất để lắp thử, chưa đo trên phần cứng thật</p>
+<div class="fig" id="fig"><img src="so-do-breadboard.svg" alt="Sơ đồ breadboard xuất từ Fritzing"></div>
+<div class="cols">
+  <section><h2>Nối chân XIAO</h2><table>
+    <tr><th>Chân</th><th>Nối tới</th><th>Dây</th></tr>
+    <tr><td>D1 · GPIO3</td><td>Điểm giữa cầu chia pin R6/R7 (200 kΩ), C1 100 nF xuống GND</td><td><i style="background:#25cc35"></i>xanh lá</td></tr>
+    <tr><td>D2 · GPIO4</td><td>Nút SOS, đầu kia xuống GND</td><td><i style="background:#ab58a2"></i>tím</td></tr>
+    <tr><td>D3 · GPIO5</td><td>Nút Hủy/Xác nhận, đầu kia xuống GND</td><td><i style="background:#8c8c8c"></i>xám</td></tr>
+    <tr><td>D4 · GPIO6</td><td>SDA của MAX30102 và BMI160</td><td><i style="background:#418dd9"></i>xanh dương</td></tr>
+    <tr><td>D5 · GPIO7</td><td>SCL của MAX30102 và BMI160</td><td><i style="background:#ffe24d"></i>vàng</td></tr>
+    <tr><td>D6 · GPIO21</td><td>R5 330 Ω → LED trạng thái → GND</td><td><i style="background:#ef6100"></i>cam</td></tr>
+    <tr><td>D7 · GPIO20</td><td>R3 1 kΩ → cực B của Q2 → còi</td><td><i style="background:#ab58a2"></i>tím</td></tr>
+    <tr><td>D10 · GPIO10</td><td>R1 1 kΩ → cực B của Q1 → motor rung</td><td><i style="background:#418dd9"></i>xanh dương</td></tr>
+    <tr><td>5V</td><td>Pogo đế sạc qua diode Schottky D4 (vạch trắng về phía XIAO)</td><td><i style="background:#ef6100"></i>cam</td></tr>
+    <tr><td>BAT+ / BAT−</td><td>Pin LiPo, cực + đi qua công tắc SW1</td><td><i style="background:#8c3b00"></i>nâu / đen</td></tr>
+    <tr><td>3V3 / GND</td><td>Hai rãnh nguồn của breadboard</td><td><i style="background:#cc1414"></i>đỏ / đen</td></tr>
+  </table></section>
+  <section><h2>Kiểm trước khi cấp điện</h2><ul>
+    <li><b>Hai pad BAT nằm ở mặt dưới XIAO</b>, phải hàn dây. Hình vẽ đưa lên trên cho dễ nhìn. Đo cực pin trước khi hàn.</li>
+    <li><b>Module cảm biến:</b> nối theo chữ in trên board, vì thứ tự chân khác nhau tùy nơi bán.</li>
+    <li><b>MAX30102:</b> đo SDA/SCL khi chưa nối vào XIAO; phải kéo lên khoảng 3,3 V, không phải 1,8 V.</li>
+    <li><b>2N2222A:</b> hình vẽ theo thứ tự E-B-C. Một số mã (như P2N2222A) xếp C-B-E; tra datasheet đúng mã đã mua.</li>
+    <li><b>Diode D2, D3:</b> vạch trắng về phía 3V3. <b>Tụ C2:</b> sọc trắng là cực âm.</li>
+    <li><b>Công tắc:</b> gạt OFF thì đặt lên đế cũng không sạc.</li>
+    <li>Không cắm USB-C của XIAO cùng lúc với đế sạc trong lần thử đầu.</li>
+    <li>I2C chưa có điện trở kéo lên trên module thì thêm 4,7 kΩ từ SDA và SCL lên 3V3.</li>
+  </ul></section>
+</div>
+<script>
+  // Tọa độ theo hệ của build_fritzing.py (90 px/inch); gốc ảnh xuất là (0, -122.5), rộng 594.
+  const W = 594, Y0 = -122.5, k = 1660 / W;
+  const L = [
+    ['U3 · IMU <small>I2C 0x68</small>', 63, -131], ['U2 · Nhịp tim <small>I2C 0x57</small>', 137, -131],
+    ['S2 · Hủy / Xác nhận', 214, -109], ['S1 · SOS', 266, -131],
+    ['U1 · XIAO ESP32C3', 234, 57], ['D1 · LED', 49.6, 92], ['R5 330 Ω', 94.6, 85, 1], ['C1 100 nF', 337, 42, 1],
+    ['R7 200 kΩ', 345, 72, 1], ['R6 200 kΩ', 274.6, 91, 1], ['D4 1N5819', 221, 122, 1],
+    ['R1 1 kΩ', 264, 108, 1], ['R2 10 kΩ', 262, 118, 1], ['Q1 2N2222A', 337, 82, 1], ['D2 1N4148', 366, 146, 1], ['C2 100 µF', 420, 95, 1],
+    ['R3 1 kΩ', 418, 108, 1], ['R4 10 kΩ', 415, 118, 1], ['Q2 2N2222A', 490, 82, 1], ['D3 1N4148', 519, 146, 1],
+    ['BT1 · Pin LiPo', 60, 221], ['SW1 · Công tắc nguồn', 184, 267],
+    ['J1 · Pogo vòng', 300, 237], ['J1 · Pogo đế', 298, 271], ['J2 · USB-C đế sạc', 306, 326],
+    ['M1 · Motor rung', 355, 295], ['BZ1 · Còi thụ động', 508, 297],
+  ];
+  const f = document.getElementById('fig');
+  for (const [t, x, y, p] of L) { const e = document.createElement('span'); e.className = 'l' + (p ? ' p' : ''); e.innerHTML = t; e.style.left = x * k + 'px'; e.style.top = (y - Y0) * k + 'px'; f.append(e); }
+</script>
