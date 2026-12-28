@@ -102,3 +102,9 @@
   font-weight: var(--weight-semibold);
   cursor: pointer;
 }
+
+/* Nằm trong khối hành động của cảnh báo: nền phụ, không lồng thêm một thẻ nổi. */
+.alert-detail__action .card {
+  background: var(--bg-subtle);
+  box-shadow: none;
+}

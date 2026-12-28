@@ -10,6 +10,9 @@ import { formatDateTime } from '../../lib/format';
 import type { SessionSummary } from '@heart-iot/contracts/auth';
 import { useRevokeOtherSessions, useRevokeSession, useSessions } from './useAccountSettings';
 
+/** Danh sách dài thì mở dần, máy đang dùng luôn đứng đầu. */
+const MAX_VISIBLE = 3;
+
 /**
  * Phiên đăng nhập: chỉ hiển thị phiên còn hiệu lực của chính mình (server trả),
  * đánh dấu "Thiết bị này" cho phiên hiện tại và cho thu hồi các phiên khác.
@@ -17,6 +20,7 @@ import { useRevokeOtherSessions, useRevokeSession, useSessions } from './useAcco
  * Xác nhận hai bước: Escape huỷ và trả focus về đúng nút đã mở.
  */
 export function SessionsCard() {
+  const [showAll, setShowAll] = useState(false);
   const sessions = useSessions();
   const revoke = useRevokeSession();
   const revokeOthers = useRevokeOtherSessions();
@@ -45,7 +49,7 @@ export function SessionsCard() {
     revoke.mutate(sessionId, {
       onSuccess: () => {
         setConfirmId(null);
-        setStatus('Đã thu hồi phiên đăng nhập đã chọn. Thiết bị đó cần đăng nhập lại.');
+        setStatus('Đã đăng xuất máy đó.');
       },
       onError: (error) =>
         setActionError(
@@ -60,7 +64,7 @@ export function SessionsCard() {
     revokeOthers.mutate(undefined, {
       onSuccess: () => {
         setConfirmOthers(false);
-        setStatus('Đã thu hồi tất cả phiên đăng nhập khác. Chỉ thiết bị này còn đăng nhập.');
+        setStatus('Đã đăng xuất mọi máy khác.');
       },
       onError: (error) =>
         setActionError(
@@ -90,16 +94,16 @@ export function SessionsCard() {
     <section className="people-settings-section" aria-labelledby="settings-sessions-heading">
       <div className="people-settings-section__head">
         <h2 id="settings-sessions-heading" className="people-settings-section__title">
-          Phiên đăng nhập
+          Máy đang đăng nhập
         </h2>
         <p className="people-settings-section__lead">
-          Mỗi thiết bị đăng nhập tạo một phiên. Hãy thu hồi phiên bạn không nhận ra.
+          Máy nào lạ thì đăng xuất nó.
         </p>
       </div>
       <div className="people-settings-section__body">
         {status ? <Alert tone="success">{status}</Alert> : null}
         {actionError ? (
-          <Alert tone="error" title="Chưa thu hồi được phiên">
+          <Alert tone="error" title="Chưa đăng xuất được">
             {actionError}
           </Alert>
         ) : null}
@@ -128,15 +132,15 @@ export function SessionsCard() {
             description="Phiên của bạn có thể đã hết hạn. Hãy đăng nhập lại."
           />
         ) : (
-          <ul className="people-list" aria-label="Các phiên đăng nhập">
-            {items.map((session) =>
+          <ul className="people-list" aria-label="Các máy đang đăng nhập">
+            {(showAll ? items : items.slice(0, MAX_VISIBLE)).map((session) =>
               session.current ? (
                 <CurrentSessionRow key={session.id} session={session} />
               ) : (
                 <li key={session.id} className="people-row">
                   <div className="people-row__identity">
                     <p className="people-row__name">
-                      <StatusPill tone="neutral">Thiết bị khác</StatusPill>
+                      <StatusPill tone="neutral">Máy khác</StatusPill>
                     </p>
                     <dl className="people-kv">
                       <dt>Đăng nhập lúc</dt>
@@ -158,11 +162,11 @@ export function SessionsCard() {
                       <div
                         className="people-confirm"
                         role="group"
-                        aria-label="Xác nhận thu hồi phiên"
+                        aria-label="Xác nhận đăng xuất máy"
                         onKeyDown={(event) => handleKeyDown(event, session.id)}
                       >
                         <p className="people-confirm__text">
-                          Thu hồi phiên này? Thiết bị đó sẽ phải đăng nhập lại.
+                          Đăng xuất máy này?
                         </p>
                         <div className="people-confirm__actions">
                           <Button
@@ -171,7 +175,7 @@ export function SessionsCard() {
                             disabled={pending}
                             onClick={() => revokeOne(session.id)}
                           >
-                            {pending ? 'Đang thu hồi…' : 'Xác nhận thu hồi'}
+                            {pending ? 'Đang đăng xuất…' : 'Đăng xuất'}
                           </Button>
                           <Button
                             ref={cancelButtonRef}
@@ -203,15 +207,22 @@ export function SessionsCard() {
                           setConfirmOthers(false);
                           setConfirmId(session.id);
                         }}
-                        aria-label={`Thu hồi phiên đăng nhập lúc ${formatDateTime(session.createdAt)}`}
+                        aria-label={`Đăng xuất máy đăng nhập lúc ${formatDateTime(session.createdAt)}`}
                       >
-                        Thu hồi
+                        Đăng xuất
                       </Button>
                     )}
                   </div>
                 </li>
               ),
             )}
+            {!showAll && items.length > MAX_VISIBLE ? (
+              <li>
+                <Button variant="subtle" size="sm" onClick={() => setShowAll(true)}>
+                  Xem thêm {items.length - MAX_VISIBLE} máy
+                </Button>
+              </li>
+            ) : null}
           </ul>
         )}
 
@@ -221,16 +232,15 @@ export function SessionsCard() {
               <div
                 className="people-confirm"
                 role="group"
-                aria-label="Xác nhận thu hồi tất cả phiên khác"
+                aria-label="Xác nhận đăng xuất mọi máy khác"
                 onKeyDown={(event) => handleKeyDown(event)}
               >
                 <p className="people-confirm__text">
-                  Thu hồi tất cả {otherCount} phiên khác? Các thiết bị đó sẽ phải đăng nhập lại.
-                  Thiết bị này vẫn giữ đăng nhập.
+                  Đăng xuất {otherCount} máy khác? Máy này vẫn giữ đăng nhập.
                 </p>
                 <div className="people-confirm__actions">
                   <Button variant="danger" size="sm" disabled={pending} onClick={revokeAllOthers}>
-                    {revokeOthers.isPending ? 'Đang thu hồi…' : 'Xác nhận thu hồi tất cả'}
+                    {revokeOthers.isPending ? 'Đang đăng xuất…' : 'Đăng xuất hết'}
                   </Button>
                   <Button
                     ref={cancelButtonRef}
@@ -259,7 +269,7 @@ export function SessionsCard() {
                   setConfirmOthers(true);
                 }}
               >
-                Thu hồi tất cả phiên khác
+                Đăng xuất mọi máy khác
               </Button>
             )}
           </div>
@@ -274,7 +284,7 @@ function CurrentSessionRow({ session }: { session: SessionSummary }) {
     <li className="people-row">
       <div className="people-row__identity">
         <p className="people-row__name">
-          <StatusPill tone="success">Thiết bị này</StatusPill>
+          <StatusPill tone="success">Máy này</StatusPill>
         </p>
         <dl className="people-kv">
           <dt>Đăng nhập lúc</dt>
@@ -289,7 +299,7 @@ function CurrentSessionRow({ session }: { session: SessionSummary }) {
       </div>
       <div className="people-row__actions">
         <p className="people-meta">
-          Phiên bạn đang dùng. Dùng nút “Đăng xuất” trong menu tài khoản để kết thúc phiên này.
+          Máy bạn đang dùng.
         </p>
       </div>
     </li>

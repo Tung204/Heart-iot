@@ -1,47 +1,78 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import type { MeasurementSeriesPoint } from '@heart-iot/contracts/measurements';
 import { MeasurementChart } from './MeasurementChart';
 
 const RANGE = { from: '2026-11-14T00:00:00.000Z', to: '2026-11-14T06:00:00.000Z' };
 
-// F-P2-6 / vùng cuộn biểu đồ phải nhận focus bằng bàn phím và có nhãn hướng dẫn.
-describe('MeasurementChart — vùng cuộn focusable', () => {
-  it('vùng cuộn có tabindex, role group và nhãn hướng dẫn; SVG vẫn là hình có tên', () => {
+function point(minute: number, avgBpm: number, spread = 0): MeasurementSeriesPoint {
+  const from = Date.parse(RANGE.from) + minute * 60_000;
+  return {
+    from: new Date(from).toISOString(),
+    to: new Date(from + 5 * 60_000).toISOString(),
+    avgBpm,
+    minBpm: avgBpm - spread,
+    maxBpm: avgBpm + spread,
+    validSamples: 20,
+  };
+}
+
+describe('MeasurementChart', () => {
+  it('điện thoại thấy đủ cả khoảng: vẽ vừa khung, không cuộn, giữ trục số và hai nhãn giờ', () => {
+    const frame = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    try {
+      const { container } = render(
+        <MeasurementChart points={[point(0, 72), point(355, 78)]} bucketSeconds={300} gaps={[]} range={RANGE} />,
+      );
+      expect(container.querySelector('svg')!.getAttribute('viewBox')).toMatch(/^0 0 320 /);
+      const last = Number(container.querySelectorAll('circle')[1]!.getAttribute('cx'));
+      expect(last).toBeGreaterThan(290);
+      expect(last).toBeLessThan(320);
+      // Ba mốc nhịp tim và hai nhãn giờ ở hai đầu.
+      expect(container.querySelectorAll('.measure-chart__tick')).toHaveLength(5);
+    } finally {
+      frame.mockRestore();
+    }
+  });
+
+  it('hình có tên nêu đúng thấp nhất và cao nhất', () => {
     render(
       <MeasurementChart
-        points={[
-          { measuredAt: '2026-11-14T01:00:00.000Z', heartRateBpm: 72 },
-          { measuredAt: '2026-11-14T02:00:00.000Z', heartRateBpm: 78 },
-        ]}
+        points={[point(0, 72, 3), point(5, 78, 12)]}
+        bucketSeconds={300}
         gaps={[]}
         range={RANGE}
       />,
     );
-
-    const region = screen.getByRole('group', {
-      name: /Biểu đồ nhịp tim có thể cuộn ngang/,
-    });
-    expect(region).toHaveClass('measure-chart__scroll');
-    expect(region).toHaveAttribute('tabindex', '0');
-    expect(region).toHaveAccessibleName(/Dùng phím mũi tên trái\/phải/);
-
-    expect(screen.getByRole('img', { name: /Biểu đồ nhịp tim/ })).toBeInTheDocument();
-    expect(screen.getByText(/Bảng\/danh sách dữ liệu bên dưới liệt kê từng lần đo/)).toBeInTheDocument();
-  });
-});
-
-// v7 lane H — không có mẫu hợp lệ thì nói rõ bằng chữ, không vẽ điểm giả.
-describe('MeasurementChart — không có điểm hợp lệ', () => {
-  it('empty state hiển thị câu giải thích và không có polyline/circle', () => {
-    const { container } = render(<MeasurementChart points={[]} gaps={[]} range={RANGE} />);
-
     expect(
-      screen.getByText(/Chưa có mẫu nhịp tim hợp lệ trong khoảng này/),
+      screen.getByRole('img', { name: /thấp nhất 66, cao nhất 90 nhịp\/phút/ }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Chưa có mẫu hợp lệ để vẽ biểu đồ')).toBeInTheDocument();
-    expect(container.querySelectorAll('polyline')).toHaveLength(0);
-    expect(container.querySelectorAll('polygon')).toHaveLength(0);
-    expect(container.querySelectorAll('circle')).toHaveLength(0);
-    expect(screen.getByRole('img', { name: /chưa có mẫu hợp lệ để vẽ/ })).toBeInTheDocument();
+  });
+
+  it('không kẻ đường qua khoảng mất dữ liệu: mỗi đoạn liền nhau là một đường riêng (FR-05)', () => {
+    const { container } = render(
+      <MeasurementChart
+        points={[point(0, 70), point(5, 71), point(10, 72), point(200, 80), point(205, 82), point(300, 75)]}
+        bucketSeconds={300}
+        gaps={[
+          { from: '2026-11-14T00:15:00.000Z', to: '2026-11-14T03:20:00.000Z', reason: 'no_data' },
+        ]}
+        range={RANGE}
+      />,
+    );
+    const lines = [...container.querySelectorAll('polyline')];
+    expect(lines.map((line) => line.getAttribute('points')!.split(' ').length)).toEqual([3, 2]);
+    // Một ô lẻ loi vẫn thấy được dưới dạng điểm.
+    expect(container.querySelectorAll('circle')).toHaveLength(1);
+    expect(container.querySelectorAll('rect.measure-chart__gap')).toHaveLength(1);
+    expect(screen.getByText(/Nền vàng là lúc không có dữ liệu/)).toBeInTheDocument();
+  });
+
+  it('không có lần đo hợp lệ: nói bằng chữ, không vẽ điểm giả', () => {
+    const { container } = render(
+      <MeasurementChart points={[]} bucketSeconds={300} gaps={[]} range={RANGE} />,
+    );
+    expect(screen.getByText('Chưa có lần đo nhịp tim hợp lệ')).toBeInTheDocument();
+    expect(container.querySelectorAll('polyline, polygon, circle')).toHaveLength(0);
   });
 });

@@ -9,6 +9,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { PageHeader } from '../../components/PageHeader';
 import { TextField } from '../../components/Field';
+import { SectionTabs } from '../../components/SectionTabs';
 import { PageLoader } from '../../components/PageLoader';
 import { StatusPill } from '../../components/StatusPill';
 import { formatDateTime, formatRelativeTime } from '../../lib/format';
@@ -17,7 +18,6 @@ import { queryKeys } from '../../lib/query';
 import { zodFieldErrorMap } from '../../lib/validation';
 import { useMe } from '../auth/useAuth';
 import { fetchSubjectDevices } from '../devices/api';
-import { SubjectContextLine } from '../subjects/SubjectSwitcher';
 import { useSubjects } from '../subjects/useSubjects';
 import {
   closeMaintenanceTask,
@@ -31,9 +31,9 @@ import '../../styles/people.css';
 import './tasks.css';
 
 const STATUS_LABELS: Record<MaintenanceTaskSummary['status'], string> = {
-  open: 'Đang mở',
-  in_progress: 'Đang làm',
-  done: 'Đã đóng',
+  open: 'Chờ sửa',
+  in_progress: 'Đang sửa',
+  done: 'Đã xong',
   cancelled: 'Đã hủy',
 };
 
@@ -47,17 +47,17 @@ const STATUS_TONES: Record<MaintenanceTaskSummary['status'], 'sand' | 'teal' | '
 type Filter = 'open' | 'closed';
 
 const FILTERS: { value: Filter; label: string }[] = [
-  { value: 'open', label: 'Đang mở' },
-  { value: 'closed', label: 'Đã đóng' },
+  { value: 'open', label: 'Chưa xong' },
+  { value: 'closed', label: 'Đã xong' },
 ];
 
 const PAGE_SIZE = 20;
 
 const KIND_OPTIONS: ReadonlyArray<{ value: CreateTaskInput['kind']; label: string }> = [
-  { value: 'maintenance', label: 'Bảo trì định kỳ' },
-  { value: 'signal_check', label: 'Kiểm tra tín hiệu' },
-  { value: 'battery_check', label: 'Kiểm tra pin' },
-  { value: 'device_check', label: 'Kiểm tra thiết bị' },
+  { value: 'device_check', label: 'Vòng đeo hỏng' },
+  { value: 'battery_check', label: 'Mau hết pin' },
+  { value: 'signal_check', label: 'Không gửi dữ liệu' },
+  { value: 'maintenance', label: 'Kiểm tra định kỳ' },
   { value: 'other', label: 'Việc khác' },
 ];
 
@@ -68,13 +68,25 @@ const EMPTY_FORM_ERRORS: TaskFormErrors = { fields: {}, general: [] };
 function createErrorMessage(error: unknown): string {
   if (isApiError(error)) {
     if (error.status === 403) {
-      return 'Bạn không có quyền tạo việc cho hồ sơ này. Chỉ chủ hồ sơ mới có thể tạo.';
+      return 'Chỉ người quản lý mới báo hỏng được.';
     }
     if (error.status === 404) {
-      return 'Không tìm thấy hồ sơ hoặc thiết bị phù hợp. Quyền truy cập có thể vừa thay đổi — tải lại trang và thử lại.';
+      return 'Không tìm thấy vòng đeo. Hãy tải lại trang.';
     }
   }
-  return getApiErrorMessage(error, 'Không tạo được công việc. Vui lòng thử lại.');
+  return getApiErrorMessage(error, 'Chưa gửi được yêu cầu. Vui lòng thử lại.');
+}
+
+/** Người dùng chọn bằng lời; máy chủ vẫn nhận số 0–100 để xếp thứ tự. */
+const PRIORITIES = [
+  { value: '90', label: 'Gấp' },
+  { value: '50', label: 'Bình thường' },
+  { value: '10', label: 'Khi nào tiện' },
+] as const;
+
+function priorityLabel(priority: number): string {
+  if (priority >= 70) return 'Gấp';
+  return priority >= 30 ? 'Bình thường' : 'Khi nào tiện';
 }
 
 /**
@@ -104,7 +116,7 @@ export function TasksPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createSubjectId, setCreateSubjectId] = useState<string | null>(null);
   const [createDeviceId, setCreateDeviceId] = useState('');
-  const [createKind, setCreateKind] = useState<CreateTaskInput['kind']>('maintenance');
+  const [createKind, setCreateKind] = useState<CreateTaskInput['kind']>('device_check');
   const [createTitle, setCreateTitle] = useState('');
   const [createPriority, setCreatePriority] = useState('50');
   const [createDueDate, setCreateDueDate] = useState('');
@@ -115,7 +127,7 @@ export function TasksPage() {
   const createButtonRef = useRef<HTMLButtonElement | null>(null);
   const createTitleRef = useRef<HTMLInputElement | null>(null);
   const closeReasonRef = useRef<HTMLTextAreaElement | null>(null);
-  /** Focus trả về đúng nút “Đóng công việc” của task vừa huỷ xác nhận. */
+  /** Focus trả về đúng nút “Đã sửa xong” của task vừa huỷ xác nhận. */
   const closeTriggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
   /** Id cần focus lại khi nút được mount lại sau khi huỷ xác nhận. */
   const pendingFocusRef = useRef<string | null>(null);
@@ -144,12 +156,12 @@ export function TasksPage() {
       setReason('');
       setFieldErrors({ fields: {}, general: [] });
       setStaleInfo(null);
-      setCloseNotice(`Đã đóng công việc "${title}".`);
+      setCloseNotice(`Đã xong: ${title}.`);
       void queryClient.invalidateQueries({ queryKey: tasksQueryKeys.all });
     },
     onError: (error) => {
       if (isConflictError(error)) {
-        setStaleInfo(getApiErrorMessage(error, 'Công việc đã thay đổi ở nơi khác.'));
+        setStaleInfo(getApiErrorMessage(error, 'Yêu cầu này vừa đổi ở nơi khác.'));
       }
     },
   });
@@ -189,10 +201,10 @@ export function TasksPage() {
     mutationFn: createMaintenanceTask,
     onSuccess: (task) => {
       setCreateOpen(false);
-      setCreateNotice(`Đã tạo công việc "${task.title}".`);
+      setCreateNotice(`Đã gửi yêu cầu: ${task.title}.`);
       setCreateErrors(EMPTY_FORM_ERRORS);
       setCreateServerError(null);
-      setCreateKind('maintenance');
+      setCreateKind('device_check');
       setCreateTitle('');
       setCreatePriority('50');
       setCreateDueDate('');
@@ -252,7 +264,7 @@ export function TasksPage() {
   const handleCreateSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!createSubjectId) {
-      setCreateErrors({ fields: {}, general: ['Chọn hồ sơ trước khi tạo việc.'] });
+      setCreateErrors({ fields: {}, general: ['Chọn người đeo trước.'] });
       return;
     }
     if (createDeviceUnavailable) return;
@@ -281,13 +293,13 @@ export function TasksPage() {
     if (!parsed.success) {
       setCreateErrors(
         zodFieldErrorMap(parsed.error, values, {
-          subjectId: () => 'Chọn hồ sơ cần tạo việc.',
-          deviceId: () => 'Chọn thiết bị đang gắn với hồ sơ.',
+          subjectId: () => 'Chọn người đeo.',
+          deviceId: () => 'Chọn vòng đeo.',
           kind: () => 'Chọn loại việc.',
           title: (issue, value) => {
-            if (String(value ?? '').trim() === '') return 'Vui lòng nhập tiêu đề công việc.';
-            if (issue.code === 'too_small') return 'Tiêu đề quá ngắn (tối thiểu 4 ký tự).';
-            if (issue.code === 'too_big') return 'Tiêu đề quá dài (tối đa 200 ký tự).';
+            if (String(value ?? '').trim() === '') return 'Vui lòng cho biết vòng đeo bị gì.';
+            if (issue.code === 'too_small') return 'Mô tả quá ngắn (tối thiểu 4 ký tự).';
+            if (issue.code === 'too_big') return 'Mô tả quá dài (tối đa 200 ký tự).';
             return 'Tiêu đề chưa hợp lệ.';
           },
           priority: (issue, value) => {
@@ -328,7 +340,7 @@ export function TasksPage() {
         zodFieldErrorMap(parsed.error, { reason }, {
           reason: (issue, value) => {
             const text = String(value ?? '').trim();
-            if (text === '') return 'Vui lòng nhập lý do đóng công việc.';
+            if (text === '') return 'Vui lòng ghi đã làm gì.';
             if (issue.code === 'too_small') return 'Lý do quá ngắn (tối thiểu 3 ký tự).';
             if (issue.code === 'too_big') return 'Lý do quá dài (tối đa 500 ký tự).';
             return 'Lý do chưa hợp lệ.';
@@ -355,8 +367,8 @@ export function TasksPage() {
 
   const renderTask = (task: MaintenanceTaskSummary) => {
     const subjectName = task.subjectId
-      ? subjectNameById.get(task.subjectId) ?? 'Hồ sơ đã bị thu hồi quyền'
-      : 'Việc kỹ thuật không gắn hồ sơ';
+      ? subjectNameById.get(task.subjectId) ?? 'Người bạn không còn xem được'
+      : 'Chưa gắn với ai';
     return (
       <li key={task.id} className="people-row">
         <div className="people-row__identity">
@@ -365,15 +377,11 @@ export function TasksPage() {
             <StatusPill tone={STATUS_TONES[task.status]}>{STATUS_LABELS[task.status]}</StatusPill>
           </p>
           <dl className="people-kv">
-            <dt>Hồ sơ</dt>
+            <dt>Của</dt>
             <dd>{subjectName}</dd>
-            <dt>Mã thiết bị</dt>
-            <dd className="people-code">
-              <span title={task.deviceId}>{task.deviceId.slice(0, 8)}…</span>
-            </dd>
-            <dt>Ưu tiên</dt>
-            <dd>{task.priority}/100</dd>
-            <dt>Hạn xử lý</dt>
+            <dt>Mức độ</dt>
+            <dd>{priorityLabel(task.priority)}</dd>
+            <dt>Cần xong trước</dt>
             <dd>{task.dueAt ? formatDateTime(task.dueAt) : 'Không có hạn'}</dd>
             {task.closedAt ? (
               <>
@@ -397,17 +405,17 @@ export function TasksPage() {
             <form
               className="people-confirm task-close-form"
               role="group"
-              aria-label="Xác nhận đóng công việc"
+              aria-label="Xác nhận đã sửa xong"
               onSubmit={handleCloseSubmit}
               onKeyDown={handleCloseKeyDown}
               noValidate
             >
               <div className="field">
                 <label className="field__label" htmlFor={`task-reason-${task.id}`}>
-                  Lý do đóng <span className="field__required" aria-hidden="true"> *</span>
+                  Đã làm gì <span className="field__required" aria-hidden="true"> *</span>
                 </label>
                 <p className="field__hint" id={`task-reason-${task.id}-hint`}>
-                  3–500 ký tự. Ví dụ: "Đã thay pin và kiểm tra lại thiết bị hoạt động ổn định."
+                  Ví dụ: đã thay pin.
                 </p>
                 <textarea
                   id={`task-reason-${task.id}`}
@@ -428,7 +436,7 @@ export function TasksPage() {
               </div>
               <div className="people-form__actions">
                 <Button type="submit" variant="danger" size="sm" disabled={closeTask.isPending}>
-                  {closeTask.isPending ? 'Đang đóng…' : 'Xác nhận đóng'}
+                  {closeTask.isPending ? 'Đang lưu…' : 'Xong'}
                 </Button>
                 <Button
                   variant="subtle"
@@ -455,7 +463,7 @@ export function TasksPage() {
                 size="sm"
                 onClick={() => setClosing(task)}
               >
-                Đóng công việc
+                Đã sửa xong
               </Button>
             ) : (
               <StatusPill tone="neutral">Chỉ xem</StatusPill>
@@ -468,18 +476,8 @@ export function TasksPage() {
 
   return (
     <div className="stack people-page">
-      {/*
-        Breadcrumb đặt ngoài PageHeader: trên desktop primitive xếp breadcrumb
-        thành flex item ngang nên H1 bị đẩy vào giữa. Đã báo ở handoff lane R.
-      */}
-      <Link className="people-breadcrumb" to="/app/subjects">
-        ← Người thân
-      </Link>
       <PageHeader
-        title="Công việc bảo trì"
-        context={
-          <SubjectContextLine scope="collection" collectionLabel="Tất cả hồ sơ có quyền" />
-        }
+        title="Sửa chữa vòng đeo"
         actions={
           canCreate ? (
             <Button
@@ -489,14 +487,15 @@ export function TasksPage() {
               aria-controls={createOpen ? 'task-create-form' : undefined}
               onClick={() => (createOpen ? closeCreateForm() : openCreateForm())}
             >
-              {createOpen ? 'Đóng form tạo việc' : 'Tạo việc'}
+              {createOpen ? 'Đóng' : 'Báo hỏng'}
             </Button>
           ) : null
         }
       />
+      <SectionTabs group="people" />
 
       {staleInfo ? (
-        <Alert tone="warning" title="Công việc đã thay đổi">
+        <Alert tone="warning" title="Yêu cầu này đã đổi">
           {staleInfo}
           <div className="task-notice__action">
             <Button variant="secondary" size="sm" onClick={handleReload}>
@@ -510,10 +509,10 @@ export function TasksPage() {
 
       {createOpen ? (
         <div id="task-create-form" className="people-surface task-create">
-          <h2 className="people-surface__title">Tạo việc</h2>
+          <h2 className="people-surface__title">Báo hỏng hoặc nhờ kiểm tra</h2>
           <form
             className="people-form"
-            aria-label="Form tạo việc bảo trì"
+            aria-label="Báo hỏng"
             onSubmit={handleCreateSubmit}
             onKeyDown={handleCreateKeyDown}
             noValidate
@@ -521,7 +520,7 @@ export function TasksPage() {
             {ownerSubjects.length > 1 ? (
               <div className="field">
                 <label className="field__label" htmlFor="task-create-subject">
-                  Hồ sơ
+                  Của ai
                 </label>
                 <select
                   id="task-create-subject"
@@ -541,14 +540,14 @@ export function TasksPage() {
               </div>
             ) : (
               <p className="people-meta people-meta--strong">
-                Hồ sơ: {ownerSubjects[0]?.displayName ?? '—'}
+                Vòng đeo của {ownerSubjects[0]?.displayName ?? '—'}
               </p>
             )}
 
             {createDevices.isPending ? (
-              <p className="field__hint">Đang tải thiết bị đang gắn…</p>
+              <p className="field__hint">Đang tải vòng đeo…</p>
             ) : createDevices.isError ? (
-              <Alert tone="error" title="Không tải được thiết bị">
+              <Alert tone="error" title="Không tải được vòng đeo">
                 {getApiErrorMessage(createDevices.error)}
                 <div className="task-notice__action">
                   <Button variant="secondary" size="sm" onClick={() => void createDevices.refetch()}>
@@ -557,14 +556,14 @@ export function TasksPage() {
                 </div>
               </Alert>
             ) : createDeviceItems.length === 0 ? (
-              <Alert tone="info" title="Hồ sơ chưa gắn thiết bị">
-                Gắn thiết bị cho hồ sơ trước khi tạo việc bảo trì.{' '}
-                <Link to="/app/devices">Gắn thiết bị</Link>
+              <Alert tone="info" title="Chưa có vòng đeo">
+                Gắn vòng đeo trước khi báo hỏng.{' '}
+                <Link to="/app/devices">Gắn vòng đeo</Link>
               </Alert>
             ) : (
               <div className="field">
                 <label className="field__label" htmlFor="task-create-device">
-                  Thiết bị <span className="field__required" aria-hidden="true"> *</span>
+                  Vòng đeo <span className="field__required" aria-hidden="true"> *</span>
                 </label>
                 <select
                   id="task-create-device"
@@ -589,7 +588,7 @@ export function TasksPage() {
 
             <div className="field">
               <label className="field__label" htmlFor="task-create-kind">
-                Loại việc <span className="field__required" aria-hidden="true"> *</span>
+                Loại hỏng <span className="field__required" aria-hidden="true"> *</span>
               </label>
               <select
                 id="task-create-kind"
@@ -615,37 +614,40 @@ export function TasksPage() {
 
             <TextField
               id="task-create-title"
-              label="Tiêu đề"
+              label="Vòng đeo bị gì?"
               required
               ref={createTitleRef}
               value={createTitle}
               maxLength={200}
-              hint="Mô tả ngắn việc cần làm, tối thiểu 4 ký tự."
+              hint="Ví dụ: mau hết pin, không đo được nhịp tim."
               error={createErrors.fields.title}
               onChange={(event) => setCreateTitle(event.target.value)}
             />
 
             <div className="task-create__pair">
-              <TextField
-                id="task-create-priority"
-                label="Ưu tiên (0–100)"
-                required
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={100}
-                step={1}
-                value={createPriority}
-                hint="Số càng cao càng được xếp trước. 0 = thấp, 100 = khẩn cấp."
-                error={createErrors.fields.priority}
-                onChange={(event) => setCreatePriority(event.target.value)}
-              />
+              <div className="field">
+                <label className="field__label" htmlFor="task-create-priority">
+                  Mức độ
+                </label>
+                <select
+                  id="task-create-priority"
+                  className="field__input"
+                  value={createPriority}
+                  onChange={(event) => setCreatePriority(event.target.value)}
+                >
+                  {PRIORITIES.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <TextField
                 id="task-create-due"
-                label="Hạn xử lý (không bắt buộc)"
+                label="Cần xong trước ngày"
                 type="date"
                 value={createDueDate}
-                hint="Để trống nếu không có hạn. Hạn được tính đến cuối ngày."
+                hint="Có thể để trống."
                 error={createErrors.fields.dueAt}
                 onChange={(event) => setCreateDueDate(event.target.value)}
               />
@@ -653,10 +655,10 @@ export function TasksPage() {
 
             <div className="field">
               <label className="field__label" htmlFor="task-create-notes">
-                Ghi chú (không bắt buộc)
+                Ghi thêm
               </label>
               <p className="field__hint" id="task-create-notes-hint">
-                Tối đa 2000 ký tự. Chỉ ghi thông tin cần cho việc bảo trì.
+                Có thể để trống.
               </p>
               <textarea
                 id="task-create-notes"
@@ -681,7 +683,7 @@ export function TasksPage() {
               <Alert tone="error">{createErrors.general.join(' ')}</Alert>
             ) : null}
             {createServerError ? (
-              <Alert tone="error" title="Không tạo được công việc">
+              <Alert tone="error" title="Chưa gửi được yêu cầu">
                 {createServerError}
               </Alert>
             ) : null}
@@ -691,7 +693,7 @@ export function TasksPage() {
                 type="submit"
                 disabled={createTaskMutation.isPending || createDeviceUnavailable}
               >
-                {createTaskMutation.isPending ? 'Đang tạo…' : 'Tạo việc'}
+                {createTaskMutation.isPending ? 'Đang gửi…' : 'Gửi yêu cầu'}
               </Button>
               <Button
                 variant="subtle"
@@ -705,12 +707,12 @@ export function TasksPage() {
         </div>
       ) : null}
 
-      <div className="people-filter" role="group" aria-label="Lọc theo trạng thái">
+      <div className="segments" role="group" aria-label="Lọc theo trạng thái">
         {FILTERS.map((option) => (
           <button
             key={option.value}
             type="button"
-            className="people-filter__item"
+            className={`segments__item${filter === option.value ? ' is-active' : ''}`}
             aria-pressed={filter === option.value}
             onClick={() => {
               setFilter(option.value);
@@ -725,40 +727,40 @@ export function TasksPage() {
       </div>
 
       {tasks.isPending ? (
-        <PageLoader label="Đang tải công việc…" />
+        <PageLoader label="Đang tải…" />
       ) : tasks.isError ? (
         <ErrorState
           headingLevel={2}
-          title="Không tải được danh sách công việc"
+          title="Không tải được danh sách"
           message={getApiErrorMessage(tasks.error)}
           onRetry={() => void tasks.refetch()}
         />
       ) : items.length === 0 ? (
         <EmptyState
           headingLevel={2}
-          title={filter === 'open' ? 'Không có công việc đang mở' : 'Không có công việc đã đóng'}
+          title={filter === 'open' ? 'Không có gì cần sửa' : 'Chưa sửa lần nào'}
           description={
             filter === 'open'
-              ? 'Khi thiết bị cần bảo trì, công việc sẽ xuất hiện tại đây.'
-              : 'Công việc đã đóng hoặc hủy sẽ hiển thị tại đây.'
+              ? 'Vòng đeo có vấn đề thì bấm Báo hỏng.'
+              : 'Việc đã xong sẽ nằm ở đây.'
           }
         />
       ) : (
         <>
           {subjectTasks.length > 0 ? (
-            <ul className="people-list" aria-label="Danh sách công việc">
+            <ul className="people-list" aria-label="Vòng đeo cần sửa">
               {subjectTasks.map(renderTask)}
             </ul>
           ) : null}
           {technicalTasks.length > 0 ? (
             <section aria-labelledby="task-technical-heading" className="task-technical">
               <h2 id="task-technical-heading" className="page-section__title">
-                Việc kỹ thuật không gắn hồ sơ
+                Vòng đeo chưa gắn với ai
               </h2>
               <p className="people-meta">
-                Công việc do quản trị tạo cho thiết bị chưa gán hồ sơ. Chỉ admin đóng được.
+                Do quản trị tạo cho vòng đeo chưa có người dùng.
               </p>
-              <ul className="people-list" aria-label="Việc kỹ thuật không gắn hồ sơ">
+              <ul className="people-list" aria-label="Vòng đeo chưa gắn với ai">
                 {technicalTasks.map(renderTask)}
               </ul>
             </section>
@@ -779,7 +781,7 @@ export function TasksPage() {
       ) : null}
 
       {closeTask.isError && !staleInfo ? (
-        <Alert tone="error" title="Không đóng được công việc">
+        <Alert tone="error" title="Chưa đánh dấu được">
           {getApiErrorMessage(closeTask.error)}
         </Alert>
       ) : null}

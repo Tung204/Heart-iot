@@ -1,0 +1,14 @@
+.planner { display: flex; flex-direction: column; gap: var(--space-5); }
+.planner__thread { display: grid; gap: var(--space-5); }
+.planner__thread:empty { display: none; }
+.planner__thread p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.planner__review { border: 1px solid var(--border-subtle); border-radius: var(--radius-m); background: var(--bg-surface); padding: var(--space-4); display: grid; gap: var(--space-4); }
+.planner__review-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.planner__review-head > span { color: var(--text-secondary); font-size: var(--text-sm); }
+.planner-proposal { padding-block: var(--space-4); display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.planner-proposal + .planner-proposal { border-top: 1px solid var(--border-subtle); }
+.planner-proposal .reminder-draft__details { margin: 0; border-bottom: 0; padding-bottom: 0; }
+.planner__composer { display: grid; gap: var(--space-3); }
+.planner__composer textarea { width: 100%; resize: vertical; min-height: 7rem; border: 1px solid var(--border-control); border-radius: var(--radius-s); padding: var(--space-4); font: inherit; color: var(--text-primary); background: var(--bg-surface); }
+.planner__composer textarea:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+@media (max-width: 479px) { .planner__review { padding: var(--space-3); } }

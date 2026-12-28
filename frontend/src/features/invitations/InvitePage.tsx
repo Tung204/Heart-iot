@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import type { PublicInvitation } from '@heart-iot/contracts/care';
 import { Alert } from '../../components/Alert';
+import { Brand } from '../../components/Brand';
 import { Button, ButtonLink } from '../../components/Button';
 import { PageLoader } from '../../components/PageLoader';
 import { SkipLink } from '../../components/SkipLink';
@@ -10,6 +11,7 @@ import { formatDateTime } from '../../lib/format';
 import {
   getApiErrorMessage,
   isApiError,
+  isConflictError,
   isNotFoundError,
   isUnauthorizedError,
 } from '../../lib/api';
@@ -90,7 +92,8 @@ function InviteView({ token }: { token: string }) {
   });
 
   const accept = useMutation({
-    mutationFn: () => acceptInvitation(token),
+    mutationFn: (permissions: PublicInvitation['permissions']) =>
+      acceptInvitation(token, permissions),
     onSuccess: () => {
       acceptLock.current = false;
       setAcceptError(null);
@@ -101,13 +104,16 @@ function InviteView({ token }: { token: string }) {
     onError: (error) => {
       acceptLock.current = false;
       setAcceptError(getApiErrorMessage(error));
+      // Có thể chủ hồ sơ vừa đổi quyền hoặc hủy lời mời: tải lại để trang nói đúng.
+      if (isConflictError(error) || isNotFoundError(error)) void invitation.refetch();
     },
   });
 
-  const acceptOnce = () => {
+  const acceptOnce = (permissions: PublicInvitation['permissions']) => {
     if (acceptLock.current) return;
     acceptLock.current = true;
-    accept.mutate();
+    setAcceptError(null);
+    accept.mutate(permissions);
   };
 
   let content: ReactNode;
@@ -143,7 +149,7 @@ function InviteView({ token }: { token: string }) {
           Lời mời không hợp lệ
         </h1>
         <p className="auth-message">
-          Lời mời này không tồn tại, đã hết hạn hoặc đã được dùng. Hãy kiểm tra lại link hoặc nhờ
+          Lời mời này không tồn tại, đã bị hủy, đã hết hạn hoặc đã được dùng. Hãy kiểm tra lại link hoặc nhờ
           người mời gửi lời mời mới.
         </p>
         <div className="invite-actions">
@@ -229,7 +235,10 @@ function InviteView({ token }: { token: string }) {
             </>
           ) : (
             <>
-              <Button onClick={acceptOnce} disabled={accept.isPending}>
+              <Button
+                onClick={() => acceptOnce(data.permissions)}
+                disabled={accept.isPending || invitation.isFetching}
+              >
                 {accept.isPending ? 'Đang gửi…' : 'Đồng ý tham gia'}
               </Button>
               {acceptError ? (
@@ -251,9 +260,7 @@ function InviteView({ token }: { token: string }) {
       <SkipLink />
       <header className="auth-topbar">
         <div className="auth-topbar__inner">
-          <Link to="/" className="brand">
-            Theo dõi sức khỏe
-          </Link>
+          <Brand to="/" />
         </div>
       </header>
       <main id="main" tabIndex={-1} className="auth-body">

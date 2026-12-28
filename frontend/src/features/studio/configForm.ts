@@ -2,9 +2,9 @@ import { viewConfigSchema, type StudioWidget, type ViewConfig } from '@heart-iot
 import type { ZodIssue } from 'zod';
 
 /**
- * Form soạn config draft (không kéo-thả, nút lên/xuống).
- * Tách phần thuần để UI và test dễ kiểm: parse options JSON từng widget,
- * validate toàn config bằng viewConfigSchema, trả lỗi gắn đúng widget/trường.
+ * Form soạn bảng theo dõi (không kéo-thả, nút lên/xuống).
+ * Tách phần thuần để UI và test dễ kiểm: lựa chọn của từng loại khung,
+ * validate toàn config bằng viewConfigSchema, trả lỗi gắn đúng khung/trường.
  */
 
 export interface WidgetFieldErrors {
@@ -12,7 +12,6 @@ export interface WidgetFieldErrors {
   type?: string;
   title?: string;
   span?: string;
-  options?: string;
 }
 
 export interface ConfigFormErrors {
@@ -52,20 +51,69 @@ export function nextWidgetId(widgets: StudioWidget[]): string {
   return `widget-${Date.now()}`;
 }
 
-/** Parse options JSON của một widget; trả null khi bỏ trống, lỗi khi JSON sai. */
-export function parseWidgetOptions(text: string): { options: Record<string, unknown> | undefined; error: string | null } {
-  const trimmed = text.trim();
-  if (trimmed === '') return { options: undefined, error: null };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch {
-    return { options: undefined, error: 'Options chưa phải JSON hợp lệ.' };
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { options: undefined, error: 'Options phải là một đối tượng JSON, ví dụ {"limit": 5}.' };
-  }
-  return { options: parsed as Record<string, unknown>, error: null };
+/** Các lựa chọn có tác dụng trên giao diện của từng loại khung; giá trị `''` là để mặc định. */
+export interface WidgetOptionField {
+  key: string;
+  label: string;
+  choices: { value: string | number | boolean; label: string }[];
+}
+
+const LIMIT_FIELD: WidgetOptionField = {
+  key: 'limit',
+  label: 'Số dòng',
+  choices: [3, 5, 10].map((value) => ({ value, label: `${value} dòng` })),
+};
+
+export const WIDGET_OPTION_FIELDS: Record<StudioWidget['type'], WidgetOptionField[]> = {
+  metric: [
+    {
+      key: 'field',
+      label: 'Số cần xem',
+      choices: [
+        { value: 'heartRateBpm', label: 'Nhịp tim' },
+        { value: 'batteryPercent', label: 'Pin vòng đeo' },
+      ],
+    },
+  ],
+  chart: [
+    {
+      key: 'points',
+      label: 'Số lần đo',
+      choices: [10, 20, 30].map((value) => ({ value, label: `${value} lần gần nhất` })),
+    },
+  ],
+  alerts: [
+    LIMIT_FIELD,
+    {
+      key: 'includeResolved',
+      label: 'Cảnh báo nào',
+      choices: [
+        { value: false, label: 'Chưa đóng' },
+        { value: true, label: 'Tất cả' },
+      ],
+    },
+  ],
+  summary: [],
+  tasks: [LIMIT_FIELD],
+};
+
+/** Đặt một lựa chọn, giữ nguyên các lựa chọn khác (kể cả thứ giao diện này không hiện). */
+export function withOption(widget: StudioWidget, key: string, value: unknown): StudioWidget {
+  return { ...widget, options: { ...widget.options, [key]: value } };
+}
+
+/** Mã nội bộ của bảng: bỏ dấu tên rồi thêm đuôi ngẫu nhiên để không trùng bảng khác. */
+export function viewKeyFromName(name: string): string {
+  const slug = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 30)
+    .replace(/^-+|-+$/g, '');
+  const tail = Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+  return slug ? `${slug}-${tail}` : `bang-${tail}`;
 }
 
 function issueMessage(issue: ZodIssue, value: unknown): string {
@@ -97,22 +145,14 @@ function setField(
 
 /**
  * Gộp config từ trạng thái form và kiểm hợp đồng.
- * optionsTexts song song với widgets — lỗi JSON gắn tại field options của widget.
  */
 export function validateConfigForm(
   layout: 'stack' | 'grid',
   widgets: StudioWidget[],
-  optionsTexts: string[],
 ): ConfigFormResult {
   const errors: ConfigFormErrors = emptyConfigFormErrors();
 
-  const parsedWidgets: StudioWidget[] = widgets.map((widget, index) => {
-    const { options, error } = parseWidgetOptions(optionsTexts[index] ?? '');
-    if (error) setField(errors, index, 'options', error);
-    return { ...widget, options };
-  });
-
-  const config: ViewConfig = { version: 1, layout, widgets: parsedWidgets };
+  const config: ViewConfig = { version: 1, layout, widgets };
   const result = viewConfigSchema.safeParse(config);
   if (!result.success) {
     for (const issue of result.error.issues) {
@@ -121,7 +161,7 @@ export function validateConfigForm(
       if (widgetMatch) {
         const index = Number(widgetMatch[1]);
         const field = widgetMatch[2] as keyof WidgetFieldErrors | undefined;
-        if (field === 'id' || field === 'type' || field === 'title' || field === 'span' || field === 'options') {
+        if (field === 'id' || field === 'type' || field === 'title' || field === 'span') {
           setField(errors, index, field, issueMessage(issue, widgets[index]?.[field]));
         } else {
           setField(errors, index, 'id', issue.message);

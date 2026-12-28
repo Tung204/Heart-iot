@@ -94,7 +94,7 @@
 
 .report-sheet__subject {
   margin: 0.15rem 0 0;
-  font-size: var(--text-2xl);
+  font-size: var(--text-xl);
   line-height: var(--leading-title);
   overflow-wrap: anywhere;
 }
@@ -177,7 +177,7 @@
 }
 .report-metric dd {
   margin: 0.1rem 0 0;
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -333,8 +333,7 @@
   }
 
   .report-back,
-  .report-actions,
-  .report-no-print {
+  .report-actions {
     display: none !important;
   }
 

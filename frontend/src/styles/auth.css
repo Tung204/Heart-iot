@@ -1,22 +1,25 @@
 /* ============================================================
-   v7 — khung công khai cho đăng nhập, đăng ký và lời mời.
-   Cột form gọn một cột (tối đa 32rem) + dải phụ xanh nhạt trên desktop;
-   mobile bỏ dải phụ. Không thẻ nổi giữa nền kem, không hai cột form.
+   v13 — khung công khai cho đăng nhập, đăng ký và lời mời.
+   Một form trong khung trắng; desktop có thêm một câu về quyền xem ở bên phải.
    ============================================================ */
 
 .auth-page {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  background: var(--bg-surface);
+  background: #fffdf7;
+}
+
+@media (max-width: 559px) {
+  .auth-columns {
+    padding-inline: var(--space-3);
+  }
+  .auth-panel {
+    padding: var(--space-4);
+  }
 }
 
 /* ---------- Header brand 44px ---------- */
-
-.auth-topbar {
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-subtle);
-}
 
 .auth-topbar__inner {
   width: 100%;
@@ -27,7 +30,7 @@
 }
 
 .auth-topbar .brand {
-  font-size: 1.0625rem;
+  font-size: var(--text-md);
   letter-spacing: 0;
   white-space: normal;
 }
@@ -53,9 +56,8 @@
 
 @media (min-width: 900px) {
   .auth-columns {
-    grid-template-columns: minmax(0, 32rem) minmax(16rem, 28rem);
-    justify-content: space-between;
-    gap: var(--space-7);
+    grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
+    gap: var(--space-4);
     padding-top: var(--space-5);
   }
 }
@@ -68,7 +70,10 @@
   width: 100%;
   max-width: 32rem;
   min-width: 0;
-  padding-block: var(--space-2) var(--space-4);
+  padding: var(--space-6);
+  border-radius: var(--radius-l);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
 }
 
 .auth-panel--wide {
@@ -77,7 +82,7 @@
 
 .auth-panel__title {
   margin: 0 0 var(--space-2);
-  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-size: var(--text-xl);
   line-height: var(--leading-title);
   text-wrap: balance;
 }
@@ -153,30 +158,35 @@
 }
 
 @media (min-width: 900px) {
+  .auth-body {
+    justify-content: center;
+  }
+  .auth-columns {
+    align-items: center;
+  }
   .auth-aside {
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    align-self: stretch;
-    justify-self: end;
+    align-items: center;
+    gap: var(--space-5);
+  }
+  .auth-aside::before {
+    content: '';
     width: 100%;
-    max-width: 28rem;
-    min-height: 20rem;
-    padding: var(--space-6);
-    border-left: 3px solid var(--action);
-    border-radius: var(--radius-m);
-    background: var(--action-soft);
+    max-width: 34rem;
+    aspect-ratio: 620 / 420;
+    background: url('../art/family.svg') center / contain no-repeat;
   }
 }
-
 .auth-aside__text {
   margin: 0;
-  max-width: 24ch;
-  font-size: var(--text-lg);
-  line-height: 1.5;
+  max-width: 33ch;
   color: var(--text-primary);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+  text-wrap: balance;
 }
-
 /* ---------- Lời mời: bảng quyền dạng label/value, một CTA ---------- */
 
 .auth-message {

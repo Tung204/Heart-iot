@@ -82,7 +82,7 @@ export function SubjectForm({
         required
         value={displayName}
         error={errors.fields.displayName}
-        hint="Tên này hiển thị cho bạn và người thân cùng xem hồ sơ."
+        hint="Cả nhà thấy tên này."
         onChange={(event) => setDisplayName(event.target.value)}
         autoComplete="off"
         maxLength={120}
@@ -121,7 +121,7 @@ export function SubjectForm({
       ) : null}
       <div className="subject-form__actions">
         <Button type="submit" disabled={pending}>
-          {pending ? 'Đang lưu…' : (submitLabel ?? (mode === 'create' ? 'Tạo hồ sơ' : 'Lưu'))}
+          {pending ? 'Đang lưu…' : (submitLabel ?? (mode === 'create' ? 'Thêm người' : 'Lưu'))}
         </Button>
         {onCancel ? (
           <Button variant="secondary" type="button" onClick={onCancel} disabled={pending}>

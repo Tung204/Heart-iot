@@ -92,11 +92,11 @@ describe('TasksPage', () => {
     });
     const user = userEvent.setup();
 
-    expect(await screen.findByText('Không có công việc đang mở')).toBeInTheDocument();
+    expect(await screen.findByText('Không có gì cần sửa')).toBeInTheDocument();
     expect(listUrls[0]).toContain('status=open');
 
-    await user.click(screen.getByRole('button', { name: 'Đã đóng' }));
-    expect(await screen.findByText('Không có công việc đã đóng')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Đã xong' }));
+    expect(await screen.findByText('Chưa sửa lần nào')).toBeInTheDocument();
     expect(listUrls.at(-1)).toContain('status=closed');
   });
 
@@ -117,22 +117,22 @@ describe('TasksPage', () => {
 
     expect(await screen.findByText('Thay pin vòng tay')).toBeInTheDocument();
     // Ưu tiên hiển thị dạng cặp nhãn/giá trị (hàng label-value cho mobile).
-    expect(screen.getByText('Ưu tiên')).toBeInTheDocument();
-    expect(screen.getByText('80/100')).toBeInTheDocument();
+    expect(screen.getByText('Mức độ')).toBeInTheDocument();
+    expect(screen.getByText('Gấp')).toBeInTheDocument();
     expect(screen.getByText(/Pin còn 15%/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Đóng công việc' }));
-    await user.click(screen.getByRole('button', { name: 'Xác nhận đóng' }));
+    await user.click(screen.getByRole('button', { name: 'Đã sửa xong' }));
+    await user.click(screen.getByRole('button', { name: 'Xong' }));
 
-    expect(await screen.findByText('Vui lòng nhập lý do đóng công việc.')).toBeInTheDocument();
+    expect(await screen.findByText('Vui lòng ghi đã làm gì.')).toBeInTheDocument();
     expect(closeBodies).toHaveLength(0);
 
-    await user.type(screen.getByLabelText(/Lý do đóng/), 'Đã thay pin và kiểm tra lại thiết bị.');
-    await user.click(screen.getByRole('button', { name: 'Xác nhận đóng' }));
+    await user.type(screen.getByLabelText(/Đã làm gì/), 'Đã thay pin và kiểm tra lại thiết bị.');
+    await user.click(screen.getByRole('button', { name: 'Xong' }));
 
     await waitFor(() => expect(closeBodies).toHaveLength(1));
     expect(closeBodies[0]).toEqual({ reason: 'Đã thay pin và kiểm tra lại thiết bị.' });
-    expect(await screen.findByText(/Đã đóng công việc/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Đã xong: /)).toBeInTheDocument();
   });
 
   it('caregiver chỉ xem — không có nút đóng', async () => {
@@ -145,8 +145,8 @@ describe('TasksPage', () => {
     });
 
     expect(await screen.findByText('Thay pin vòng tay')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Đóng công việc' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Tạo việc' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đã sửa xong' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Báo hỏng' })).not.toBeInTheDocument();
     expect(screen.getByText('Chỉ xem')).toBeInTheDocument();
   });
 
@@ -166,9 +166,9 @@ describe('TasksPage', () => {
     const user = userEvent.setup();
 
     await screen.findByText('Thay pin vòng tay');
-    await user.click(screen.getByRole('button', { name: 'Đóng công việc' }));
-    await user.type(screen.getByLabelText(/Lý do đóng/), 'Đã thay pin và kiểm tra lại thiết bị.');
-    await user.click(screen.getByRole('button', { name: 'Xác nhận đóng' }));
+    await user.click(screen.getByRole('button', { name: 'Đã sửa xong' }));
+    await user.type(screen.getByLabelText(/Đã làm gì/), 'Đã thay pin và kiểm tra lại thiết bị.');
+    await user.click(screen.getByRole('button', { name: 'Xong' }));
 
     expect(await screen.findByText('Công việc đã được đóng trước đó.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tải lại' })).toBeInTheDocument();
@@ -206,9 +206,9 @@ describe('TasksPage — tạo việc bảo trì', () => {
 
   async function openCreateForm() {
     const user = userEvent.setup();
-    const trigger = await screen.findByRole('button', { name: 'Tạo việc' });
+    const trigger = await screen.findByRole('button', { name: 'Báo hỏng' });
     await user.click(trigger);
-    await screen.findByLabelText(/^Tiêu đề/);
+    await screen.findByLabelText(/^Vòng đeo bị gì/);
     return { user, trigger };
   }
 
@@ -220,17 +220,17 @@ describe('TasksPage — tạo việc bảo trì', () => {
     });
     const { user, trigger } = await openCreateForm();
 
-    await waitFor(() => expect(screen.getByLabelText(/^Tiêu đề/)).toHaveFocus());
-    expect(screen.getByLabelText(/^Loại việc/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Thiết bị/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Ưu tiên \(0–100\)/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Hạn xử lý/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Ghi chú/)).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Kiểm tra pin' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText(/^Vòng đeo bị gì/)).toHaveFocus());
+    expect(screen.getByLabelText(/^Loại hỏng/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Vòng đeo \*?$/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Mức độ/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Cần xong trước/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Ghi thêm/)).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Mau hết pin' })).toBeInTheDocument();
     expect(deviceUrls.some((u) => u.includes(`/subjects/${OWNER_SUBJECT.id}/devices`))).toBe(true);
 
     await user.click(screen.getByRole('button', { name: 'Hủy' }));
-    expect(screen.queryByLabelText(/^Tiêu đề/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Vòng đeo bị gì/)).not.toBeInTheDocument();
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
@@ -238,8 +238,8 @@ describe('TasksPage — tạo việc bảo trì', () => {
     renderPage(<TasksPage />, baseHandler({ devices: [] }));
     await openCreateForm();
 
-    expect(await screen.findByText('Hồ sơ chưa gắn thiết bị')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tạo việc' })).toBeDisabled();
+    expect(await screen.findByText('Chưa có vòng đeo')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gửi yêu cầu' })).toBeDisabled();
   });
 
   it('nhiều hồ sơ: đổi hồ sơ thì tải lại thiết bị đang gắn của hồ sơ mới', async () => {
@@ -255,8 +255,8 @@ describe('TasksPage — tạo việc bảo trì', () => {
     });
     const { user } = await openCreateForm();
 
-    await waitFor(() => expect(screen.getByLabelText(/^Thiết bị/)).toHaveValue(DEVICE.deviceId));
-    await user.selectOptions(screen.getByLabelText(/^Hồ sơ/), SECOND_SUBJECT.id);
+    await waitFor(() => expect(screen.getByLabelText(/^Vòng đeo \*?$/)).toHaveValue(DEVICE.deviceId));
+    await user.selectOptions(screen.getByLabelText(/^Của ai/), SECOND_SUBJECT.id);
 
     await waitFor(() =>
       expect(deviceUrls.some((u) => u.includes(`/subjects/${SECOND_SUBJECT.id}/devices`))).toBe(
@@ -264,7 +264,7 @@ describe('TasksPage — tạo việc bảo trì', () => {
       ),
     );
     await waitFor(() =>
-      expect(screen.getByLabelText(/^Thiết bị/)).toHaveValue(SECOND_DEVICE.deviceId),
+      expect(screen.getByLabelText(/^Vòng đeo \*?$/)).toHaveValue(SECOND_DEVICE.deviceId),
     );
   });
 
@@ -280,15 +280,15 @@ describe('TasksPage — tạo việc bảo trì', () => {
       }),
     );
     const { user } = await openCreateForm();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo việc' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi yêu cầu' })).toBeEnabled());
 
-    await user.click(screen.getByRole('button', { name: 'Tạo việc' }));
-    expect(await screen.findByText('Vui lòng nhập tiêu đề công việc.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }));
+    expect(await screen.findByText('Vui lòng cho biết vòng đeo bị gì.')).toBeInTheDocument();
     expect(createBodies).toHaveLength(0);
 
-    await user.type(screen.getByLabelText(/^Tiêu đề/), 'Pin');
-    await user.click(screen.getByRole('button', { name: 'Tạo việc' }));
-    expect(await screen.findByText('Tiêu đề quá ngắn (tối thiểu 4 ký tự).')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Vòng đeo bị gì/), 'Pin');
+    await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }));
+    expect(await screen.findByText('Mô tả quá ngắn (tối thiểu 4 ký tự).')).toBeInTheDocument();
     expect(createBodies).toHaveLength(0);
   });
 
@@ -312,23 +312,23 @@ describe('TasksPage — tạo việc bảo trì', () => {
       return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
     });
     const { user } = await openCreateForm();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo việc' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi yêu cầu' })).toBeEnabled());
     const callsBeforeSubmit = listCalls;
 
-    await user.type(screen.getByLabelText(/^Tiêu đề/), 'Kiểm tra pin tháng 11');
-    await user.click(screen.getByRole('button', { name: 'Tạo việc' }));
+    await user.type(screen.getByLabelText(/^Vòng đeo bị gì/), 'Kiểm tra pin tháng 11');
+    await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }));
 
     await waitFor(() => expect(createBodies).toHaveLength(1));
     expect(createBodies[0]).toEqual({
       subjectId: OWNER_SUBJECT.id,
       deviceId: DEVICE_ID,
-      kind: 'maintenance',
+      kind: 'device_check',
       title: 'Kiểm tra pin tháng 11',
       priority: 50,
       notes: '',
     });
-    expect(await screen.findByText(/Đã tạo công việc "Kiểm tra pin tháng 11"/)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/^Tiêu đề/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Đã gửi yêu cầu: Kiểm tra pin tháng 11/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Vòng đeo bị gì/)).not.toBeInTheDocument();
     await waitFor(() => expect(listCalls).toBeGreaterThan(callsBeforeSubmit));
   });
 
@@ -352,21 +352,21 @@ describe('TasksPage — tạo việc bảo trì', () => {
       }),
     );
     const { user } = await openCreateForm();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo việc' })).toBeEnabled());
-    await user.type(screen.getByLabelText(/^Tiêu đề/), 'Kiểm tra pin');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi yêu cầu' })).toBeEnabled());
+    await user.type(screen.getByLabelText(/^Vòng đeo bị gì/), 'Kiểm tra pin');
 
-    await user.click(screen.getByRole('button', { name: 'Tạo việc' }));
+    await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }));
     expect(await screen.findByText('Thiết bị chưa được gắn với hồ sơ này.')).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Tiêu đề/)).toHaveValue('Kiểm tra pin');
+    expect(screen.getByLabelText(/^Vòng đeo bị gì/)).toHaveValue('Kiểm tra pin');
 
-    await user.click(screen.getByRole('button', { name: 'Tạo việc' }));
+    await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }));
     expect(
       await screen.findByText(
-        'Bạn không có quyền tạo việc cho hồ sơ này. Chỉ chủ hồ sơ mới có thể tạo.',
+        'Chỉ người quản lý mới báo hỏng được.',
       ),
     ).toBeInTheDocument();
     expect(createCalls).toBe(2);
-    expect(screen.getByLabelText(/^Tiêu đề/)).toHaveValue('Kiểm tra pin');
+    expect(screen.getByLabelText(/^Vòng đeo bị gì/)).toHaveValue('Kiểm tra pin');
   });
 });
 
@@ -386,14 +386,13 @@ describe('TasksPage — phạm vi và lối vào theo ngữ cảnh', () => {
     };
   }
 
-  it('H1 Công việc bảo trì + dòng phạm vi “Tất cả hồ sơ có quyền” + lối về Người thân', async () => {
+  it('H1 Công việc bảo trì + dòng phạm vi “Tất cả hồ sơ có quyền” + tab về Hồ sơ', async () => {
     renderPage(<TasksPage />, baseListHandler([]));
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Công việc bảo trì' }),
+      await screen.findByRole('heading', { level: 1, name: 'Sửa chữa vòng đeo' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Tất cả hồ sơ có quyền')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '← Người thân' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Người thân' })).toHaveAttribute(
       'href',
       '/app/subjects',
     );
@@ -408,15 +407,15 @@ describe('TasksPage — phạm vi và lối vào theo ngữ cảnh', () => {
 
     expect(await screen.findByText('Thay pin vòng tay')).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: 'Việc kỹ thuật không gắn hồ sơ' }),
+      screen.getByRole('heading', { name: 'Vòng đeo chưa gắn với ai' }),
     ).toBeInTheDocument();
     const technicalList = screen.getByRole('list', {
-      name: 'Việc kỹ thuật không gắn hồ sơ',
+      name: 'Vòng đeo chưa gắn với ai',
     });
     expect(within(technicalList).getByText('Kiểm tra gateway')).toBeInTheDocument();
-    expect(within(technicalList).getByText('Việc kỹ thuật không gắn hồ sơ', { selector: 'dd' })).toBeInTheDocument();
+    expect(within(technicalList).getByText('Chưa gắn với ai', { selector: 'dd' })).toBeInTheDocument();
     expect(
-      within(technicalList).getByRole('button', { name: 'Đóng công việc' }),
+      within(technicalList).getByRole('button', { name: 'Đã sửa xong' }),
     ).toBeInTheDocument();
   });
 
@@ -429,10 +428,10 @@ describe('TasksPage — phạm vi và lối vào theo ngữ cảnh', () => {
       return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
     });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Tạo việc' }));
+    await user.click(await screen.findByRole('button', { name: 'Báo hỏng' }));
 
-    expect(await screen.findByText('Hồ sơ chưa gắn thiết bị')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Gắn thiết bị' })).toHaveAttribute(
+    expect(await screen.findByText('Chưa có vòng đeo')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Gắn vòng đeo' })).toHaveAttribute(
       'href',
       '/app/devices',
     );
@@ -454,14 +453,14 @@ describe('TasksPage — phạm vi và lối vào theo ngữ cảnh', () => {
     });
     const user = userEvent.setup();
 
-    const trigger = await screen.findByRole('button', { name: 'Đóng công việc' });
+    const trigger = await screen.findByRole('button', { name: 'Đã sửa xong' });
     await user.click(trigger);
-    await screen.findByLabelText(/Lý do đóng/);
+    await screen.findByLabelText(/Đã làm gì/);
     await user.keyboard('{Escape}');
 
-    await waitFor(() => expect(screen.queryByLabelText(/Lý do đóng/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText(/Đã làm gì/)).not.toBeInTheDocument());
     expect(closeCalls).toBe(0);
     // Nút được mount lại sau khi huỷ; focus phải trở về đúng hành động đó.
-    expect(screen.getByRole('button', { name: 'Đóng công việc' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Đã sửa xong' })).toHaveFocus();
   });
 });

@@ -95,7 +95,7 @@ describe('AlertDetailPage — ack 409', () => {
     expect(screen.getByRole('button', { name: 'Tải lại cảnh báo' })).toBeInTheDocument();
     expect(ackCalls).toBe(1);
     // Không đoán trạng thái mới — vẫn giữ trạng thái cũ cho tới khi người dùng tải lại.
-    expect(screen.getByText('Đang mở')).toBeInTheDocument();
+    expect(screen.getByText('Chưa ai nhận')).toBeInTheDocument();
   });
 });
 
@@ -158,7 +158,7 @@ describe('AlertDetailPage — xác nhận hỗ trợ 2 bước', () => {
       await screen.findByRole('group', { name: 'Xác nhận hỗ trợ cảnh báo' }),
     ).toHaveTextContent('Bạn đã liên hệ và đang hỗ trợ?');
     expect(bodies).toHaveLength(0);
-    expect(screen.getByText('Đang mở', { selector: '.pill' })).toBeInTheDocument();
+    expect(screen.getByText('Chưa ai nhận', { selector: '.pill' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Có, tôi đang hỗ trợ' }));
     await waitFor(() => expect(bodies).toHaveLength(1));
@@ -232,7 +232,7 @@ describe('AlertDetailPage — xác nhận thất bại', () => {
     expect(alert).toHaveTextContent('Máy chủ đang bận.');
     expect(within(alert).getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tôi đang hỗ trợ' })).toBeEnabled();
-    expect(screen.getByText('Đang mở', { selector: '.pill' })).toBeInTheDocument();
+    expect(screen.getByText('Chưa ai nhận', { selector: '.pill' })).toBeInTheDocument();
   });
 
   it('đã acknowledged thì không hiện nút "Tôi đang hỗ trợ"', async () => {
@@ -327,14 +327,14 @@ describe('AlertDetailPage — cấp heading', () => {
       await screen.findByRole('heading', { level: 1, name: /Nghi ngã/ }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Cảnh báo cần hành động' }),
+      screen.getByRole('heading', { level: 2, name: 'Việc cần làm ngay' }),
     ).toBeInTheDocument();
 
     const levels = screen
       .getAllByRole('heading')
       .map((heading) => Number(heading.tagName.slice(1)));
     expect(levels.slice(0, 2)).toEqual([1, 2]);
-    expect(screen.getByRole('heading', { level: 2, name: 'Diễn biến sự kiện' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Diễn biến' })).toBeInTheDocument();
   });
 });
 
@@ -354,15 +354,15 @@ describe('AlertDetailPage — quyền ghi cảnh báo', () => {
       caregiverSubject({ canReceiveAlerts: false, canAcknowledge: true, canResolve: true }),
     );
 
-    expect(await screen.findByText(/không chia sẻ quyền nhận cảnh báo/)).toBeInTheDocument();
+    expect(await screen.findByText(/Bạn chưa được nhận cảnh báo của người này/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Tôi đang hỗ trợ' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Đóng cảnh báo' })).not.toBeInTheDocument();
     // Không hiện lời mời xác nhận/đóng chỉ vì cờ action = true.
     expect(
-      screen.queryByText('Bạn không có quyền xác nhận cảnh báo này (do chủ hồ sơ cài đặt).'),
+      screen.queryByText('Bạn chỉ được xem, không nhận hỗ trợ được.'),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText('Bạn không có quyền đóng cảnh báo — hãy liên hệ chủ hồ sơ.'),
+      screen.queryByText('Bạn không có quyền đóng cảnh báo — hãy liên hệ người quản lý.'),
     ).not.toBeInTheDocument();
   });
 
@@ -404,7 +404,7 @@ describe('AlertDetailPage — quyền ghi cảnh báo', () => {
           (init as RequestInit | undefined)?.method === 'POST',
       ),
     ).toBe(true);
-    expect(screen.queryByText(/không chia sẻ quyền nhận cảnh báo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Bạn chưa được nhận cảnh báo của người này/)).not.toBeInTheDocument();
   });
 });
 
@@ -461,7 +461,7 @@ describe('AlertDetailPage — ngữ cảnh ghim theo detail.subjectId', () => {
       screen.queryByRole('button', { name: 'Tôi đang hỗ trợ' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText('Bạn không có quyền xác nhận cảnh báo này (do chủ hồ sơ cài đặt).'),
+      screen.getByText('Bạn chỉ được xem, không nhận hỗ trợ được.'),
     ).toBeInTheDocument();
   });
 
@@ -502,14 +502,14 @@ describe('AlertDetailPage — ngữ cảnh ghim theo detail.subjectId', () => {
 
   it('nút quay lại trỏ danh sách cảnh báo, và về đúng hộp thông báo khi mở từ inbox', async () => {
     const first = renderDetail(detailHandler());
-    expect(await screen.findByRole('link', { name: /Về danh sách cảnh báo/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: /← Cảnh báo/ })).toHaveAttribute(
       'href',
       '/app/alerts',
     );
     first.unmount();
 
     renderDetail(detailHandler(), SUBJECT, { alertsView: 'notifications' });
-    expect(await screen.findByRole('link', { name: /Về danh sách cảnh báo/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: /← Cảnh báo/ })).toHaveAttribute(
       'href',
       '/app/alerts?view=notifications',
     );
@@ -535,10 +535,10 @@ describe('AlertDetailPage — ngữ cảnh ghim theo detail.subjectId', () => {
       return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
     });
 
-    expect(await screen.findByText(/Xác nhận yêu cầu trợ giúp/)).toBeInTheDocument();
+    expect(await screen.findByText(/Người đeo bấm SOS/)).toBeInTheDocument();
     expect(screen.queryByText(/Xảy ra/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Nhận/)).toBeInTheDocument();
-    expect(screen.getByText(/không áp dụng/)).toBeInTheDocument();
+    expect(screen.getByText(/^Nhận /)).toBeInTheDocument();
+    expect(screen.getByText(/bỏ qua/)).toBeInTheDocument();
     expect(screen.getByText(/Phiên bản cũ/)).toBeInTheDocument();
   });
 });

@@ -195,8 +195,7 @@ export function EmergencyContactsSection({
         {showAddTrigger ? <Button onClick={openCreate}>Thêm liên hệ</Button> : null}
       </div>
       <p className="people-meta">
-        Người thân có quyền nhận cảnh báo sẽ thấy thông tin này. Hồ sơ luôn cần một liên hệ chính
-        để gọi ngay khi khẩn cấp; tối đa {MAX_EMERGENCY_CONTACTS} liên hệ.
+        Hiện nút Gọi khi có cảnh báo. Tối đa {MAX_EMERGENCY_CONTACTS} số.
       </p>
 
       {contacts.isPending ? (
@@ -212,7 +211,7 @@ export function EmergencyContactsSection({
         <EmptyState
           headingLevel={3}
           title="Chưa có liên hệ khẩn cấp"
-          description="Thêm người thân hoặc hàng xóm có thể gọi ngay khi có cảnh báo. Tối đa 5 liên hệ."
+          description="Thêm con cháu hoặc hàng xóm có thể gọi ngay."
           action={canManage ? <Button onClick={openCreate}>Thêm liên hệ</Button> : undefined}
         />
       ) : (

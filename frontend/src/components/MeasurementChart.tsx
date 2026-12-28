@@ -1,202 +1,170 @@
-import { memo, useMemo } from 'react';
-import type { MeasurementGap } from '@heart-iot/contracts/measurements';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { MeasurementGap, MeasurementSeriesPoint } from '@heart-iot/contracts/measurements';
 import { formatCompactDateTime, formatDate, formatTime } from '../lib/format';
 import './MeasurementChart.css';
 
-export interface ChartPoint {
-  measuredAt: string;
-  heartRateBpm: number;
-}
-
 interface MeasurementChartProps {
-  points: ChartPoint[];
+  points: MeasurementSeriesPoint[];
+  /** Độ rộng một ô: hai ô cách nhau quá xa thì ngắt đường. */
+  bucketSeconds: number;
   gaps: MeasurementGap[];
   range: { from: string; to: string };
 }
 
-const WIDTH = 720;
-const HEIGHT = 260;
-const MARGIN = { top: 16, right: 16, bottom: 36, left: 52 };
+/** Bề rộng dùng khi chưa đo được khung (lần vẽ đầu, môi trường test). */
+const DEFAULT_WIDTH = 720;
+const MARGIN = { top: 16, right: 12, bottom: 36, left: 56 };
 
-/**
- * Trần số điểm vẽ. Khoảng 30 ngày có thể có ~8.640 điểm; giữ nguyên tất cả sẽ tạo
- * chuỗi polyline hàng trăm kB mỗi lần render mà mắt không phân biệt được trên
- * khung 720 px. Bảng dữ liệu bên dưới vẫn liệt kê đủ từng mẫu.
- */
-const MAX_RENDER_POINTS = 2000;
+/** Một đơn vị SVG là một pixel màn hình, nên chữ trục giữ đúng cỡ ở mọi bề rộng. */
+function layout(width: number) {
+  const height = Math.round(Math.max(240, Math.min(360, width * 0.36)));
+  return {
+    width,
+    height,
+    plotWidth: width - MARGIN.left - MARGIN.right,
+    plotHeight: height - MARGIN.top - MARGIN.bottom,
+  };
+}
+
+const middle = (point: MeasurementSeriesPoint) =>
+  (new Date(point.from).getTime() + new Date(point.to).getTime()) / 2;
 
 /** Làm tròn biên trục Y ra bội số của 10 để nhãn dễ đọc. */
-function computeBounds(points: ChartPoint[]): { min: number; max: number } {
+function computeBounds(points: MeasurementSeriesPoint[]): { min: number; max: number } {
   if (points.length === 0) return { min: 40, max: 160 };
-  // `Math.min(...values)` tràn call stack khi mảng rất lớn — duyệt một lần bằng reduce.
-  let rawMin = Number.POSITIVE_INFINITY;
-  let rawMax = Number.NEGATIVE_INFINITY;
+  let low = Number.POSITIVE_INFINITY;
+  let high = Number.NEGATIVE_INFINITY;
   for (const point of points) {
-    if (point.heartRateBpm < rawMin) rawMin = point.heartRateBpm;
-    if (point.heartRateBpm > rawMax) rawMax = point.heartRateBpm;
+    if (point.minBpm < low) low = point.minBpm;
+    if (point.maxBpm > high) high = point.maxBpm;
   }
-  const min = Math.max(20, Math.floor((rawMin - 5) / 10) * 10);
-  const max = Math.min(300, Math.ceil((rawMax + 5) / 10) * 10);
-  return { min, max };
+  return {
+    min: Math.max(20, Math.floor((low - 5) / 10) * 10),
+    max: Math.min(300, Math.ceil((high + 5) / 10) * 10),
+  };
 }
 
-/** Giữ tối đa `max` điểm, luôn giữ mẫu cuối để đường không bị hụt đầu mút. */
-function downsample(points: ChartPoint[], max: number): ChartPoint[] {
-  if (points.length <= max) return points;
-  const stride = Math.ceil(points.length / max);
-  const sampled: ChartPoint[] = [];
-  for (let index = 0; index < points.length; index += stride) {
-    sampled.push(points[index]!);
+/** Tách thành từng đoạn liền nhau: không kẻ đường qua chỗ không có số đo. */
+function splitRuns(points: MeasurementSeriesPoint[], bucketSeconds: number): MeasurementSeriesPoint[][] {
+  const runs: MeasurementSeriesPoint[][] = [];
+  for (const point of points) {
+    const run = runs.at(-1);
+    const previous = run?.at(-1);
+    const missing = previous
+      ? new Date(point.from).getTime() - new Date(previous.to).getTime()
+      : Number.POSITIVE_INFINITY;
+    if (run && missing <= bucketSeconds * 2000) run.push(point);
+    else runs.push([point]);
   }
-  const last = points[points.length - 1]!;
-  if (sampled[sampled.length - 1] !== last) sampled.push(last);
-  return sampled;
+  return runs;
 }
 
 /**
- * Biểu đồ nhịp tim vẽ bằng SVG/CSS — không thêm thư viện biểu đồ.
- * - Trục X: thời gian (đầu/giữa/cuối khoảng), trục Y: bpm có nhãn giá trị.
- * - Khoảng thiếu dữ liệu được tô nền + liệt kê ở chú giải (chữ, không chỉ màu).
- * - Toàn bộ SVG là trang trí bổ trợ: bảng dữ liệu bên dưới là phương án thay thế
- *   cho trình đọc màn hình (ghi rõ trong aria-label).
+ * Biểu đồ nhịp tim vẽ bằng SVG, số liệu đã gộp ở máy chủ.
+ * - Đường là trung bình của từng ô; dải nhạt là thấp nhất–cao nhất trong ô, nên một
+ *   nhịp vọt ngắn vẫn thấy được ở khoảng 30 ngày.
+ * - Đường ngắt ở chỗ thiếu số đo; khoảng thiếu được tô nền và ghi bằng chữ.
+ * - Vẽ theo bề rộng thật của khung: điện thoại cũng thấy đủ khoảng thời gian và trục số,
+ *   không phải cuộn ngang.
+ * - Bảng số đo bên dưới là phương án thay thế cho trình đọc màn hình.
  */
 export const MeasurementChart = memo(function MeasurementChart({
   points,
+  bucketSeconds,
   gaps,
   range,
 }: MeasurementChartProps) {
-  // Mọi phép tính hình học gói trong một useMemo: chỉ chạy lại khi dữ liệu đổi,
-  // không phải mỗi lần trang cha render (đổi số dòng hiển thị, tick đồng hồ…).
-  const geometry = useMemo(() => {
-    const plotWidth = WIDTH - MARGIN.left - MARGIN.right;
-    const plotHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
-    const rangeStart = new Date(range.from).getTime();
-    const rangeEnd = new Date(range.to).getTime();
-    const spanMs = Math.max(1, rangeEnd - rangeStart);
-    const showDateOnAxis = spanMs > 12 * 3600 * 1000;
+  const frame = useRef<HTMLDivElement>(null);
+  const [frameWidth, setFrameWidth] = useState(DEFAULT_WIDTH);
+  useLayoutEffect(() => {
+    const element = frame.current;
+    if (!element) return;
+    const measure = () => {
+      if (element.clientWidth > 0) setFrameWidth(Math.max(240, element.clientWidth));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const chart = useMemo(() => {
+    const { width, height, plotWidth, plotHeight } = layout(frameWidth);
+    const start = new Date(range.from).getTime();
+    const end = new Date(range.to).getTime();
+    const span = Math.max(1, end - start);
     const bounds = computeBounds(points);
+    const x = (time: number) =>
+      MARGIN.left + Math.max(0, Math.min(1, (time - start) / span)) * plotWidth;
+    const y = (bpm: number) =>
+      MARGIN.top + (1 - (bpm - bounds.min) / Math.max(1, bounds.max - bounds.min)) * plotHeight;
+    const at = (point: MeasurementSeriesPoint, bpm: number) =>
+      `${x(middle(point)).toFixed(1)},${y(bpm).toFixed(1)}`;
 
-    const xFor = (iso: string): number => {
-      const t = new Date(iso).getTime();
-      const ratio = (t - rangeStart) / spanMs;
-      return MARGIN.left + Math.max(0, Math.min(1, ratio)) * plotWidth;
-    };
-    const yFor = (bpm: number): number => {
-      const ratio = (bpm - bounds.min) / Math.max(1, bounds.max - bounds.min);
-      return MARGIN.top + (1 - Math.max(0, Math.min(1, ratio))) * plotHeight;
-    };
+    const runs = splitRuns(points, bucketSeconds).map((run) => ({
+      key: run[0]!.from,
+      single: run.length === 1 ? run[0]! : null,
+      line: run.map((point) => at(point, point.avgBpm)).join(' '),
+      band: [
+        ...run.map((point) => at(point, point.maxBpm)),
+        ...[...run].reverse().map((point) => at(point, point.minBpm)),
+      ].join(' '),
+    }));
+    const showDate = span > 12 * 3600 * 1000;
+    // Khung hẹp chỉ đủ chỗ cho hai nhãn đầu và cuối.
+    const ratios: readonly (0 | 0.5 | 1)[] = width < 480 ? [0, 1] : [0, 0.5, 1];
+    const xTicks = ratios.map((ratio) => {
+      const iso = new Date(start + span * ratio).toISOString();
+      return {
+        ratio,
+        label: showDate ? formatCompactDateTime(iso) : formatTime(iso),
+        anchor: ratio === 0 ? 'start' : ratio === 1 ? 'end' : 'middle',
+      } as const;
+    });
+    const missing = gaps
+      .map((gap) => ({ from: new Date(gap.from).getTime(), to: new Date(gap.to).getTime() }))
+      .filter((gap) => gap.to > start && gap.from < end)
+      .map((gap) => ({ x: x(gap.from), width: Math.max(2, x(gap.to) - x(gap.from)) }));
+    let low = Number.POSITIVE_INFINITY;
+    let high = Number.NEGATIVE_INFINITY;
+    for (const point of points) {
+      low = Math.min(low, point.minBpm);
+      high = Math.max(high, point.maxBpm);
+    }
+    return { bounds, x, y, runs, xTicks, missing, low, high, width, height, plotWidth, plotHeight };
+  }, [points, bucketSeconds, gaps, range.from, range.to, frameWidth]);
 
-    const drawnPoints = downsample(points, MAX_RENDER_POINTS);
-    const linePoints = drawnPoints
-      .map((p) => `${xFor(p.measuredAt).toFixed(1)},${yFor(p.heartRateBpm).toFixed(1)}`)
-      .join(' ');
-    const areaPoints =
-      drawnPoints.length > 1
-        ? `${MARGIN.left},${MARGIN.top + plotHeight} ${linePoints} ${WIDTH - MARGIN.right},${MARGIN.top + plotHeight}`
-        : '';
-
-    const yTicks = [bounds.min, Math.round((bounds.min + bounds.max) / 2), bounds.max];
-    const xTicks: Array<{ t: number; iso: string; anchor: 'start' | 'middle' | 'end' }> = [
-      { t: rangeStart, iso: range.from, anchor: 'start' },
-      {
-        t: (rangeStart + rangeEnd) / 2,
-        iso: new Date((rangeStart + rangeEnd) / 2).toISOString(),
-        anchor: 'middle',
-      },
-      { t: rangeEnd, iso: range.to, anchor: 'end' },
-    ];
-    const gapRects = gaps
-      .filter(
-        (gap) =>
-          new Date(gap.to).getTime() > rangeStart && new Date(gap.from).getTime() < rangeEnd,
-      )
-      .map((gap) => {
-        const from = xFor(gap.from);
-        const to = xFor(gap.to);
-        return {
-          key: `${gap.from}-${gap.to}`,
-          x: from,
-          width: Math.max(2, to - from),
-        };
-      });
-
-    return {
-      plotHeight,
-      bounds,
-      showDateOnAxis,
-      xFor,
-      yFor,
-      drawnPoints,
-      linePoints,
-      areaPoints,
-      yTicks,
-      xTicks,
-      gapRects,
-    };
-  }, [points, gaps, range.from, range.to]);
-
-  const {
-    plotHeight,
-    bounds,
-    showDateOnAxis,
-    xFor,
-    yFor,
-    drawnPoints,
-    linePoints,
-    areaPoints,
-    yTicks,
-    xTicks,
-    gapRects,
-  } = geometry;
-
-  const isDownsampled = drawnPoints.length < points.length;
-  const ariaLabel =
+  const { bounds, x, y, width, height, plotWidth, plotHeight } = chart;
+  const label =
     points.length > 0
-      ? `Biểu đồ nhịp tim: ${points.length} mẫu hợp lệ${isDownsampled ? `, vẽ rút gọn còn ${drawnPoints.length} điểm` : ''}, thấp nhất ${bounds.min} nhịp/phút, cao nhất ${bounds.max} nhịp/phút. Chi tiết từng lần đo ở bảng/danh sách dữ liệu bên dưới.`
-      : 'Biểu đồ nhịp tim: chưa có mẫu hợp lệ để vẽ. Chi tiết ở bảng/danh sách dữ liệu bên dưới.';
+      ? `Biểu đồ nhịp tim, thấp nhất ${chart.low}, cao nhất ${chart.high} nhịp/phút. Từng lần đo nằm ở bảng số đo bên dưới.`
+      : 'Biểu đồ nhịp tim: chưa có lần đo hợp lệ để vẽ.';
 
   return (
     <figure className="measure-chart">
-      <div
-        className="measure-chart__scroll"
-        tabIndex={0}
-        role="group"
-        aria-label="Biểu đồ nhịp tim có thể cuộn ngang. Dùng phím mũi tên trái/phải để xem các mốc thời gian; bảng dữ liệu bên dưới liệt kê từng lần đo."
-      >
-        <svg
-          className="measure-chart__svg"
-          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          role="img"
-          aria-label={ariaLabel}
-        >
-          {/* Khoảng thiếu dữ liệu */}
-          {gapRects.map((rect) => (
+      <div className="measure-chart__frame" ref={frame}>
+        <svg className="measure-chart__svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+          {chart.missing.map((gap) => (
             <rect
-              key={rect.key}
-              x={rect.x}
+              key={`${gap.x}-${gap.width}`}
+              x={gap.x}
               y={MARGIN.top}
-              width={rect.width}
+              width={gap.width}
               height={plotHeight}
               className="measure-chart__gap"
             />
           ))}
-
-          {/* Lưới + trục Y */}
-          {yTicks.map((tick) => (
-            <g key={`y-${tick}`}>
+          {[bounds.min, Math.round((bounds.min + bounds.max) / 2), bounds.max].map((tick) => (
+            <g key={tick}>
               <line
                 x1={MARGIN.left}
-                x2={WIDTH - MARGIN.right}
-                y1={yFor(tick)}
-                y2={yFor(tick)}
+                x2={width - MARGIN.right}
+                y1={y(tick)}
+                y2={y(tick)}
                 className="measure-chart__grid"
               />
-              <text
-                x={MARGIN.left - 8}
-                y={yFor(tick) + 4}
-                textAnchor="end"
-                className="measure-chart__tick"
-              >
+              <text x={MARGIN.left - 8} y={y(tick) + 4} textAnchor="end" className="measure-chart__tick">
                 {tick}
               </text>
             </g>
@@ -210,70 +178,46 @@ export const MeasurementChart = memo(function MeasurementChart({
           >
             nhịp/phút
           </text>
-
-          {/* Trục X */}
-          {xTicks.map((tick) => (
+          {chart.xTicks.map((tick) => (
             <text
-              key={tick.t}
-              x={xFor(tick.iso)}
-              y={HEIGHT - 8}
+              key={tick.ratio}
+              x={MARGIN.left + tick.ratio * plotWidth}
+              y={height - 8}
               textAnchor={tick.anchor}
               className="measure-chart__tick"
             >
-              {showDateOnAxis ? formatCompactDateTime(tick.iso) : formatTime(tick.iso)}
+              {tick.label}
             </text>
           ))}
-
-          {/* Đường + điểm dữ liệu */}
-          {areaPoints ? <polygon points={areaPoints} className="measure-chart__area" /> : null}
-          {drawnPoints.length > 1 ? (
-            <polyline points={linePoints} fill="none" className="measure-chart__line" />
-          ) : null}
-          {drawnPoints.length <= 40
-            ? drawnPoints.map((point) => (
-                <circle
-                  key={point.measuredAt}
-                  cx={xFor(point.measuredAt)}
-                  cy={yFor(point.heartRateBpm)}
-                  r={3}
-                  className="measure-chart__dot"
-                >
-                  <title>
-                    {formatCompactDateTime(point.measuredAt)}: {point.heartRateBpm} nhịp/phút
-                  </title>
-                </circle>
-              ))
-            : null}
-
+          {chart.runs.map((run) =>
+            run.single ? (
+              <circle
+                key={run.key}
+                cx={x(middle(run.single))}
+                cy={y(run.single.avgBpm)}
+                r={3}
+                className="measure-chart__dot"
+              />
+            ) : (
+              <g key={run.key}>
+                <polygon points={run.band} className="measure-chart__area" />
+                <polyline points={run.line} fill="none" className="measure-chart__line" />
+              </g>
+            ),
+          )}
           {points.length === 0 ? (
-            <text
-              x={WIDTH / 2}
-              y={HEIGHT / 2}
-              textAnchor="middle"
-              className="measure-chart__empty"
-            >
-              Chưa có mẫu hợp lệ để vẽ biểu đồ
+            <text x={width / 2} y={height / 2} textAnchor="middle" className="measure-chart__empty">
+              Chưa có lần đo nhịp tim hợp lệ
             </text>
           ) : null}
         </svg>
       </div>
       <figcaption className="measure-chart__caption">
-        {points.length === 0 ? (
-          <p className="measure-chart__empty-note">
-            Chưa có mẫu nhịp tim hợp lệ trong khoảng này nên biểu đồ không có đường. Không có
-            điểm nào được nội suy.
-          </p>
-        ) : null}
         <span>
-          {formatDate(range.from)} – {formatDate(range.to)}
-          {gaps.length > 0
-            ? ` · ${gaps.length} khoảng thiếu dữ liệu (ô nền vàng nhạt)`
-            : ''}
-          . Bảng/danh sách dữ liệu bên dưới liệt kê từng lần đo.
+          {formatDate(range.from)} – {formatDate(range.to)}. Đường là nhịp tim trung bình, dải nhạt là
+          thấp nhất đến cao nhất.
+          {gaps.length > 0 ? ' Nền vàng là lúc không có dữ liệu.' : ''}
         </span>
-        <p className="measure-chart__hint">
-          Biểu đồ rộng hơn màn hình: vuốt/scroll ngang trong khung để xem đủ khoảng thời gian.
-        </p>
       </figcaption>
     </figure>
   );

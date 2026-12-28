@@ -20,10 +20,10 @@ describe('LandingPage', () => {
     renderApp('/', () => me401Response());
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Theo dõi sức khỏe người thân' }),
+      screen.getByRole('heading', { level: 1, name: 'Biết người thân ở nhà có ổn không' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Xem dữ liệu thiết bị, xử lý cảnh báo và hỏi trợ lý AI.'),
+      screen.getByText('Xem nhịp tim, nhận cảnh báo té ngã và nhắc thuốc cho ông bà, cha mẹ từ xa.'),
     ).toBeInTheDocument();
 
     const registerLinks = await screen.findAllByRole('link', { name: 'Tạo tài khoản' });
@@ -56,10 +56,9 @@ describe('LandingPage', () => {
     expect(note).toHaveTextContent('không tự gọi cấp cứu');
     expect(note).toHaveTextContent('không thay thế cấp cứu');
 
-    // Sơ đồ chữ thay cho ảnh/hero nhịp tim.
-    expect(document.querySelector('figure.landing-map')).not.toBeNull();
-    expect(screen.getByText('Dữ liệu từ thiết bị tới người hỗ trợ và trợ lý AI.')).toBeInTheDocument();
-    expect(screen.getByText('Người hỗ trợ · Trợ lý AI')).toBeInTheDocument();
+    // Biểu đồ trang chủ là minh họa, phải ghi rõ để không bị hiểu là số đo thật.
+    const preview = document.querySelector('figure.landing-preview') as HTMLElement;
+    expect(within(preview).getByText('Hình minh họa')).toBeInTheDocument();
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.queryByText(/An Nhiên/)).toBeNull();
@@ -72,7 +71,7 @@ describe('LandingPage', () => {
     renderApp('/', () => me401Response());
 
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Theo dõi, cảnh báo và hỏi đáp' }),
+      screen.getByRole('heading', { level: 2, name: 'Ba việc ứng dụng làm giúp bạn' }),
     ).toBeInTheDocument();
     const rows = document.querySelectorAll('.landing-row');
     expect(rows).toHaveLength(3);
@@ -80,10 +79,7 @@ describe('LandingPage', () => {
     expect(document.querySelectorAll('.card')).toHaveLength(0);
     expect(screen.getByRole('heading', { level: 3, name: 'Theo dõi' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Cảnh báo' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Trợ lý AI' })).toBeInTheDocument();
-    expect(screen.getByText('Nhịp tim, vận động và kết nối thiết bị của người thân.')).toBeInTheDocument();
-    expect(screen.getByText('Cảnh báo do hệ thống tạo, không phụ thuộc trợ lý.')).toBeInTheDocument();
-    expect(screen.getByText('Hỏi trợ lý AI về số liệu của người thân.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Trợ lý' })).toBeInTheDocument();
 
     // Copy dài/khối lặp của bản cũ đã bỏ hẳn.
     expect(screen.queryByRole('heading', { name: 'Cách hoạt động' })).toBeNull();

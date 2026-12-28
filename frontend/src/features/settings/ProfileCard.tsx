@@ -68,8 +68,7 @@ export function ProfileCard({ user }: ProfileCardProps) {
           Tên của bạn
         </h2>
         <p className="people-settings-section__lead">
-          Tên này hiển thị ở menu tài khoản và với người thân. Không đổi tên hồ sơ người được
-          theo dõi.
+          Cả nhà thấy tên này.
         </p>
       </div>
       <div className="people-settings-section__body">
@@ -81,7 +80,7 @@ export function ProfileCard({ user }: ProfileCardProps) {
           ) : null}
           {saved ? (
             <Alert tone="success" title="Đã lưu tên hiển thị">
-              Tên mới được dùng ngay ở menu tài khoản và các màn hình của bạn.
+              Cả nhà sẽ thấy tên mới.
             </Alert>
           ) : null}
           <TextField
@@ -98,10 +97,10 @@ export function ProfileCard({ user }: ProfileCardProps) {
             }}
             error={fieldError}
           />
-          <p className="people-meta">Email đăng nhập đã xác thực: {user.email}</p>
+          <p className="people-meta">Email: {user.email}</p>
           <div className="people-form__actions">
             <Button type="submit" disabled={update.isPending}>
-              {update.isPending ? 'Đang lưu…' : 'Lưu tên hiển thị'}
+              {update.isPending ? 'Đang lưu…' : 'Lưu'}
             </Button>
           </div>
         </form>

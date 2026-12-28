@@ -5,11 +5,12 @@ import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { PageHeader } from '../../components/PageHeader';
 import { PageLoader } from '../../components/PageLoader';
-import { formatDateTime, formatDayKey } from '../../lib/format';
+import { formatDateTime, formatDayKey, timeZoneLabel } from '../../lib/format';
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
+import { RequestAccessLink } from '../share/RequestAccessLink';
 import { fetchVisitReport } from './report-api';
 import './report.css';
 
@@ -69,8 +70,8 @@ export function VisitReportPage() {
   });
 
   const backLink = (
-    <Link to="/app/history" className="button button--subtle button--sm report-back">
-      ← Lịch sử đo
+    <Link to="/app/overview" className="button button--subtle button--sm report-back">
+      ← Sức khỏe
     </Link>
   );
 
@@ -78,7 +79,7 @@ export function VisitReportPage() {
     return (
       <div className="stack report-page">
         <PageHeader title="Phiếu theo dõi sức khỏe" breadcrumb={backLink} />
-        <PageLoader label="Đang tải hồ sơ…" />
+        <PageLoader label="Đang tải…" />
       </div>
     );
   }
@@ -88,7 +89,7 @@ export function VisitReportPage() {
       <div className="stack report-page">
         <PageHeader title="Phiếu theo dõi sức khỏe" breadcrumb={backLink} />
         <ErrorState
-          title="Không tải được danh sách hồ sơ"
+          title="Không tải được danh sách người thân"
           message={getApiErrorMessage(subjects.error)}
           onRetry={() => void subjects.refetch()}
           headingLevel={2}
@@ -102,9 +103,9 @@ export function VisitReportPage() {
       <div className="stack report-page">
         <PageHeader title="Phiếu theo dõi sức khỏe" breadcrumb={backLink} />
         <EmptyState
-          title="Chưa có hồ sơ để tạo phiếu"
-          description="Tạo hồ sơ cho người cần theo dõi hoặc chọn hồ sơ ở đầu trang."
-          action={<ButtonLink to="/app/subjects">Tạo hồ sơ</ButtonLink>}
+          title="Chưa có ai để tạo phiếu"
+          description="Thêm người thân trước."
+          action={<ButtonLink to="/app/subjects">Thêm người</ButtonLink>}
         />
       </div>
     );
@@ -115,9 +116,14 @@ export function VisitReportPage() {
       <div className="stack report-page">
         <PageHeader title="Phiếu theo dõi sức khỏe" breadcrumb={backLink} />
         <EmptyState
-          title="Chủ hồ sơ không chia sẻ số đo"
-          description="Bạn chưa được xem số đo của hồ sơ này nên không tạo được phiếu theo dõi. Liên hệ chủ hồ sơ nếu cần."
-          action={<ButtonLink to="/app/history">← Lịch sử đo</ButtonLink>}
+          title="Bạn chưa được xem số đo"
+          description="Cần được xem số đo mới tạo được phiếu."
+          action={
+            <>
+              <RequestAccessLink />
+              <ButtonLink to="/app/overview">← Sức khỏe</ButtonLink>
+            </>
+          }
         />
       </div>
     );
@@ -150,7 +156,7 @@ export function VisitReportPage() {
             report.error,
             'Kiểm tra kết nối với máy chủ và thử lại.',
           )}
-          action={<ButtonLink to="/app/history">← Lịch sử đo</ButtonLink>}
+          action={<ButtonLink to="/app/overview">← Sức khỏe</ButtonLink>}
         />
       </div>
     );
@@ -161,7 +167,7 @@ export function VisitReportPage() {
 
   const hr = data.summary.heartRate;
   const steps = data.summary.steps;
-  const latestIncident = data.incidents.items
+  const latestIncident = data.incidents?.items
     .map((item) => item.detectedAt)
     .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0];
 
@@ -212,23 +218,24 @@ export function VisitReportPage() {
           </h2>
           <dl className="report-metrics">
             <div className="report-metric">
-              <dt>Số mẫu đo</dt>
+              <dt>Số lần đo</dt>
               <dd>{NUMBER_FORMAT.format(data.summary.measurementCount)}</dd>
-              <p className="report-metric__note">{data.summary.daysWithData} ngày có dữ liệu</p>
             </div>
             <div className="report-metric">
-              <dt>Độ phủ dữ liệu</dt>
-              <dd>{DECIMAL_FORMAT.format(data.summary.coveragePercent)}%</dd>
+              <dt>Ngày có đo</dt>
+              <dd>
+                {data.summary.daysWithData}/{data.period.days}
+              </dd>
               <p className="report-metric__note">
-                {data.summary.daysWithData}/{data.period.days} ngày có mẫu
+                {DECIMAL_FORMAT.format(data.summary.coveragePercent)}% số ngày trong kỳ
               </p>
             </div>
             <div className="report-metric">
               <dt>Nhịp tim trung bình</dt>
-              <dd>{hr ? `${Math.round(hr.avg)} bpm` : 'Chưa có dữ liệu'}</dd>
+              <dd>{hr ? `${Math.round(hr.avg)} nhịp/phút` : 'Chưa có dữ liệu'}</dd>
               <p className="report-metric__note">
                 {hr
-                  ? `Thấp nhất ${hr.min} · cao nhất ${hr.max} bpm`
+                  ? `Thấp nhất ${hr.min} · cao nhất ${hr.max} nhịp/phút`
                   : 'Không có mẫu nhịp tim hợp lệ trong kỳ'}
               </p>
             </div>
@@ -237,7 +244,7 @@ export function VisitReportPage() {
               <dd>{steps ? NUMBER_FORMAT.format(steps.total) : 'Chưa có dữ liệu'}</dd>
               <p className="report-metric__note">
                 {steps
-                  ? `Trung bình ${DECIMAL_FORMAT.format(steps.avgPerDay)} bước/ngày`
+                  ? `Trung bình ${NUMBER_FORMAT.format(Math.round(steps.avgPerDay))} bước/ngày, tính trên ${steps.daysObserved} ngày có đo`
                   : 'Không có dữ liệu bước trong kỳ'}
               </p>
             </div>
@@ -267,25 +274,34 @@ export function VisitReportPage() {
             <h2 id="report-incidents-heading" className="report-section__title">
               Cảnh báo ngã / SOS
             </h2>
-            <dl className="report-facts">
-              <div>
-                <dt>Ngã</dt>
-                <dd>{data.incidents.falls}</dd>
-              </div>
-              <div>
-                <dt>SOS</dt>
-                <dd>{data.incidents.sos}</dd>
-              </div>
-              <div>
-                <dt>Đang mở</dt>
-                <dd>{data.incidents.open}</dd>
-              </div>
-            </dl>
-            <p className="report-note">
-              {latestIncident
-                ? `Mốc gần nhất: ${formatDateTime(latestIncident)}.`
-                : 'Không ghi nhận cảnh báo ngã/SOS trong kỳ.'}
-            </p>
+            {data.incidents ? (
+              <>
+                <dl className="report-facts">
+                  <div>
+                    <dt>Nghi ngã</dt>
+                    <dd>{data.incidents.falls}</dd>
+                  </div>
+                  <div>
+                    <dt>SOS</dt>
+                    <dd>{data.incidents.sos}</dd>
+                  </div>
+                  <div>
+                    <dt>Đang mở</dt>
+                    <dd>{data.incidents.open}</dd>
+                  </div>
+                </dl>
+                <p className="report-note">
+                  {latestIncident
+                    ? `Mốc gần nhất: ${formatDateTime(latestIncident)}.`
+                    : 'Không ghi nhận cảnh báo ngã/SOS trong kỳ.'}
+                </p>
+              </>
+            ) : (
+              <p className="report-note">
+                Không có trong phiếu này vì người quản lý chưa chia sẻ cảnh báo với bạn. Để có đủ thông
+                tin đi khám, hãy nhờ người quản lý in phiếu.
+              </p>
+            )}
           </section>
         </div>
 
@@ -315,7 +331,7 @@ export function VisitReportPage() {
         <footer className="report-sheet__foot">
           <p>{data.disclaimer}</p>
           <p className="report-sheet__stamp">
-            Xuất lúc {formatDateTime(data.generatedAt)} · {data.subject.timezone}
+            Xuất lúc {formatDateTime(data.generatedAt)} · {timeZoneLabel(data.subject.timezone)}
           </p>
         </footer>
       </article>

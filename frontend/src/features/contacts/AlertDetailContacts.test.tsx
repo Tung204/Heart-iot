@@ -120,7 +120,7 @@ describe('AlertDetailPage — liên hệ khẩn cấp', () => {
     );
 
     // Nội dung cảnh báo vẫn hiển thị đầy đủ.
-    expect(await screen.findByText('Diễn biến sự kiện')).toBeInTheDocument();
+    expect(await screen.findByText('Diễn biến')).toBeInTheDocument();
     expect(screen.getByText('Nghi ngã')).toBeInTheDocument();
     expect(screen.queryByText('Liên hệ khẩn cấp')).not.toBeInTheDocument();
   });
@@ -136,7 +136,7 @@ describe('AlertDetailPage — liên hệ khẩn cấp', () => {
       ),
     );
 
-    expect(await screen.findByText('Diễn biến sự kiện')).toBeInTheDocument();
+    expect(await screen.findByText('Diễn biến')).toBeInTheDocument();
     expect(screen.queryByText('Liên hệ khẩn cấp')).not.toBeInTheDocument();
     expect(
       fetchMock.mock.calls.filter(([url]) => String(url).includes('/emergency-contacts')),
@@ -169,7 +169,7 @@ describe('AlertDetailPage — liên hệ khẩn cấp', () => {
     expect(await screen.findByText('Liên hệ khẩn cấp')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Chưa có liên hệ khẩn cấp. Thêm ngay để người thân có thể gọi khi nhận cảnh báo.',
+        'Chưa có số nào để gọi khi có cảnh báo.',
       ),
     ).toBeInTheDocument();
     const link = screen.getByRole('link', { name: 'Thêm liên hệ khẩn cấp' });

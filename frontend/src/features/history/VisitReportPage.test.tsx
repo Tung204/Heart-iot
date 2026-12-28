@@ -43,11 +43,12 @@ describe('VisitReportPage — phiếu đi khám', () => {
     expect(sheet.getByText('Dữ liệu mô phỏng')).toBeInTheDocument();
 
     expect(sheet.getByText('1.681')).toBeInTheDocument();
-    expect(sheet.getByText('23,3%')).toBeInTheDocument();
-    expect(sheet.getByText('68 bpm')).toBeInTheDocument();
-    expect(sheet.getByText('Thấp nhất 59 · cao nhất 77 bpm')).toBeInTheDocument();
+    expect(sheet.getByText('7/30')).toBeInTheDocument();
+    expect(sheet.getByText('23,3% số ngày trong kỳ')).toBeInTheDocument();
+    expect(sheet.getByText('68 nhịp/phút')).toBeInTheDocument();
+    expect(sheet.getByText('Thấp nhất 59 · cao nhất 77 nhịp/phút')).toBeInTheDocument();
     expect(sheet.getByText('5.056')).toBeInTheDocument();
-    expect(sheet.getByText('Trung bình 168,5 bước/ngày')).toBeInTheDocument();
+    expect(sheet.getByText('Trung bình 722 bước/ngày, tính trên 7 ngày có đo')).toBeInTheDocument();
 
     expect(sheet.getByRole('heading', { name: 'Khoảng thiếu dữ liệu' })).toBeInTheDocument();
     expect(sheet.getAllByText(/564 giờ/).length).toBeGreaterThan(0);
@@ -64,6 +65,14 @@ describe('VisitReportPage — phiếu đi khám', () => {
     ).toBeInTheDocument();
     expect(sheet.queryByText(/2026-\d{2}-\d{2}/)).not.toBeInTheDocument();
     expect(sheet.getByText(VISIT_REPORT.disclaimer)).toBeInTheDocument();
+  });
+
+  it('chưa được chia sẻ cảnh báo thì phiếu nói rõ, không ghi 0 lần ngã', async () => {
+    renderApp(REPORT_PATH, reportHandler(() => mockResponse({ ...VISIT_REPORT, incidents: null })));
+    const sheet = within(await screen.findByRole('article'));
+    expect(sheet.getByText(/người quản lý chưa chia sẻ cảnh báo với bạn/)).toBeInTheDocument();
+    expect(sheet.queryByText('Nghi ngã')).not.toBeInTheDocument();
+    expect(sheet.queryByText(/Không ghi nhận cảnh báo/)).not.toBeInTheDocument();
   });
 
   it('nút In / Lưu PDF gọi window.print', async () => {
@@ -83,7 +92,7 @@ describe('VisitReportPage — phiếu đi khám', () => {
       reportHandler(() =>
         mockResponse(
           errorEnvelope(
-            'Chủ hồ sơ không chia sẻ số đo cho tài khoản này.',
+            'Bạn chưa được xem số đo cho tài khoản này.',
             'FORBIDDEN',
           ),
           403,
@@ -93,10 +102,10 @@ describe('VisitReportPage — phiếu đi khám', () => {
 
     expect(await screen.findByText('Bạn không có quyền xem phiếu này')).toBeInTheDocument();
     expect(
-      screen.getByText('Chủ hồ sơ không chia sẻ số đo cho tài khoản này.'),
+      screen.getByText('Bạn chưa được xem số đo cho tài khoản này.'),
     ).toBeInTheDocument();
-    for (const link of screen.getAllByRole('link', { name: '← Lịch sử đo' })) {
-      expect(link).toHaveAttribute('href', '/app/history');
+    for (const link of screen.getAllByRole('link', { name: '← Sức khỏe' })) {
+      expect(link).toHaveAttribute('href', '/app/overview');
     }
   });
 

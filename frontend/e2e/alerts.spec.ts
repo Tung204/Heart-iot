@@ -163,47 +163,23 @@ test('danh sách cảnh báo hiển thị cảnh báo đang mở và đi tới c
   await page.goto('/app/alerts');
 
   await expect(page.getByRole('heading', { level: 1, name: 'Cảnh báo' })).toBeVisible();
-  await expect(page.getByText('Nghi ngã — cần chú ý')).toBeVisible();
-  await expect(page.getByText('chưa có người xác nhận')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Nghi ngã' })).toBeVisible();
+  await expect(page.getByText('chưa ai nhận hỗ trợ')).toBeVisible();
 
-  await page.getByRole('link', { name: /Nghi ngã — cần chú ý/ }).click();
+  await page.getByRole('link', { name: 'Nghi ngã' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /Nghi ngã/ })).toBeVisible();
-  await expect(page.getByText('Diễn biến sự kiện')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Diễn biến' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tôi đang hỗ trợ' })).toBeVisible();
 });
 
-test('Sức khỏe hiển thị cảnh báo mở và đường dẫn về Hôm nay/lịch sử', async ({ page }) => {
+test('Sức khỏe là một trang: ô số, biểu đồ và phiếu đi khám; đường dẫn lịch sử cũ vẫn mở đúng', async ({ page }) => {
   await mockApi(page);
-  await page.goto('/app/overview');
+  await page.goto('/app/history?days=7');
 
-  await expect(page).toHaveURL(/\/app\/overview$/);
+  await expect(page).toHaveURL(/\/app\/overview\?days=7$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Sức khỏe' })).toBeVisible();
-  // v7 render breadcrumb của PageHeader thành link trực tiếp, không bọc trong
-  // <nav aria-label="Đường dẫn"> như v6; giữ kiểm đường về Hôm nay.
-  const backToToday = page.getByRole('link', { name: '← Hôm nay' });
-  await expect(backToToday).toBeVisible();
-  await expect(backToToday).toHaveAttribute('href', '/app');
-
-  await expect(page.getByRole('heading', { name: 'Cảnh báo đang mở' })).toBeVisible();
-  await expect(page.getByText('1 cần chú ý')).toBeVisible();
-  await expect(page.getByText('chưa có người xác nhận')).toBeVisible();
-  await expect(page.getByRole('link', { name: /Nghi ngã — cần chú ý/ })).toHaveAttribute(
-    'href',
-    `/app/alerts/${INCIDENT.id}`,
-  );
-  await expect(page.getByRole('link', { name: 'Xem tất cả cảnh báo →' })).toHaveAttribute(
-    'href',
-    '/app/alerts',
-  );
-
-  // Vùng tổng hợp hôm nay vẫn có số liệu và lối sang lịch sử đo.
-  await expect(page.getByRole('heading', { name: 'Tổng hợp hôm nay' })).toBeVisible();
-  await expect(page.getByText('73 bpm')).toBeVisible();
-  await expect(page.getByText('3210 bước')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Xem lịch sử và biểu đồ →' })).toHaveAttribute(
-    'href',
-    '/app/history',
-  );
+  await expect(page.getByRole('button', { name: '7 ngày' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('link', { name: 'Phiếu đi khám' })).toHaveAttribute('href', /\/app\/history\/report\?/);
 
   // Nav đầu tiên của khung là Hôm nay và trỏ về /app.
   await expect(

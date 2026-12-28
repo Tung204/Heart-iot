@@ -35,7 +35,7 @@ export function EmergencyContactCard({
         {isOwner ? (
           <>
             <p className="field__hint">
-              Chưa có liên hệ khẩn cấp. Thêm ngay để người thân có thể gọi khi nhận cảnh báo.
+              Chưa có số nào để gọi khi có cảnh báo.
             </p>
             <ButtonLink
               to={`/app/subjects/${subjectId}/share`}
@@ -46,7 +46,7 @@ export function EmergencyContactCard({
             </ButtonLink>
           </>
         ) : (
-          <p className="field__hint">Chủ hồ sơ chưa thêm liên hệ khẩn cấp.</p>
+          <p className="field__hint">Chưa có số nào.</p>
         )}
       </Card>
     );
@@ -60,7 +60,6 @@ export function EmergencyContactCard({
     <Card title="Liên hệ khẩn cấp">
       <div className="contact-primary">
         <div className="contact-primary__main">
-          <p className="people-meta">Liên hệ chính</p>
           <p className="contact-primary__name">{primary.name}</p>
           <p className="people-meta">
             {primary.relationship} · {primary.phone}

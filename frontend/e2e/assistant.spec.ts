@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// E2E cho màn Hôm nay (v4) — mock API bằng page.route, không cần API thật.
-// `/app` là Hôm nay: trạng thái + ô hỏi; `/app/overview` là Sức khỏe.
+// E2E cho Hôm nay và Trợ lý — mock API bằng page.route, không cần API thật.
+// `/app` là Hôm nay; `/app/assistant` là Trợ lý; `/app/overview` là Sức khỏe.
 
 const USER = {
   id: '0f1d2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b',
@@ -38,15 +38,15 @@ const SUMMARY = {
   status: 'degraded',
   provider: 'template',
   model: null,
-  headline: 'Dữ liệu theo dõi 2026-11-07–2026-11-14: 120 mẫu đo, nhịp tim trung bình 75 bpm.',
+  headline: 'Dữ liệu theo dõi 2026-11-07–2026-11-14: 120 mẫu đo, nhịp tim trung bình 75 nhịp/phút.',
   sections: [
     {
       kind: 'measurements',
       title: 'Số đo',
-      body: 'Có 120 mẫu đo. Nhịp tim hợp lệ: 118 mẫu, trung bình 75 bpm.',
+      body: 'Có 120 mẫu đo. Nhịp tim hợp lệ: 118 mẫu, trung bình 75 nhịp/phút.',
       facts: [
         { label: 'Trung bình', value: 75, unit: 'bpm' },
-        { label: 'Số mẫu đo', value: 120, unit: 'mẫu' },
+        { label: 'Số lần đo', value: 120, unit: 'mẫu' },
         { label: 'Cảnh báo đang mở', value: 1, unit: 'cảnh báo' },
         { label: 'Pin gần nhất', value: 85, unit: '%' },
       ],
@@ -157,54 +157,88 @@ async function mockApi(page: Page) {
   });
 }
 
-test('/app là Hôm nay: trạng thái cảnh báo, ô hỏi, không còn bối cảnh v3', async ({ page }) => {
+/** Nhịp tim đã gộp ô 5 phút, 00:00–00:25 hôm nay theo giờ Việt Nam. */
+function todayPoints() {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+  return [0, 5, 10, 15, 20].map((minute, index) => {
+    const from = new Date(`${day}T00:00:00+07:00`).getTime() + minute * 60_000;
+    return {
+      from: new Date(from).toISOString(),
+      to: new Date(from + 5 * 60_000).toISOString(),
+      avgBpm: 60 + index,
+      minBpm: 58 + index,
+      maxBpm: 62 + index,
+      validSamples: 1,
+    };
+  });
+}
+
+test('/app là Hôm nay: cảnh báo đứng đầu, nhịp tim và trục 24 giờ', async ({ page }) => {
   await mockApi(page);
+  await page.route('**/api/v1/subjects/*/measurements/series?**', (route) =>
+    route.fulfill({
+      json: {
+        bucketSeconds: 300,
+        points: todayPoints(),
+        source: 'device',
+        coverage: {
+          from: '2026-11-14T00:00:00.000Z',
+          to: '2026-11-14T01:00:00.000Z',
+          expectedIntervalSeconds: 300,
+          observedCount: 5,
+          expectedCount: 5,
+          percent: 100,
+        },
+        gaps: [],
+        excludedUnsyncedCount: 0,
+      },
+    }),
+  );
   await page.goto('/app');
 
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Hôm nay' })).toBeVisible();
 
-  // Thẻ trạng thái lấy từ cảnh báo đang mở, có lối sang danh sách cảnh báo.
   const status = page.getByRole('region', { name: 'Trạng thái hôm nay' });
   await expect(status).toContainText('Nghi ngã lúc');
-  await expect(status).toContainText('1 cảnh báo đang mở.');
+  await expect(status).toContainText('Chưa ai nhận. Hãy gọi kiểm tra ngay.');
   await expect(status.getByRole('link', { name: 'Xem cảnh báo' })).toHaveAttribute(
     'href',
     '/app/alerts',
   );
 
-  // Màn Hôm nay v4 không còn tóm tắt 7 ngày/bối cảnh của trợ lý v3.
-  await expect(page.getByText('Tóm tắt theo mẫu')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Bối cảnh' })).toHaveCount(0);
-  await expect(page.getByText(/Độ phủ/)).toHaveCount(0);
-  await expect(page.getByText(/bản tin/i)).toHaveCount(0);
+  const heart = page.getByRole('region', { name: 'Nhịp tim' });
+  const chart = heart.getByRole('img', { name: 'Nhịp tim từ 00:00 đến 00:20, 5 lần đo hợp lệ.' });
+  await expect(chart).toBeVisible();
+  // Rê chuột gần mốc 00:00 hiện đúng giá trị của lần đo gần nhất.
+  await chart.hover({ position: { x: 1, y: 40 } });
+  await expect(heart.getByText('60 nhịp/phút · 00:00')).toBeVisible();
 
-  // Ô hỏi + gợi ý ngắn; hội thoại chỉ xuất hiện sau câu hỏi đầu tiên.
-  await expect(page.getByLabel(/^Câu hỏi/)).toBeVisible();
-  const send = page.getByRole('button', { name: 'Gửi câu hỏi' });
-  await expect(send).toBeEnabled();
-  await expect(send).toHaveText('Gửi');
-  // v7 đổi nhãn gợi ý theo design-system §5.4: gợi ý nêu phạm vi câu hỏi
-  // ("Nhịp tim tuần này") thay cho nhãn ngắn v6 "Nhịp tim?"; bấm chỉ điền câu hỏi,
-  // không tự gửi nên hội thoại vẫn chưa xuất hiện.
-  const suggestion = page.getByRole('button', { name: 'Nhịp tim tuần này' });
-  await expect(suggestion).toBeVisible();
-  await expect(page.getByLabel(/^Câu hỏi/)).toHaveValue('');
-  await suggestion.click();
-  await expect(page.getByLabel(/^Câu hỏi/)).toHaveValue('Nhịp tim tuần này thế nào?');
-  await expect(page.getByRole('log')).toHaveCount(0);
-
-  // Lối sang Sức khỏe 7 ngày và ghi chú giới hạn của màn Hôm nay.
-  await expect(page.getByRole('link', { name: 'Sức khỏe 7 ngày →' })).toHaveAttribute(
+  await expect(heart.getByRole('link', { name: 'Xem 7 ngày' })).toHaveAttribute(
     'href',
     '/app/overview',
   );
-  await expect(page.getByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveCount(1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
+});
+
+test('Hôm nay → câu hỏi gợi ý mở Trợ lý với ô đã điền, chưa tự gửi', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/app');
+
+  await page.getByRole('link', { name: 'Nhịp tim 7 ngày qua thế nào?' }).click();
+  await expect(page).toHaveURL(/\/app\/assistant\?q=/);
+  await expect(page.getByLabel(/^Câu hỏi/)).toHaveValue('Nhịp tim 7 ngày qua thế nào?');
+  await expect(page.getByRole('log')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Gửi câu hỏi' }).click();
+  await expect(page.getByText('Câu trả lời số 1.')).toBeVisible();
 });
 
 test('hỏi hai câu → hai câu trả lời nối tiếp, câu đầu vẫn còn', async ({ page }) => {
   await mockApi(page);
-  await page.goto('/app');
+  await page.goto('/app/assistant');
+  await page.getByRole('button', { name: 'Hỏi dữ liệu' }).click();
 
   const composer = page.getByLabel(/^Câu hỏi/);
   await composer.fill('Nhịp tim tuần này thế nào?');

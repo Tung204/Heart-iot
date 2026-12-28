@@ -91,7 +91,7 @@ export function PasswordCard() {
           Mật khẩu
         </h2>
         <p className="people-settings-section__lead">
-          Đổi khi bạn nghi ngờ có người biết mật khẩu cũ. Phiên trên thiết bị này vẫn giữ nguyên.
+          Đổi khi nghi có người khác biết.
         </p>
       </div>
       <div className="people-settings-section__body">
@@ -103,7 +103,7 @@ export function PasswordCard() {
           ) : null}
           {saved ? (
             <Alert tone="success" title="Đã đổi mật khẩu">
-              Bạn vẫn đang đăng nhập trên thiết bị này. Các phiên đăng nhập khác đã bị thu hồi.
+              Các máy khác đã bị đăng xuất.
             </Alert>
           ) : null}
           <TextField

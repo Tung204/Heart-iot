@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   errorEnvelope,
@@ -105,26 +105,26 @@ describe('SharePage — quyền xem số đo tách khỏi quyền nhận cảnh 
     await openInviteForm(user);
     const measureCheckbox = await screen.findByRole(
       'checkbox',
-      { name: 'Cho phép xem số đo và lịch sử' },
+      { name: 'Xem số đo' },
       { timeout: 5000 },
     );
     expect(measureCheckbox).toBeChecked();
     // Hint nói rõ phạm vi dữ liệu, gồm CSV — không chỉ email/hạn lời mời.
     expect(
-      screen.getByText(/Gồm nhịp tim, số bước chân, lịch sử đo và tệp CSV/),
+      screen.getByText(/không thấy nhịp tim, bước chân/),
     ).toBeInTheDocument();
 
-    const historyDays = screen.getByLabelText('Số ngày lịch sử được xem') as HTMLInputElement;
+    const historyDays = screen.getByLabelText('Xem được mấy ngày gần nhất') as HTMLInputElement;
     expect(historyDays).toBeEnabled();
 
     await user.click(measureCheckbox);
     expect(measureCheckbox).not.toBeChecked();
     expect(historyDays).toBeDisabled();
     expect(
-      screen.getByText('Không áp dụng vì bạn không chia sẻ số đo và lịch sử.'),
+      screen.getByText('Cần bật xem số đo.'),
     ).toBeInTheDocument();
     // Tóm tắt AI đọc dữ liệu đo → không cho bật khi quyền số đo đang tắt.
-    expect(screen.getByRole('checkbox', { name: /Xem tóm tắt AI/ })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: /Hỏi trợ lý/ })).toBeDisabled();
 
     await user.type(screen.getByLabelText(/Email người được mời/), 'chi.hoa@example.test');
     await user.click(screen.getByRole('button', { name: 'Tạo lời mời' }));
@@ -161,7 +161,7 @@ describe('SharePage — quyền xem số đo tách khỏi quyền nhận cảnh 
     renderApp(`/app/subjects/${CAREGIVER_SUBJECT.id}/share`, handler);
 
     expect(
-      await screen.findByText('Chỉ chủ hồ sơ quản lý chia sẻ', {}, { timeout: 5000 }),
+      await screen.findByRole('heading', { name: 'Quyền của bạn' }, { timeout: 5000 }),
     ).toBeInTheDocument();
     await waitFor(() => expect(calls.some((call) => call.endsWith('/subjects'))).toBe(true));
     expect(calls.filter((call) => call.includes('/invitations'))).toHaveLength(0);
@@ -182,11 +182,219 @@ describe('SharePage — quyền xem số đo tách khỏi quyền nhận cảnh 
       expect(document.querySelector('.share-created__url')?.textContent ?? '').toContain(token),
     );
     expect(
-      screen.getByText(/Đường dẫn và mã chỉ hiển thị đúng một lần này/),
+      screen.getByText(/Chỉ hiện một lần/),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Ẩn đường dẫn và mã' }));
+    await user.click(screen.getByRole('button', { name: 'Đã gửi, ẩn đi' }));
     expect(document.querySelector('.share-created__url')).toBeNull();
     expect(screen.queryByText('Đã tạo lời mời')).not.toBeInTheDocument();
+  });
+});
+
+describe('SharePage — sửa quyền tại chỗ', () => {
+  function editHandler(patches: unknown[], respond?: () => Response): FetchHandler {
+    const base = shareHandler(() => undefined);
+    let link: object = { ...CARE_LINK, permissions: { ...CARE_LINK.permissions, canViewMeasurements: true } };
+    return (url, init) => {
+      const u = String(url);
+      if (!u.includes('/care-links')) return base(url, init);
+      if (init?.method !== 'PATCH') return mockResponse({ items: [link] });
+      const body = JSON.parse(String(init.body)) as { permissions: object };
+      patches.push({ url: u, body });
+      if (respond) return respond();
+      link = { ...link, permissions: body.permissions };
+      return mockResponse(link);
+    };
+  }
+
+  it('sửa rồi lưu: gửi đủ bộ quyền, danh sách đổi theo, focus về nút Sửa quyền', async () => {
+    const patches: Array<{ url: string; body: { permissions: object } }> = [];
+    const user = userEvent.setup();
+    renderApp(SHARE_PATH, editHandler(patches));
+
+    const trigger = await screen.findByRole('button', { name: 'Sửa quyền của Chị Hoa' }, { timeout: 5000 });
+    await user.click(trigger);
+    const form = within(screen.getByRole('form', { name: 'Sửa quyền của Chị Hoa' }));
+    // Chưa đổi gì thì chưa lưu được.
+    expect(form.getByRole('button', { name: 'Lưu quyền' })).toBeDisabled();
+    expect(form.getByText(/vẫn không xem được dữ liệu trước/)).toBeInTheDocument();
+
+    await user.click(form.getByRole('checkbox', { name: 'Nhận cảnh báo' }));
+    expect(form.getByText(/sẽ không được báo khi có ngã hoặc SOS nữa/)).toBeInTheDocument();
+    // Không nhận cảnh báo thì hai quyền xử lý cảnh báo tắt theo.
+    expect(form.getByRole('checkbox', { name: 'Nhận hỗ trợ' })).not.toBeChecked();
+    expect(form.getByRole('checkbox', { name: 'Nhận hỗ trợ' })).toBeDisabled();
+    await user.click(form.getByRole('button', { name: 'Lưu quyền' }));
+
+    expect(await screen.findByText('Đã lưu quyền mới.')).toBeInTheDocument();
+    expect(patches).toHaveLength(1);
+    expect(patches[0]!.url).toContain(`/subjects/${SUBJECT.id}/care-links/${CARE_LINK.id}`);
+    expect(patches[0]!.body.permissions).toEqual({
+      historyDays: 30,
+      canReceiveAlerts: false,
+      canAcknowledge: false,
+      canResolve: false,
+      canViewAi: false,
+      canViewMeasurements: true,
+    });
+    expect(screen.getByText(/không nhận cảnh báo/)).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Sửa quyền của Chị Hoa' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('số ngày sai thì báo tại ô, không gửi; Escape đóng form', async () => {
+    const patches: unknown[] = [];
+    const user = userEvent.setup();
+    renderApp(SHARE_PATH, editHandler(patches));
+    await user.click(await screen.findByRole('button', { name: 'Sửa quyền của Chị Hoa' }, { timeout: 5000 }));
+    const days = screen.getByLabelText('Xem được mấy ngày gần nhất');
+    await user.clear(days);
+    await user.click(screen.getByRole('button', { name: 'Lưu quyền' }));
+    expect(screen.getByText('Số ngày lịch sử phải là số nguyên từ 1 đến 3650.')).toBeInTheDocument();
+    expect(patches).toHaveLength(0);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('form', { name: 'Sửa quyền của Chị Hoa' })).not.toBeInTheDocument();
+  });
+
+  it('lời mời đang chờ cũng sửa được; vừa được chấp nhận thì nói rõ, không mất lỗi', async () => {
+    let invitation = {
+      id: '6f7d8a9b-0c1d-4e2f-9a3b-4c5d6e7f8a9b',
+      subjectId: SUBJECT.id,
+      email: 'em.lan@example.test',
+      permissions: CARE_LINK.permissions as object,
+      status: 'pending',
+      createdAt: '2026-11-15T00:00:00.000Z',
+      expiresAt: '2026-11-18T00:00:00.000Z',
+      acceptedAt: null as string | null,
+      revokedAt: null,
+    };
+    const old = { ...invitation, id: '7f7d8a9b-0c1d-4e2f-9a3b-4c5d6e7f8a9b', email: 'cu@example.test', status: 'expired' };
+    let reject = false;
+    const base = shareHandler(() => undefined);
+    const user = userEvent.setup();
+    renderApp(SHARE_PATH, (url, init) => {
+      const u = String(url);
+      if (!u.includes('/invitations')) return base(url, init);
+      if (init?.method !== 'PATCH') return mockResponse({ items: [invitation, old] });
+      expect(u).toContain(`/invitations/${invitation.id}`);
+      if (reject) {
+        invitation = { ...invitation, status: 'accepted', acceptedAt: '2026-11-16T00:00:00.000Z' };
+        return mockResponse(errorEnvelope('Người này đã chấp nhận lời mời.', 'CONFLICT'), 409);
+      }
+      const body = JSON.parse(String(init.body)) as { permissions: object };
+      invitation = { ...invitation, permissions: body.permissions };
+      return mockResponse(invitation);
+    });
+
+    const name = 'Sửa quyền trong lời mời gửi em.lan@example.test';
+    await user.click(await screen.findByRole('button', { name }, { timeout: 5000 }));
+    // Lời mời đã hết hạn thì không có nút sửa.
+    expect(screen.queryByRole('button', { name: /cu@example\.test/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Đường dẫn đã gửi vẫn dùng được/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Đóng cảnh báo' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu quyền' }));
+    expect(await screen.findByText('Đã lưu quyền mới.')).toBeInTheDocument();
+    expect(invitation.permissions).toMatchObject({ canResolve: true });
+
+    reject = true;
+    await user.click(screen.getByRole('button', { name }));
+    await user.click(screen.getByRole('checkbox', { name: 'Đóng cảnh báo' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu quyền' }));
+    expect(await screen.findByText('Người này đã chấp nhận lời mời.')).toBeInTheDocument();
+    expect(screen.getByText('Đã chấp nhận')).toBeInTheDocument();
+  });
+
+  it('hủy lời mời: hỏi lại trước, xong thì ẩn luôn đường dẫn vừa tạo; muộn quá thì nói lý do', async () => {
+    const calls: string[] = [];
+    let items: Array<Record<string, unknown>> = [];
+    let accepted = false;
+    const base = shareHandler(() => undefined);
+    const user = userEvent.setup();
+    renderApp(SHARE_PATH, async (url, init) => {
+      const u = String(url);
+      if (!u.includes('/invitations')) return base(url, init);
+      if (init?.method === 'POST') {
+        const created = await base(url, init);
+        items = [(JSON.parse(await created.text()) as { invitation: Record<string, unknown> }).invitation];
+        return created;
+      }
+      if (init?.method === 'DELETE') {
+        calls.push(u);
+        const patch = accepted
+          ? { status: 'accepted', acceptedAt: '2026-11-16T00:00:00.000Z' }
+          : { status: 'revoked', revokedAt: '2026-11-16T00:00:00.000Z' };
+        items = items.map((item) => ({ ...item, ...patch }));
+        return accepted
+          ? mockResponse(errorEnvelope('Người này đã chấp nhận lời mời.', 'CONFLICT'), 409)
+          : mockResponse(null, 204);
+      }
+      return mockResponse({ items });
+    });
+
+    const create = async () => {
+      await user.type(screen.getByLabelText(/Email người được mời/), 'em.lan@example.test');
+      await user.click(screen.getByRole('button', { name: 'Tạo lời mời' }));
+      expect(await screen.findByText('Đã tạo lời mời')).toBeInTheDocument();
+    };
+    const name = 'Hủy lời mời gửi em.lan@example.test';
+    await openInviteForm(user);
+    await create();
+
+    await user.click(await screen.findByRole('button', { name }));
+    expect(screen.getByText(/mất hiệu lực ngay/)).toBeInTheDocument();
+    const keep = screen.getByRole('button', { name: 'Giữ lời mời' });
+    expect(keep).toHaveFocus();
+    await user.click(keep);
+    expect(screen.getByRole('button', { name })).toHaveFocus();
+    expect(calls).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận hủy lời mời' }));
+    expect(await screen.findByText('Đã hủy lời mời. Đường dẫn đã gửi không còn dùng được.')).toBeInTheDocument();
+    expect(await screen.findByText('Đã hủy')).toBeInTheDocument();
+    expect(calls).toHaveLength(1);
+    // Đường dẫn vừa tạo không nằm lại trên màn hình để gửi nhầm.
+    expect(screen.queryByText('Đã tạo lời mời')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+
+    accepted = true;
+    await create();
+    await user.click(await screen.findByRole('button', { name }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận hủy lời mời' }));
+    expect(await screen.findByText('Người này đã chấp nhận lời mời.')).toBeInTheDocument();
+    expect(await screen.findByText('Đã chấp nhận')).toBeInTheDocument();
+  }, 15_000);
+
+  it('thu hồi quyền dùng chung bước xác nhận: Escape hủy, lỗi hiện ngay trong dòng', async () => {
+    const base = shareHandler(() => undefined);
+    const user = userEvent.setup();
+    renderApp(SHARE_PATH, (url, init) =>
+      init?.method === 'DELETE'
+        ? mockResponse(errorEnvelope('Máy chủ đang bận.', 'INTERNAL'), 500)
+        : base(url, init),
+    );
+    const name = 'Thu hồi quyền của Chị Hoa';
+    await user.click(await screen.findByRole('button', { name }, { timeout: 5000 }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận thu hồi' }));
+    const row = screen.getByText('Chị Hoa', { selector: '.people-row__name' }).closest('li')!;
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Máy chủ đang bận.');
+  });
+
+  it('máy chủ từ chối thì giữ form và nói lý do', async () => {
+    const user = userEvent.setup();
+    renderApp(
+      SHARE_PATH,
+      editHandler([], () =>
+        mockResponse(errorEnvelope('Không tìm thấy liên kết chia sẻ đang hiệu lực.', 'NOT_FOUND'), 404),
+      ),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Sửa quyền của Chị Hoa' }, { timeout: 5000 }));
+    await user.click(screen.getByRole('checkbox', { name: 'Đóng cảnh báo' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu quyền' }));
+    expect(await screen.findByText('Chưa lưu được quyền')).toBeInTheDocument();
+    expect(screen.getByText('Không tìm thấy liên kết chia sẻ đang hiệu lực.')).toBeInTheDocument();
   });
 });

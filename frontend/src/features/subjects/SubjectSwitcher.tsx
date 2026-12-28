@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import type { SubjectSummary } from '@heart-iot/contracts/subjects';
 import { isNotFoundError } from '../../lib/api';
 import type { ContextScope } from '../../app/routeScope';
@@ -20,7 +19,7 @@ const CONTEXT_LABEL = 'Người được theo dõi';
 
 function RoleChip({ role }: { role?: 'owner' | 'caregiver' }) {
   if (role !== 'caregiver') return null;
-  return <span className="subject-context__role">Người thân</span>;
+  return <span className="subject-context__role">Bạn xem cùng</span>;
 }
 
 function PinnedContext({
@@ -32,9 +31,11 @@ function PinnedContext({
 }) {
   return (
     <div className={`subject-context${className ? ` ${className}` : ''}`} role="group" aria-label={CONTEXT_LABEL}>
-      <span className="subject-context__label">{'Theo dõi: '}</span>
-      <span className="subject-context__name">{subject.displayName}</span>
-      <RoleChip role={subject.role} />
+      <span className="subject-context__who">
+        <span className="subject-context__label">Đang theo dõi</span>{' '}
+        <span className="subject-context__name">{subject.displayName}</span>
+        <RoleChip role={subject.role} />
+      </span>
     </div>
   );
 }
@@ -69,7 +70,7 @@ function SelectedContextLine({ className }: { className?: string }) {
   if (subjects.isPending) {
     return (
       <p className={`subject-context subject-context--muted${className ? ` ${className}` : ''}`} role="status" aria-busy="true">
-        Đang tải hồ sơ…
+        Đang tải…
       </p>
     );
   }
@@ -85,7 +86,7 @@ function SelectedContextLine({ className }: { className?: string }) {
     }
     return (
       <p className={`subject-context subject-context--muted${className ? ` ${className}` : ''}`}>
-        Không tải được danh sách hồ sơ.{' '}
+        Không tải được danh sách người thân.{' '}
         <button
           type="button"
           className="subject-context__retry"
@@ -100,10 +101,7 @@ function SelectedContextLine({ className }: { className?: string }) {
   if (items.length === 0) {
     return (
       <p className={`subject-context subject-context--muted${className ? ` ${className}` : ''}`}>
-        Chưa có hồ sơ nào.{' '}
-        <Link className="subject-context__link" to="/app/subjects">
-          Tạo hồ sơ
-        </Link>
+        Chưa có ai để theo dõi
       </p>
     );
   }
@@ -111,9 +109,11 @@ function SelectedContextLine({ className }: { className?: string }) {
   if (items.length === 1 && selected) {
     return (
       <div className={`subject-context${className ? ` ${className}` : ''}`} role="group" aria-label={CONTEXT_LABEL}>
-        <span className="subject-context__label">{'Theo dõi: '}</span>
-        <span className="subject-context__name">{selected.displayName}</span>
-        <RoleChip role={selected.role} />
+        <span className="subject-context__who">
+          <span className="subject-context__label">Đang theo dõi</span>{' '}
+          <span className="subject-context__name">{selected.displayName}</span>
+          <RoleChip role={selected.role} />
+        </span>
         <span className="visually-hidden" aria-live="polite">
           {announcement}
         </span>
@@ -123,8 +123,9 @@ function SelectedContextLine({ className }: { className?: string }) {
 
   return (
     <div className={`subject-context${className ? ` ${className}` : ''}`} role="group" aria-label={CONTEXT_LABEL}>
+      <span className="subject-context__who">
       <label className="subject-context__label" htmlFor="active-subject-select">
-        {'Theo dõi: '}
+        Đang theo dõi
       </label>
       <select
         id="active-subject-select"
@@ -136,10 +137,11 @@ function SelectedContextLine({ className }: { className?: string }) {
         {items.map((item) => (
           <option key={item.id} value={item.id}>
             {item.displayName}
-            {item.role === 'caregiver' ? ' · người thân' : ''}
+            {item.role === 'caregiver' ? ' (xem cùng)' : ''}
           </option>
         ))}
       </select>
+      </span>
       <span className="visually-hidden" aria-live="polite">
         {announcement}
       </span>
@@ -173,13 +175,4 @@ export function SubjectContextLine({
   }
 
   return <SelectedContextLine className={className} />;
-}
-
-/**
- * Tên cũ mà AppShell (base `08fd3b5`) còn gọi ở các trang khác. Giữ export để
- * nhánh app tự build/đứng riêng; từ v7 shell render dòng ngữ cảnh dùng chung,
- * component này không còn render card "Hồ sơ đang xem" ở trang nào.
- */
-export function SubjectSwitcher() {
-  return null;
 }

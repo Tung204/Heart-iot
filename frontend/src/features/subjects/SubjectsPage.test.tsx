@@ -87,7 +87,7 @@ async function openOwnerActions(
   user: ReturnType<typeof userEvent.setup>,
   name: string,
 ): Promise<void> {
-  await user.click(within(subjectRow(name)).getByText('Quản lý hồ sơ'));
+  await user.click(within(subjectRow(name)).getByText('Sửa hoặc xóa hồ sơ'));
 }
 
 /**
@@ -360,7 +360,7 @@ describe('SubjectsPage — lưu trữ và yêu cầu xóa dữ liệu (FR-14)', 
       return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
     });
 
-    expect(await screen.findByText('Người thân xem hộ')).toBeInTheDocument();
+    expect(await screen.findByText(/Bạn xem cùng/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Lưu trữ hồ sơ' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Yêu cầu xóa dữ liệu' }),
@@ -389,7 +389,7 @@ describe('SubjectsPage — hàng gọn, thêm người và chọn hồ sơ', () 
 
     await screen.findByText('Ông Bình', { exact: true });
     await user.click(
-      within(subjectRow('Ông Bình')).getByRole('link', { name: 'Xem sức khỏe' }),
+      within(subjectRow('Ông Bình')).getByRole('link', { name: /Sức khỏe/ }),
     );
 
     expect(await screen.findByText('Trang Sức khỏe')).toBeInTheDocument();
@@ -410,7 +410,7 @@ describe('SubjectsPage — hàng gọn, thêm người và chọn hồ sơ', () 
     const user = userEvent.setup();
 
     await screen.findByText('Ông Bình', { exact: true });
-    await user.click(within(subjectRow('Ông Bình')).getByRole('link', { name: 'Thiết bị' }));
+    await user.click(within(subjectRow('Ông Bình')).getByRole('link', { name: /Vòng đeo/ }));
 
     expect(await screen.findByText('Trang Thiết bị')).toBeInTheDocument();
     expect(window.localStorage.getItem('an:active-subject-id')).toBe(SECOND_SUBJECT.id);
@@ -441,7 +441,7 @@ describe('SubjectsPage — hàng gọn, thêm người và chọn hồ sơ', () 
     renderPage(<SubjectsPage />, listOnly([]));
     const user = userEvent.setup();
 
-    expect(await screen.findByText(/Chưa có hồ sơ nào/)).toBeInTheDocument();
+    expect(await screen.findByText(/Chưa có ai/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Thêm người' }));
     expect(await screen.findByLabelText(/^Tên người được theo dõi/)).toBeInTheDocument();
   });
@@ -451,25 +451,25 @@ describe('SubjectsPage — hàng gọn, thêm người và chọn hồ sơ', () 
 
     await screen.findByText('Bà Năm', { exact: true });
     const ownerRow = subjectRow('Bà Năm');
-    expect(within(ownerRow).getByText('Chủ hồ sơ')).toBeInTheDocument();
+    expect(within(ownerRow).getByText(/Bạn quản lý/)).toBeInTheDocument();
     // Chủ hồ sơ không có "cửa sổ lịch sử" chia sẻ: không hiện số ngày.
     expect(within(ownerRow).queryByText(/xem số đo/)).toBeNull();
-    expect(within(ownerRow).getByText('nhận cảnh báo')).toBeInTheDocument();
+    expect(within(ownerRow).getByText(/nhận cảnh báo/)).toBeInTheDocument();
     // Owner có đường chia sẻ theo ngữ cảnh và disclosure quản lý riêng.
     expect(
-      within(ownerRow).getByRole('link', { name: 'Chia sẻ và liên hệ' }),
+      within(ownerRow).getByRole('link', { name: /Người xem cùng/ }),
     ).toBeInTheDocument();
-    expect(within(ownerRow).getByText('Quản lý hồ sơ')).toBeInTheDocument();
+    expect(within(ownerRow).getByText('Sửa hoặc xóa hồ sơ')).toBeInTheDocument();
 
     const caregiverRow = subjectRow('Bà An');
-    expect(within(caregiverRow).getByText('Người thân xem hộ')).toBeInTheDocument();
-    expect(within(caregiverRow).getByText('không xem số đo')).toBeInTheDocument();
-    expect(within(caregiverRow).queryByText('Quản lý hồ sơ')).not.toBeInTheDocument();
+    expect(within(caregiverRow).getByText(/Bạn xem cùng/)).toBeInTheDocument();
+    expect(within(caregiverRow).getByText(/không xem số đo/)).toBeInTheDocument();
+    expect(within(caregiverRow).queryByText('Sửa hoặc xóa hồ sơ')).not.toBeInTheDocument();
     expect(
-      within(caregiverRow).queryByRole('link', { name: 'Chia sẻ và liên hệ' }),
+      within(caregiverRow).queryByRole('link', { name: /Người xem cùng/ }),
     ).not.toBeInTheDocument();
     // Người thân vẫn có đường xem thiết bị theo quyền.
-    expect(within(caregiverRow).getByRole('link', { name: 'Thiết bị' })).toBeInTheDocument();
+    expect(within(caregiverRow).getByRole('link', { name: /Vòng đeo/ })).toBeInTheDocument();
   });
 
   it('Escape huỷ xác nhận nguy hiểm: không gọi API, focus trả về nút đã mở', async () => {

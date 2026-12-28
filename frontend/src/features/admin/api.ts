@@ -17,9 +17,12 @@ import {
   type UpdateUserStatus,
 } from '@heart-iot/contracts/admin';
 import {
+  deviceCreatedSchema,
   deviceListSchema,
   newClaimCodeResponseSchema,
   rotateDeviceKeySchema,
+  type CreateDeviceInput,
+  type DeviceCreated,
   type DeviceList,
   type NewClaimCodeResult,
   type RotateDeviceKeyResult,
@@ -123,6 +126,12 @@ export async function issueAdminClaimCode(deviceId: string): Promise<NewClaimCod
     method: 'POST',
   });
   return parseResponse(newClaimCodeResponseSchema, data);
+}
+
+/** POST /admin/devices — thiết bị mới; khóa và mã gắn chỉ trả về đúng lần này. */
+export async function createAdminDevice(input: CreateDeviceInput): Promise<DeviceCreated> {
+  const data = await apiRequest<unknown>('/admin/devices', { method: 'POST', body: input });
+  return parseResponse(deviceCreatedSchema, data);
 }
 
 /** POST /admin/devices/:id/rotate-key — khóa thiết bị mới, chỉ trả một lần. */

@@ -8,8 +8,8 @@ interface EmptyStateProps {
   action?: ReactNode;
   /** Ghi chú nhỏ dưới hành động (ví dụ "sẽ có ở wave sau"). */
   actionNote?: string;
-  /** Trang đã có H1 thì dùng H2 (mặc định); trong section dùng H3. */
-  headingLevel?: HeadingLevel;
+  /** Chỉ dùng H1 khi trạng thái này là toàn bộ nội dung trang. */
+  headingLevel?: 1 | HeadingLevel;
   className?: string;
 }
 

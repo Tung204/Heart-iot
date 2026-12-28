@@ -27,6 +27,7 @@ interface UseSubjectEventsOptions {
  *   (tương đương Last-Event-ID) để server bù sự kiện đã bỏ lỡ.
  * - `alert.updated` → invalidate danh sách/chi tiết cảnh báo + trạng thái.
  * - `notification.sent` → invalidate hộp thư.
+ * - `care.permissions_changed` → tải lại danh sách hồ sơ để biết quyền mới.
  * - `revoked` → đóng stream, xóa cache hồ sơ, báo cho người gọi.
  * - Tab ẩn → đóng stream; hiện lại → mở lại (tiết kiệm kết nối khi không nhìn thấy).
  * - Môi trường không có EventSource (jsdom) → trạng thái idle, không lỗi.
@@ -73,6 +74,10 @@ export function useSubjectEvents(
           break;
         case 'refetch-notifications':
           void queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
+          break;
+        case 'refetch-subjects':
+          // Shell so quyền cũ/mới từ danh sách này rồi mới dọn cache (xem AppShell).
+          void queryClient.invalidateQueries({ queryKey: queryKeys.subjects, exact: true });
           break;
         case 'revoked': {
           revokedRef.current = true;
@@ -123,6 +128,7 @@ export function useSubjectEvents(
       bindNamed('alert.updated');
       bindNamed('notification.sent');
       bindNamed('revoked');
+      bindNamed('care.permissions_changed');
 
       source.onerror = () => {
         if (revokedRef.current) return;

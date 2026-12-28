@@ -1,5 +1,5 @@
 /* ============================================================
-   v7 — nền tảng cơ bản: reset, typography, focus, utility dùng chung.
+   v13 — nền tảng cơ bản: reset, typography, focus, utility dùng chung.
    Không selector theo màn hình nghiệp vụ ở file này.
    ============================================================ */
 
@@ -35,21 +35,22 @@ h4 {
   font-family: var(--font-ui);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
-  letter-spacing: 0;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
   overflow-wrap: break-word;
+  text-wrap: balance;
 }
 
 h1 {
-  font-size: var(--text-3xl);
+  font-size: var(--text-xl);
   font-weight: var(--weight-bold);
 }
 h2 {
-  font-size: var(--text-xl);
-  line-height: 1.4;
+  font-size: var(--text-lg);
+  line-height: 1.35;
 }
 h3 {
-  font-size: 1.0625rem; /* 17px */
+  font-size: var(--text-md); /* 17px */
   line-height: 1.4;
 }
 h4 {
@@ -58,7 +59,7 @@ h4 {
 
 @media (max-width: 767px) {
   h1 {
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     line-height: var(--leading-title);
   }
 }
@@ -109,10 +110,6 @@ button {
 }
 
 /* Trên nền mực (rail) dùng ring trắng để vẫn đủ tương phản. */
-.on-dark :focus-visible,
-.on-dark:focus-visible {
-  outline-color: var(--focus-on-dark);
-}
 
 ::selection {
   background: var(--action-soft);
@@ -159,14 +156,14 @@ button {
 }
 
 .page-title {
-  font-size: var(--text-3xl);
+  font-size: var(--text-xl);
   line-height: var(--leading-tight);
 }
 
 /* H1 sản phẩm: desktop 2rem, mobile 1.5rem (30px khi root chữ lớn 20px). */
 @media (max-width: 767px) {
   .page-title {
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     line-height: var(--leading-title);
   }
 }
@@ -178,36 +175,29 @@ button {
 }
 
 .section-title {
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   line-height: 1.4;
   margin-bottom: var(--space-3);
-}
-
-/* Nhãn nhỏ phía trên tiêu đề (khi thật sự cần nhóm nội dung). */
-.eyebrow {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--text-secondary);
-}
-
-/* Mã kỹ thuật: chỉ serial, digest, request ID, JSON. */
-.code-text {
-  font-family: var(--font-mono);
-  font-size: 0.875em;
-  overflow-wrap: anywhere;
 }
 
 /* Thương hiệu — một họ sans, không serif; target ≥44px do caller bảo đảm. */
 .brand {
   display: inline-flex;
   align-items: center;
+  gap: 0.625rem;
   min-height: var(--target-min);
   font-family: var(--font-ui);
   font-weight: var(--weight-bold);
-  font-size: 1rem;
+  font-size: var(--text-md);
+  letter-spacing: -0.01em;
   line-height: 1.15;
   color: var(--text-primary);
   text-decoration: none;
+}
+.brand__mark {
+  flex: none;
+  width: 2.25rem;
+  height: auto;
 }
 .brand:hover {
   color: var(--action-hover);

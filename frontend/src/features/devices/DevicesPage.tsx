@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
 import { Alert } from '../../components/Alert';
 import { Button, ButtonLink } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { PageHeader } from '../../components/PageHeader';
 import { PageLoader } from '../../components/PageLoader';
+import { SectionTabs } from '../../components/SectionTabs';
 import { StatusPill } from '../../components/StatusPill';
 import { TextField } from '../../components/Field';
 import type { PillTone } from '../../components/StatusPill';
@@ -22,9 +22,9 @@ import '../../styles/people.css';
 import './devices.css';
 
 const FRESHNESS_LABELS = {
-  live: 'Dữ liệu mới',
-  stale: 'Chưa cập nhật gần đây',
-  offline: 'Ngoại tuyến',
+  live: 'Đang kết nối',
+  stale: 'Chưa có số đo mới',
+  offline: 'Mất kết nối',
   never: 'Chưa từng kết nối',
 } as const;
 
@@ -100,7 +100,7 @@ export function DevicesPage() {
       setClaimOpen(false);
       setFieldErrors(EMPTY_FORM_ERRORS);
       setClaimNotice(
-        'Đã gắn thiết bị vào hồ sơ. Gắn thành công không có nghĩa thiết bị đang trực tuyến — trạng thái kết nối chỉ đổi khi thiết bị gửi dữ liệu đầu tiên.',
+        'Đã gắn vòng đeo. Bật vòng đeo để bắt đầu gửi dữ liệu.',
       );
     },
   });
@@ -134,18 +134,12 @@ export function DevicesPage() {
   if (!activeSubject && !subjects.isPending && !subjects.isError) {
     return (
       <div className="stack people-page">
-        <PageHeader
-          title="Thiết bị"
-          actions={
-            <Link className="people-textlink" to="/app/tasks">
-              Công việc bảo trì
-            </Link>
-          }
-        />
+        <PageHeader title="Vòng đeo" />
+      <SectionTabs group="people" />
         <EmptyState
-          title="Chưa có hồ sơ để gắn thiết bị"
-          description="Tạo hồ sơ cho người cần theo dõi hoặc chọn hồ sơ ở đầu trang."
-          action={<ButtonLink to="/app/subjects">Tạo hồ sơ</ButtonLink>}
+          title="Chưa có ai để theo dõi"
+          description="Thêm người thân trước, rồi gắn vòng đeo."
+          action={<ButtonLink to="/app/subjects">Thêm người</ButtonLink>}
         />
       </div>
     );
@@ -159,10 +153,10 @@ export function DevicesPage() {
       setFieldErrors(
         zodFieldErrorMap(parsed.error, { claimCode }, {
           claimCode: (issue, value) => {
-            if (String(value ?? '').trim() === '') return 'Vui lòng nhập mã gắn thiết bị.';
-            if (issue.code === 'too_small') return 'Mã gắn thiết bị quá ngắn.';
-            if (issue.code === 'too_big') return 'Mã gắn thiết bị quá dài.';
-            return 'Mã gắn thiết bị chưa hợp lệ.';
+            if (String(value ?? '').trim() === '') return 'Vui lòng nhập mã vòng đeo.';
+            if (issue.code === 'too_small') return 'Mã vòng đeo quá ngắn.';
+            if (issue.code === 'too_big') return 'Mã vòng đeo quá dài.';
+            return 'Mã vòng đeo chưa hợp lệ.';
           },
         }),
       );
@@ -191,18 +185,12 @@ export function DevicesPage() {
 
   return (
     <div className="stack people-page">
-      <PageHeader
-        title="Thiết bị"
-        actions={
-          <Link className="people-textlink" to="/app/tasks">
-            Công việc bảo trì
-          </Link>
-        }
-      />
+      <PageHeader title="Vòng đeo" />
+      <SectionTabs group="people" />
 
       <section aria-labelledby="device-list-heading" className="devices-block">
-        <h2 id="device-list-heading" className="page-section__title">
-          Thiết bị đang gắn
+        <h2 id="device-list-heading" className="visually-hidden">
+          Vòng đeo đang dùng
         </h2>
         {claimNotice ? <Alert tone="success">{claimNotice}</Alert> : null}
         {devices.isPending ? (
@@ -217,11 +205,11 @@ export function DevicesPage() {
         ) : !hasDevices ? (
           <EmptyState
             headingLevel={3}
-            title="Chưa gắn thiết bị nào"
+            title="Chưa có vòng đeo"
             description={
               isOwner
-                ? 'Dùng mã gắn trên thiết bị để kết nối. Thiết bị mới chỉ hiện trạng thái “Chưa từng kết nối” cho tới khi gửi dữ liệu đầu tiên.'
-                : 'Chủ hồ sơ chưa gắn thiết bị. Liên hệ chủ hồ sơ nếu bạn cho rằng cần kiểm tra thiết bị.'
+                ? 'Nhập mã của vòng đeo ở bên dưới.'
+                : 'Người quản lý chưa gắn vòng đeo.'
             }
           />
         ) : (
@@ -235,41 +223,42 @@ export function DevicesPage() {
                       {FRESHNESS_LABELS[device.freshness]}
                     </StatusPill>
                   </p>
-                  <dl className="people-kv">
-                    <dt>Serial</dt>
-                    <dd className="people-code">{device.serial}</dd>
-                    <dt>Lần nhận cuối</dt>
-                    <dd>
-                      {device.lastSeenAt
-                        ? `${formatDateTime(device.lastSeenAt)} (${formatRelativeTime(device.lastSeenAt)})`
-                        : 'Chưa nhận dữ liệu'}
-                    </dd>
-                    <dt>Lần đo cuối</dt>
-                    <dd>
-                      {device.lastMeasuredAt
-                        ? formatDateTime(device.lastMeasuredAt)
-                        : 'Chưa có mẫu đo hợp lệ'}
-                    </dd>
-                    <dt>Pin</dt>
-                    <dd>
-                      {device.batteryPercent !== null
-                        ? `${device.batteryPercent}%`
-                        : 'Chưa có thông tin'}
-                    </dd>
+                  <dl className="tiles device-facts">
+                    <div className="tile">
+                      <dt>Pin</dt>
+                      <dd>{device.batteryPercent !== null ? `${device.batteryPercent}%` : '—'}</dd>
+                    </div>
                     {canSeeMeasurements && device.healthDataVisible !== false ? (
-                      <>
+                      <div className="tile tile--heart">
                         <dt>Nhịp tim gần nhất</dt>
                         <dd>
-                          {device.lastHeartRateBpm !== null &&
-                          device.lastHeartRateQuality === 'valid'
-                            ? `${device.lastHeartRateBpm} bpm`
-                            : 'Chưa có mẫu hợp lệ'}
+                          {device.lastHeartRateBpm !== null && device.lastHeartRateQuality === 'valid' ? (
+                            <>
+                              {device.lastHeartRateBpm}
+                              <small>nhịp/phút</small>
+                            </>
+                          ) : (
+                            '—'
+                          )}
                         </dd>
-                      </>
+                      </div>
                     ) : null}
-                    <dt>Firmware</dt>
-                    <dd>{device.firmwareVersion ?? 'Chưa báo phiên bản'}</dd>
+                    <div className="tile">
+                      <dt>Gửi dữ liệu lần cuối</dt>
+                      <dd>{device.lastSeenAt ? formatRelativeTime(device.lastSeenAt) : 'Chưa lần nào'}</dd>
+                    </div>
                   </dl>
+                  <details className="device-tech">
+                    <summary>Thông số kỹ thuật</summary>
+                    <dl className="people-kv">
+                      <dt>Số máy</dt>
+                      <dd className="people-code">{device.serial}</dd>
+                      <dt>Lần đo cuối</dt>
+                      <dd>{device.lastMeasuredAt ? formatDateTime(device.lastMeasuredAt) : 'Chưa có'}</dd>
+                      <dt>Phiên bản phần mềm</dt>
+                      <dd>{device.firmwareVersion ?? 'Chưa rõ'}</dd>
+                    </dl>
+                  </details>
                 </div>
                 {isOwner ? (
                   <div className="people-row__actions">
@@ -281,8 +270,8 @@ export function DevicesPage() {
                         onKeyDown={handleReleaseKeyDown}
                       >
                         <p className="people-confirm__text">
-                          Tháo gắn <strong>{device.label || device.serial}</strong>? Dữ liệu đo mới
-                          sẽ dừng cập nhật và thiết bị không còn gắn với hồ sơ này.
+                          Tháo <strong>{device.label || device.serial}</strong>? Dữ liệu đo mới
+                          sẽ dừng.
                         </p>
                         <div className="people-confirm__actions">
                           <Button
@@ -297,7 +286,7 @@ export function DevicesPage() {
                               })
                             }
                           >
-                            {release.isPending ? 'Đang tháo…' : 'Xác nhận tháo gắn'}
+                            {release.isPending ? 'Đang tháo…' : 'Tháo ra'}
                           </Button>
                           <Button
                             ref={cancelButtonRef}
@@ -328,7 +317,7 @@ export function DevicesPage() {
                         }}
                         aria-label={`Tháo gắn ${device.label || device.serial}`}
                       >
-                        Tháo gắn
+                        Tháo ra
                       </Button>
                     )}
                   </div>
@@ -340,8 +329,7 @@ export function DevicesPage() {
         {releaseError ? <Alert tone="error">{releaseError}</Alert> : null}
         {!isOwner && hasDevices ? (
           <p className="people-meta">
-            Bạn xem thiết bị với quyền người thân: chỉ đọc metadata và trạng thái kết nối. Việc
-            gắn/tháo thiết bị do chủ hồ sơ thực hiện.
+            Chỉ người quản lý gắn hoặc tháo được vòng đeo.
           </p>
         ) : null}
       </section>
@@ -350,28 +338,28 @@ export function DevicesPage() {
         <section aria-labelledby="claim-heading" className="devices-block">
           <div className="devices-block__head">
             <h2 id="claim-heading" className="page-section__title">
-              Gắn thiết bị mới
+              Thêm vòng đeo
             </h2>
             {hasDevices && !claimOpen ? (
               <Button variant="secondary" onClick={() => setClaimOpen(true)}>
-                Gắn thiết bị
+                Thêm
               </Button>
             ) : null}
           </div>
           {showClaimForm ? (
             <div className="people-surface claim-form">
               <p className="people-meta">
-                Mã 9 ký tự in trên thiết bị; dùng một lần và hết hạn sau 15 phút.
+                Nhập mã 9 ký tự của vòng đeo. Mã dùng một lần, hết hạn sau 15 phút.
               </p>
               <form className="people-form" onSubmit={handleClaim} noValidate>
                 <TextField
                   id="claim-code"
-                  label="Mã gắn thiết bị"
+                  label="Mã vòng đeo"
                   required
                   ref={claimInputRef}
                   value={claimCode}
                   error={fieldErrors.fields.claimCode}
-                  hint="Ví dụ: A3B7K9Q2W. Kiểm tra hướng dẫn đi kèm thiết bị nếu chưa có mã."
+                  hint="Ví dụ: A3B7K9Q2W"
                   onChange={(event) => setClaimCode(event.target.value.toUpperCase())}
                   autoComplete="off"
                   maxLength={128}
@@ -387,7 +375,7 @@ export function DevicesPage() {
                 ) : null}
                 <div className="people-form__actions">
                   <Button type="submit" disabled={claim.isPending || !activeSubject}>
-                    {claim.isPending ? 'Đang gắn…' : 'Gắn thiết bị'}
+                    {claim.isPending ? 'Đang gắn…' : 'Gắn vòng đeo'}
                   </Button>
                   {hasDevices ? (
                     <Button

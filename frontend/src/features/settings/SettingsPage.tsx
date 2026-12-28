@@ -5,6 +5,7 @@ import { getApiErrorMessage } from '../../lib/api';
 import { useMe } from '../auth/useAuth';
 import { PasswordCard } from './PasswordCard';
 import { ProfileCard } from './ProfileCard';
+import { PushCard } from '../push/PushCard';
 import { SessionsCard } from './SessionsCard';
 import '../../styles/people.css';
 import './settings.css';
@@ -55,6 +56,7 @@ export function SettingsPage() {
       />
 
       <div className="settings-sections">
+        {me.data.user.role === 'admin' ? null : <PushCard />}
         <ProfileCard user={me.data.user} />
         <PasswordCard />
         <SessionsCard />

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent } from 'react';
+import type { ComponentProps, FormEvent, KeyboardEvent, ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
-import { DEFAULT_CARE_PERMISSIONS } from '@heart-iot/contracts';
-import type { CarePermissions } from '@heart-iot/contracts';
-import type { InvitationCreated } from '@heart-iot/contracts/care';
-import { createInvitationSchema } from '@heart-iot/contracts/care';
+import { DEFAULT_CARE_PERMISSIONS, normalizeCarePermissions } from '@heart-iot/contracts';
+import type { CareLinkSummary, InvitationCreated } from '@heart-iot/contracts/care';
+import {
+  createInvitationSchema,
+  describePermissionAsk,
+  grantAsk,
+} from '@heart-iot/contracts/care';
 import { Alert } from '../../components/Alert';
 import { Button, ButtonLink } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
@@ -21,11 +24,20 @@ import { zodFieldErrorMap } from '../../lib/validation';
 import { SubjectContextLine } from '../subjects/SubjectSwitcher';
 import { useSubjects } from '../subjects/useSubjects';
 import { EmergencyContactsSection } from '../contacts/EmergencyContactsSection';
+import { CarePermissionFields } from './CarePermissionFields';
+import { EditPermissions } from './EditPermissions';
+import { MyAccess } from './MyAccess';
+import { describePermissions } from './permissions';
 import {
+  cancelInvitation,
   createInvitation,
+  decidePermissionRequest,
   fetchCareLinks,
   fetchInvitations,
+  fetchPermissionRequests,
   revokeCareLink,
+  updateCareLink,
+  updateInvitation,
 } from './api';
 import '../../styles/people.css';
 import './share.css';
@@ -34,30 +46,16 @@ const INVITATION_STATUS_LABELS = {
   pending: 'Đang chờ chấp nhận',
   accepted: 'Đã chấp nhận',
   expired: 'Đã hết hạn',
-  revoked: 'Đã thu hồi',
+  revoked: 'Đã hủy',
 } as const;
-
-function describePermissions(permissions: CarePermissions): string {
-  const parts: string[] = [];
-  parts.push(
-    permissions.canViewMeasurements === false
-      ? 'không xem số đo'
-      : `xem số đo ${permissions.historyDays} ngày`,
-  );
-  parts.push(permissions.canReceiveAlerts ? 'nhận cảnh báo' : 'không nhận cảnh báo');
-  parts.push(permissions.canAcknowledge ? 'xác nhận hỗ trợ' : 'không xác nhận');
-  parts.push(permissions.canResolve ? 'đóng cảnh báo' : 'không đóng cảnh báo');
-  parts.push(permissions.canViewAi ? 'xem tóm tắt AI' : 'không xem AI');
-  return parts.join(' · ');
-}
 
 /**
  * /app/subjects/:id/share — quản lý chia sẻ (chỉ chủ hồ sơ):
- * - Xác minh owner TRƯỚC khi gọi invitations/care-links: người thân không mở
- *   được trang này và không có request owner-only nào được gửi.
+ * - Xác minh owner TRƯỚC khi gọi invitations/care-links: người thân chỉ thấy quyền của
+ *   mình và form xin thêm (`MyAccess`), không có request owner-only nào được gửi.
  * - Mời người thân qua email + nhóm quyền độc lập + hạn; `acceptUrl`/token chỉ
  *   hiển thị MỘT LẦN ngay sau khi tạo, có nút ẩn và cảnh báo không xem lại được.
- * - Nói rõ người được mời thấy gì; thu hồi quyền có xác nhận đúng người.
+ * - Sửa quyền tại chỗ, giữ mốc chia sẻ; thu hồi quyền và hủy lời mời có xác nhận.
  * - `key` theo `:id` để đổi hồ sơ trên URL không mang token/form của hồ sơ cũ.
  */
 export function SharePage() {
@@ -73,14 +71,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState('');
-  const [historyDays, setHistoryDays] = useState(DEFAULT_CARE_PERMISSIONS.historyDays);
-  const [canViewMeasurements, setCanViewMeasurements] = useState(
-    DEFAULT_CARE_PERMISSIONS.canViewMeasurements,
-  );
-  const [canReceiveAlerts, setCanReceiveAlerts] = useState(DEFAULT_CARE_PERMISSIONS.canReceiveAlerts);
-  const [canAcknowledge, setCanAcknowledge] = useState(DEFAULT_CARE_PERMISSIONS.canAcknowledge);
-  const [canResolve, setCanResolve] = useState(DEFAULT_CARE_PERMISSIONS.canResolve);
-  const [canViewAi, setCanViewAi] = useState(DEFAULT_CARE_PERMISSIONS.canViewAi);
+  const [permissions, setPermissions] = useState(DEFAULT_CARE_PERMISSIONS);
   const [expiresInHours, setExpiresInHours] = useState(72);
   const [fieldErrors, setFieldErrors] = useState<{
     fields: Record<string, string>;
@@ -88,7 +79,14 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
   }>({ fields: {}, general: [] });
   const [created, setCreated] = useState<InvitationCreated | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
-  const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<{ id: string; text: string } | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  /** Yêu cầu đang được duyệt trong form sửa quyền; null là chủ hồ sơ tự sửa. */
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  /** Câu báo kết quả nằm ngay trong dòng vừa thao tác. */
+  const [rowNotice, setRowNotice] = useState<{ id: string; text: string } | null>(null);
+  /** Nút “Sửa quyền” vẫn nằm đó khi form mở nên trả focus trực tiếp được. */
+  const editButtonsRef = useRef(new Map<string, HTMLButtonElement>());
   /** Link cần focus lại khi nút “Thu hồi quyền” được mount lại sau khi huỷ. */
   const pendingFocusRef = useRef<string | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -96,7 +94,6 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
   const [copyError, setCopyError] = useState(false);
 
   const inviteButtonRef = useRef<HTMLButtonElement | null>(null);
-  const revokeTriggerRef = useRef<HTMLButtonElement | null>(null);
   const shareHeadingRef = useRef<HTMLHeadingElement | null>(null);
 
   // Owner gate: query chỉ chạy sau khi biết chắc người xem là chủ hồ sơ.
@@ -110,6 +107,13 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
   const careLinks = useQuery({
     queryKey: queryKeys.subjectCareLinks(subjectId),
     queryFn: ({ signal }) => fetchCareLinks(subjectId, signal),
+    enabled: isOwner,
+    staleTime: 15_000,
+  });
+
+  const requests = useQuery({
+    queryKey: queryKeys.permissionRequests(subjectId),
+    queryFn: ({ signal }) => fetchPermissionRequests(subjectId, signal),
     enabled: isOwner,
     staleTime: 15_000,
   });
@@ -131,20 +135,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
 
   const create = useMutation({
     mutationFn: () =>
-      createInvitation(subjectId, {
-        email,
-        permissions: {
-          historyDays,
-          canReceiveAlerts,
-          canAcknowledge,
-          canResolve,
-          // Tắt số đo thì tắt luôn tóm tắt AI: AI đọc dữ liệu đo nên không thể
-          // chia sẻ số đo qua đường khác.
-          canViewAi: canViewMeasurements && canViewAi,
-          canViewMeasurements,
-        },
-        expiresInHours,
-      }),
+      createInvitation(subjectId, { email, permissions, expiresInHours }),
     onSuccess: (result) => {
       setCreated(result);
       setCopied(false);
@@ -156,31 +147,22 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
   });
 
   const revoke = useMutation({
-    mutationFn: (linkId: string) => revokeCareLink(subjectId, linkId),
-    onSuccess: () => {
+    mutationFn: ({ run }: { id: string; run: () => Promise<void>; done: string | null }) => run(),
+    onSuccess: (_result, { id, done }) => {
       setRevokingId(null);
       setRevokeError(null);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.subjectCareLinks(subjectId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.subjectInvitations(subjectId) });
+      if (done) setRowNotice({ id, text: done });
+      // Đường dẫn của lời mời vừa hủy không được nằm lại trên màn hình để gửi nhầm.
+      setCreated((current) => (current?.invitation.id === id ? null : current));
+      shareHeadingRef.current?.focus({ preventScroll: true });
     },
-    onError: (error) => setRevokeError(getApiErrorMessage(error)),
+    onError: (error, { id }) => setRevokeError({ id, text: getApiErrorMessage(error) }),
+    onSettled: () => refreshPeople(),
   });
 
   const handleCreate = (event: FormEvent) => {
     event.preventDefault();
-    const input = {
-      email,
-      permissions: {
-        historyDays,
-        canReceiveAlerts,
-        canAcknowledge,
-        canResolve,
-        canViewAi: canViewMeasurements && canViewAi,
-        canViewMeasurements,
-      },
-      expiresInHours,
-    };
-    const parsed = createInvitationSchema.safeParse(input);
+    const parsed = createInvitationSchema.safeParse({ email, permissions, expiresInHours });
     if (!parsed.success) {
       setFieldErrors(
         zodFieldErrorMap(parsed.error, { email, expiresInHours }, {
@@ -212,17 +194,227 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
     setRevokeError(null);
   };
 
+  const closeEdit = (id: string) => {
+    setEditingId(null);
+    setReviewingId(null);
+    (editButtonsRef.current.get(id) ?? shareHeadingRef.current)?.focus();
+  };
+
+  /** Lưu xong hay lỗi đều tải lại cả hai danh sách: lời mời có thể vừa được chấp nhận. */
+  const refreshPeople = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.subjectCareLinks(subjectId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.subjectInvitations(subjectId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.permissionRequests(subjectId) }),
+    ]);
+
+  const decline = useMutation({
+    mutationFn: ({ requestId }: { requestId: string; link: CareLinkSummary }) =>
+      decidePermissionRequest(subjectId, requestId, { decision: 'decline' }),
+    onSuccess: (_result, { link }) =>
+      setRowNotice({
+        id: link.id,
+        text: `Đã từ chối. ${link.caregiver.displayName} sẽ được báo; quyền giữ nguyên.`,
+      }),
+    onError: (error, { link }) =>
+      setRevokeError({ id: link.id, text: getApiErrorMessage(error) }),
+    onSettled: () => refreshPeople(),
+  });
+
+  const editButton = (id: string, label: string) => (
+    <Button
+      ref={(element) => {
+        if (element) editButtonsRef.current.set(id, element);
+        else editButtonsRef.current.delete(id);
+      }}
+      variant="secondary"
+      size="sm"
+      aria-expanded={editingId === id}
+      aria-label={label}
+      onClick={() => {
+        setRowNotice(null);
+        setRevokeError(null);
+        setReviewingId(null);
+        setEditingId(editingId === id ? null : id);
+      }}
+    >
+      Sửa quyền
+    </Button>
+  );
+
+  /** Hai nút của một dòng: sửa quyền, và thu hồi/hủy có bước xác nhận tại chỗ. */
+  const revokeControl = (
+    id: string,
+    action: {
+      label: string;
+      triggerName: string;
+      groupName: string;
+      question: ReactNode;
+      confirm: string;
+      pending: string;
+      dismiss: string;
+      done: string | null;
+      run: () => Promise<void>;
+      editName: string;
+    },
+  ) =>
+    revokingId === id ? (
+      <div
+        className="people-confirm"
+        role="group"
+        aria-label={action.groupName}
+        onKeyDown={handleRevokeKeyDown}
+      >
+        <p className="people-confirm__text">{action.question}</p>
+        <div className="people-confirm__actions">
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={revoke.isPending}
+            onClick={() => revoke.mutate({ id, run: action.run, done: action.done })}
+          >
+            {revoke.isPending ? action.pending : action.confirm}
+          </Button>
+          <Button
+            ref={cancelButtonRef}
+            variant="subtle"
+            size="sm"
+            disabled={revoke.isPending}
+            onClick={() => cancelRevoke(id)}
+          >
+            {action.dismiss}
+          </Button>
+        </div>
+      </div>
+    ) : (
+      <>
+        {editButton(id, action.editName)}
+        <Button
+          ref={(element) => {
+            if (element && pendingFocusRef.current === id) {
+              pendingFocusRef.current = null;
+              element.focus();
+            }
+          }}
+          variant="danger-quiet"
+          size="sm"
+          aria-label={action.triggerName}
+          onClick={() => {
+            setRevokeError(null);
+            setRowNotice(null);
+            setReviewingId(null);
+            setEditingId(null);
+            setRevokingId(id);
+          }}
+        >
+          {action.label}
+        </Button>
+      </>
+    );
+
+  /** Form giữ nguyên khi lỗi, kể cả lúc dòng vừa đổi trạng thái, để người dùng đọc được lý do. */
+  const editPanel = (
+    id: string,
+    form: Omit<ComponentProps<typeof EditPermissions>, 'id' | 'onClose'>,
+  ) => (
+    <>
+      {rowNotice?.id === id ? (
+        <p className="people-meta--strong" role="status">
+          {rowNotice.text}
+        </p>
+      ) : null}
+      {revokeError?.id === id ? <Alert tone="error">{revokeError.text}</Alert> : null}
+      {editingId === id ? (
+        <div>
+          <EditPermissions
+            // Chuyển giữa tự sửa và duyệt yêu cầu phải nạp lại giá trị điền sẵn.
+            key={reviewingId ?? 'edit'}
+            {...form}
+            id={id}
+            onClose={() => closeEdit(id)}
+            onSave={async (next) => {
+              try {
+                await form.onSave(next);
+              } finally {
+                await refreshPeople();
+              }
+              setRowNotice({ id, text: 'Đã lưu quyền mới.' });
+              closeEdit(id);
+            }}
+          />
+        </div>
+      ) : null}
+    </>
+  );
+
+  /** Yêu cầu xin quyền hiện ngay trong dòng của người xin. */
+  const requestNotice = (link: CareLinkSummary) => {
+    const request = requests.data?.items.find((item) => item.careLinkId === link.id);
+    if (!request || reviewingId === request.id) return null;
+    const name = link.caregiver.displayName;
+    return (
+      <div className="people-confirm" role="group" aria-label={`Yêu cầu của ${name}`}>
+        <p className="people-confirm__text">
+          <strong>{name}</strong> xin thêm quyền: {describePermissionAsk(request.ask).join(', ')}.
+        </p>
+        {request.note ? <p className="people-confirm__text">Lời nhắn: “{request.note}”</p> : null}
+        <div className="people-confirm__actions">
+          <Button
+            size="sm"
+            disabled={decline.isPending}
+            onClick={() => {
+              setRowNotice(null);
+              setRevokeError(null);
+              setRevokingId(null);
+              setReviewingId(request.id);
+              setEditingId(link.id);
+            }}
+          >
+            Xem và cấp quyền
+          </Button>
+          <Button
+            variant="subtle"
+            size="sm"
+            disabled={decline.isPending}
+            onClick={() => decline.mutate({ requestId: request.id, link })}
+          >
+            {decline.isPending ? 'Đang gửi…' : 'Từ chối'}
+          </Button>
+        </div>
+      </div>
+    );
+  };
+
+  const linkForm = (link: CareLinkSummary) => {
+    const name = link.caregiver.displayName;
+    const request = requests.data?.items.find((item) => item.id === reviewingId);
+    const review = editingId === link.id && request ? request : null;
+    return editPanel(link.id, {
+      title: review ? `Cấp quyền cho ${name}` : `Sửa quyền của ${name}`,
+      permissions: link.permissions,
+      proposed: review
+        ? grantAsk(normalizeCarePermissions(link.permissions), review.ask)
+        : undefined,
+      historyHint: `Dù chọn nhiều ngày hơn, người này vẫn không xem được dữ liệu trước ${formatDateTime(link.sharedFrom)}.`,
+      alertsOffWarning: `Lưu xong, ${name} sẽ không được báo khi có ngã hoặc SOS nữa.`,
+      effect: review
+        ? `Đã chọn sẵn các quyền ${name} xin; bỏ chọn quyền bạn không muốn cấp. Có hiệu lực ngay khi lưu.`
+        : 'Có hiệu lực ngay. Tệp họ đã tải về vẫn còn.',
+      onSave: (next) =>
+        review
+          ? decidePermissionRequest(subjectId, review.id, {
+              decision: 'approve',
+              permissions: next,
+            })
+          : updateCareLink(subjectId, link.id, { permissions: next }),
+    });
+  };
+
   const handleRevokeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || revoke.isPending) return;
     event.preventDefault();
     event.stopPropagation();
     if (revokingId) cancelRevoke(revokingId);
-  };
-
-  const jumpTo = (target: 'share' | 'contacts') => {
-    const heading = target === 'share' ? shareHeadingRef.current : contactsHeading();
-    heading?.focus();
-    heading?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
 
   const copyAcceptUrl = () => {
@@ -246,7 +438,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
 
   const pageHeader = (pinned?: typeof subject) => (
     <PageHeader
-      title="Chia sẻ và liên hệ"
+      title="Người xem cùng"
       context={pinned ? <SubjectContextLine scope="pinned" subject={pinned} /> : undefined}
     />
   );
@@ -255,7 +447,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
     return (
       <div className="stack people-page">
         {pageHeader()}
-        <PageLoader label="Đang kiểm tra quyền hồ sơ…" />
+        <PageLoader label="Đang tải…" />
       </div>
     );
   }
@@ -279,7 +471,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
         <EmptyState
           title="Không tìm thấy hồ sơ"
           description="Hồ sơ không tồn tại hoặc bạn không còn quyền truy cập."
-          action={<ButtonLink to="/app/subjects">Về danh sách hồ sơ</ButtonLink>}
+          action={<ButtonLink to="/app/subjects">Về Gia đình</ButtonLink>}
         />
       </div>
     );
@@ -287,55 +479,29 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
   if (!isOwner) {
     return (
       <div className="stack people-page">
-        {pageHeader(subject)}
-        <EmptyState
-          title="Chỉ chủ hồ sơ quản lý chia sẻ"
-          description="Bạn đang xem hồ sơ với quyền người thân nên không mở được phần chia sẻ. Liên hệ chủ hồ sơ nếu cần thay đổi quyền truy cập."
-          action={<ButtonLink to="/app/subjects">Về danh sách hồ sơ</ButtonLink>}
+        <PageHeader
+          title="Quyền của tôi"
+          context={<SubjectContextLine scope="pinned" subject={subject} />}
         />
+        <MyAccess subject={subject} />
+        <p>
+          <ButtonLink to="/app/subjects" variant="subtle" size="sm">
+            ← Gia đình
+          </ButtonLink>
+        </p>
       </div>
     );
   }
-
-  const inviteVisible = (v: boolean, yes: string, no: string) => (v ? yes : no);
 
   return (
     <div className="stack people-page">
       {pageHeader(subject)}
 
-      <nav aria-label="Trong trang này">
-        <ul className="people-jump">
-          <li>
-            <a
-              className="people-jump__link"
-              href="#share"
-              onClick={(event) => {
-                event.preventDefault();
-                jumpTo('share');
-              }}
-            >
-              Chia sẻ quyền
-            </a>
-          </li>
-          <li>
-            <a
-              className="people-jump__link"
-              href="#contacts"
-              onClick={(event) => {
-                event.preventDefault();
-                jumpTo('contacts');
-              }}
-            >
-              Liên hệ khẩn cấp
-            </a>
-          </li>
-        </ul>
-      </nav>
-
+<div className="columns">
       <section id="share" aria-labelledby="share-heading" className="share-block">
         <div className="share-block__head">
           <h2 id="share-heading" className="page-section__title" tabIndex={-1} ref={shareHeadingRef}>
-            Chia sẻ quyền
+            Ai đang xem cùng
           </h2>
           <Button
             ref={inviteButtonRef}
@@ -344,11 +510,10 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
             aria-controls={inviteOpen ? 'invite-form' : undefined}
             onClick={() => (inviteOpen ? closeInvite() : setInviteOpen(true))}
           >
-            {inviteOpen ? 'Đóng form mời' : 'Mời người thân'}
+            {inviteOpen ? 'Đóng' : 'Mời người thân'}
           </Button>
         </div>
 
-        <h3 className="share-subhead">Người đang xem cùng</h3>
         {careLinks.isPending ? (
           <PageLoader label="Đang tải danh sách người thân…" />
         ) : careLinks.isError ? (
@@ -360,8 +525,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
           />
         ) : careLinks.data.items.length === 0 ? (
           <p className="people-meta">
-            Chưa có ai xem cùng hồ sơ này. Sau khi người được mời chấp nhận, họ xuất hiện tại đây và
-            bạn có thể thu hồi quyền bất kỳ lúc nào.
+            Chưa có ai. Mời con cháu để cùng nhận cảnh báo.
           </p>
         ) : (
           <ul className="people-list" aria-label="Người thân đang xem cùng">
@@ -371,79 +535,46 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
                   <p className="people-row__name">{link.caregiver.displayName}</p>
                   <p className="people-row__meta">
                     <span>{link.caregiver.email}</span>
-                    <span aria-hidden="true">·</span>
+                    {link.revokedAt ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>thu hồi {formatDateTime(link.revokedAt)}</span>
+                      </>
+                    ) : null}
+                  </p>
+                  <p className="people-row__meta">
                     <span>{describePermissions(link.permissions)}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      từ {formatDateTime(link.sharedFrom)}
-                      {link.revokedAt ? ` · thu hồi ${formatDateTime(link.revokedAt)}` : ''}
-                    </span>
                   </p>
                 </div>
                 <div className="people-row__actions">
                   {link.status === 'active' ? (
-                    revokingId === link.id ? (
-                      <div
-                        className="people-confirm"
-                        role="group"
-                        aria-label={`Xác nhận thu hồi quyền của ${link.caregiver.displayName}`}
-                        onKeyDown={handleRevokeKeyDown}
-                      >
-                        <p className="people-confirm__text">
-                          Thu hồi quyền của <strong>{link.caregiver.displayName}</strong>? Quyền mất
-                          ngay lập tức và stream của họ đóng. Bản CSV họ đã tải về thì không thu hồi
-                          được.
-                        </p>
-                        <div className="people-confirm__actions">
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            disabled={revoke.isPending}
-                            onClick={() => revoke.mutate(link.id)}
-                          >
-                            {revoke.isPending ? 'Đang thu hồi…' : 'Xác nhận thu hồi'}
-                          </Button>
-                          <Button
-                            ref={cancelButtonRef}
-                            variant="subtle"
-                            size="sm"
-                            disabled={revoke.isPending}
-                            onClick={() => cancelRevoke(link.id)}
-                          >
-                            Hủy
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <Button
-                        ref={(element) => {
-                          if (!element) return;
-                          revokeTriggerRef.current = element;
-                          if (pendingFocusRef.current === link.id) {
-                            pendingFocusRef.current = null;
-                            element.focus();
-                          }
-                        }}
-                        variant="danger-quiet"
-                        size="sm"
-                        onClick={() => {
-                          setRevokeError(null);
-                          setRevokingId(link.id);
-                        }}
-                        aria-label={`Thu hồi quyền của ${link.caregiver.displayName}`}
-                      >
-                        Thu hồi quyền
-                      </Button>
-                    )
+                    revokeControl(link.id, {
+                      label: 'Thu hồi quyền',
+                      triggerName: `Thu hồi quyền của ${link.caregiver.displayName}`,
+                      groupName: `Xác nhận thu hồi quyền của ${link.caregiver.displayName}`,
+                      question: (
+                        <>
+                          Thu hồi quyền của <strong>{link.caregiver.displayName}</strong>? Họ không xem
+                          được nữa ngay lập tức. Tệp họ đã tải về vẫn còn.
+                        </>
+                      ),
+                      confirm: 'Xác nhận thu hồi',
+                      pending: 'Đang thu hồi…',
+                      dismiss: 'Hủy',
+                      done: null,
+                      run: () => revokeCareLink(subjectId, link.id),
+                      editName: `Sửa quyền của ${link.caregiver.displayName}`,
+                    })
                   ) : (
                     <StatusPill tone="neutral">Đã thu hồi</StatusPill>
                   )}
                 </div>
+                {link.status === 'active' ? requestNotice(link) : null}
+                {linkForm(link)}
               </li>
             ))}
           </ul>
         )}
-        {revokeError ? <Alert tone="error">{revokeError}</Alert> : null}
 
         {inviteOpen ? (
           <div id="invite-form" className="people-surface share-invite">
@@ -456,105 +587,24 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
                 required
                 value={email}
                 error={fieldErrors.fields.email}
-                hint="Người được mời cần đăng ký tài khoản bằng đúng email này để chấp nhận lời mời."
+                hint="Họ cần đăng ký bằng đúng email này."
                 onChange={(event) => setEmail(event.target.value)}
                 autoComplete="off"
               />
 
-              <fieldset className="share-perms">
-                <legend className="field__label">Quyền của người được mời</legend>
-
-                <div className="share-perms__group">
-                  <h4 className="share-perms__title">Số đo và AI</h4>
-                  <label className="share-check">
-                    <input
-                      type="checkbox"
-                      checked={canViewMeasurements}
-                      aria-describedby="invite-measurements-hint"
-                      onChange={(event) => {
-                        const checked = event.target.checked;
-                        setCanViewMeasurements(checked);
-                        // AI tóm tắt từ dữ liệu đo: không cho bật khi đã tắt quyền số đo.
-                        if (!checked) setCanViewAi(false);
-                      }}
-                    />
-                    Cho phép xem số đo và lịch sử
-                  </label>
-                  <p id="invite-measurements-hint" className="field__hint">
-                    Gồm nhịp tim, số bước chân, lịch sử đo và tệp CSV tải về. Tắt mục này thì
-                    người được mời chỉ thấy cảnh báo, trạng thái kết nối và pin của thiết bị.
-                  </p>
-                  <div className="field">
-                    <label className="field__label" htmlFor="invite-history-days">
-                      Số ngày lịch sử được xem
-                    </label>
-                    <input
-                      id="invite-history-days"
-                      className="field__input"
-                      type="number"
-                      min={1}
-                      max={3650}
-                      value={historyDays}
-                      disabled={!canViewMeasurements}
-                      aria-describedby="invite-history-days-hint"
-                      onChange={(event) => setHistoryDays(Number(event.target.value))}
-                    />
-                    <p id="invite-history-days-hint" className="field__hint">
-                      {canViewMeasurements
-                        ? 'Chỉ áp dụng cho dữ liệu đo; người được mời không xem được dữ liệu trước thời điểm họ chấp nhận.'
-                        : 'Không áp dụng vì bạn không chia sẻ số đo và lịch sử.'}
-                    </p>
-                  </div>
-                  <label className="share-check">
-                    <input
-                      type="checkbox"
-                      checked={canViewAi}
-                      disabled={!canViewMeasurements}
-                      onChange={(event) => setCanViewAi(event.target.checked)}
-                    />
-                    Xem tóm tắt AI
-                    {!canViewMeasurements ? (
-                      <span className="field__hint"> (cần bật quyền xem số đo)</span>
-                    ) : null}
-                  </label>
-                </div>
-
-                <div className="share-perms__group">
-                  <h4 className="share-perms__title">Cảnh báo và hỗ trợ</h4>
-                  <label className="share-check">
-                    <input
-                      type="checkbox"
-                      checked={canReceiveAlerts}
-                      onChange={(event) => setCanReceiveAlerts(event.target.checked)}
-                    />
-                    Nhận cảnh báo
-                  </label>
-                  <label className="share-check">
-                    <input
-                      type="checkbox"
-                      checked={canAcknowledge}
-                      onChange={(event) => setCanAcknowledge(event.target.checked)}
-                    />
-                    Xác nhận đang hỗ trợ
-                  </label>
-                  <label className="share-check">
-                    <input
-                      type="checkbox"
-                      checked={canResolve}
-                      onChange={(event) => setCanResolve(event.target.checked)}
-                    />
-                    Đóng cảnh báo
-                  </label>
-                  <p className="field__hint">
-                    Ba quyền này độc lập: nhận cảnh báo không tự cho phép xác nhận hay đóng cảnh
-                    báo.
-                  </p>
-                </div>
-              </fieldset>
+              <CarePermissionFields
+                idPrefix="invite"
+                legend="Quyền của người được mời"
+                person="người được mời"
+                value={permissions}
+                onChange={setPermissions}
+                historyHint="Họ chỉ xem được từ lúc nhận lời mời."
+                historyDaysError={fieldErrors.fields.historyDays}
+              />
 
               <div className="field">
                 <label className="field__label" htmlFor="invite-expires">
-                  Hạn lời mời (giờ)
+                  Lời mời dùng được trong (giờ)
                 </label>
                 <input
                   id="invite-expires"
@@ -565,40 +615,6 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
                   value={expiresInHours}
                   onChange={(event) => setExpiresInHours(Number(event.target.value))}
                 />
-                <p className="field__hint">1–720 giờ. Sau hạn này liên kết mời không dùng được.</p>
-              </div>
-
-              <div className="share-visibility">
-                <p className="people-meta--strong">Người được mời sẽ thấy</p>
-                <ul className="share-visibility__list">
-                  {canViewMeasurements ? (
-                    <>
-                      <li>Nhịp tim, trạng thái kết nối và pin thiết bị.</li>
-                      <li>Lịch sử đo {historyDays} ngày và tệp CSV tải về.</li>
-                    </>
-                  ) : (
-                    <li>Chỉ cảnh báo, trạng thái kết nối và pin — không thấy số đo.</li>
-                  )}
-                  {canViewMeasurements && canViewAi ? <li>Tóm tắt AI từ dữ liệu đo.</li> : null}
-                  <li>
-                    {inviteVisible(
-                      canReceiveAlerts,
-                      'Cảnh báo của hồ sơ này.',
-                      'Không nhận cảnh báo.',
-                    )}{' '}
-                    {inviteVisible(
-                      canAcknowledge,
-                      'Có thể xác nhận đang hỗ trợ.',
-                      'Không thể xác nhận hỗ trợ.',
-                    )}{' '}
-                    {inviteVisible(canResolve, 'Có thể đóng cảnh báo.', 'Không thể đóng cảnh báo.')}
-                  </li>
-                </ul>
-                <p className="people-meta">
-                  Họ không thấy email, mật khẩu hay phiên đăng nhập của bạn, và không xem được dữ
-                  liệu trước thời điểm họ chấp nhận. Bản CSV đã tải về vẫn còn sau khi bạn thu hồi
-                  quyền.
-                </p>
               </div>
 
               {create.isError ? (
@@ -625,30 +641,25 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
         {created ? (
           <Alert tone="success" title="Đã tạo lời mời" className="share-created">
             <p>
-              Gửi đường dẫn dưới đây cho <strong>{created.invitation.email}</strong>. API chỉ tạo
-              liên kết, chưa gửi email — bạn cần tự gửi.
+              Gửi đường dẫn dưới đây cho <strong>{created.invitation.email}</strong> qua Zalo hoặc
+              tin nhắn. Ứng dụng không tự gửi.
             </p>
             <p className="share-created__url people-code">{created.acceptUrl}</p>
-            <p className="field__hint share-created__token">
-              Mã lời mời (chỉ hiển thị lần này): <span className="people-code">{created.token}</span>
-            </p>
             <div className="people-actions">
               <Button variant="secondary" size="sm" onClick={copyAcceptUrl}>
-                {copied ? 'Đã sao chép' : 'Sao chép đường dẫn'}
+                {copied ? 'Đã sao chép' : 'Sao chép'}
               </Button>
               <Button variant="subtle" size="sm" onClick={() => setCreated(null)}>
-                Ẩn đường dẫn và mã
+                Đã gửi, ẩn đi
               </Button>
             </div>
             {copyError ? (
               <p className="field__hint" role="status">
-                Trình duyệt không cho phép sao chép tự động. Hãy chọn và sao chép đường dẫn trong
-                ô phía trên.
+                Trình duyệt không cho sao chép tự động. Hãy tự chọn đường dẫn ở trên.
               </p>
             ) : null}
             <p className="field__hint">
-              Đường dẫn và mã chỉ hiển thị đúng một lần này — hãy gửi và lưu ngay. Khi ẩn hoặc
-              đóng, không xem lại được; khi đó chỉ có thể tạo lời mời mới.
+              Chỉ hiện một lần. Mất thì tạo lời mời mới.
             </p>
           </Alert>
         ) : null}
@@ -665,7 +676,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
           />
         ) : invitations.data.items.length === 0 ? (
           <p className="people-meta">
-            Chưa gửi lời mời nào. Lời mời bạn tạo hiển thị tại đây kèm trạng thái và hạn dùng.
+            Chưa gửi lời mời nào.
           </p>
         ) : (
           <ul className="people-list" aria-label="Lời mời đã gửi">
@@ -680,6 +691,25 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
                   </p>
                 </div>
                 <div className="people-row__actions">
+                  {invitation.status === 'pending'
+                    ? revokeControl(invitation.id, {
+                        label: 'Hủy lời mời',
+                        triggerName: `Hủy lời mời gửi ${invitation.email}`,
+                        groupName: `Xác nhận hủy lời mời gửi ${invitation.email}`,
+                        question: (
+                          <>
+                            Hủy lời mời gửi <strong>{invitation.email}</strong>? Đường dẫn đã gửi
+                            mất hiệu lực ngay. Muốn mời lại thì tạo lời mời mới.
+                          </>
+                        ),
+                        confirm: 'Xác nhận hủy lời mời',
+                        pending: 'Đang hủy…',
+                        dismiss: 'Giữ lời mời',
+                        done: 'Đã hủy lời mời. Đường dẫn đã gửi không còn dùng được.',
+                        run: () => cancelInvitation(subjectId, invitation.id),
+                        editName: `Sửa quyền trong lời mời gửi ${invitation.email}`,
+                      })
+                    : null}
                   <StatusPill
                     tone={
                       invitation.status === 'pending'
@@ -692,6 +722,17 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
                     {INVITATION_STATUS_LABELS[invitation.status]}
                   </StatusPill>
                 </div>
+                {editPanel(invitation.id, {
+                  title: `Sửa quyền trong lời mời gửi ${invitation.email}`,
+                  permissions: invitation.permissions,
+                  historyHint:
+                    'Chỉ áp dụng cho dữ liệu đo; người này không xem được dữ liệu trước thời điểm họ chấp nhận.',
+                  alertsOffWarning: `Khi tham gia, ${invitation.email} sẽ không được báo khi có ngã hoặc SOS.`,
+                  effect:
+                    'Đường dẫn đã gửi vẫn dùng được, hạn không đổi. Người được mời sẽ thấy quyền mới trước khi đồng ý.',
+                  onSave: (next) =>
+                    updateInvitation(subjectId, invitation.id, { permissions: next }),
+                })}
               </li>
             ))}
           </ul>
@@ -699,14 +740,13 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
       </section>
 
       <div id="contacts" className="share-contacts">
-        {/* Sau phần chia sẻ: chủ hồ sơ quản lý người sẽ được gọi khi có cảnh báo.
-            Section tự có H2 `Liên hệ khẩn cấp` (id emergency-contacts-heading). */}
         <EmergencyContactsSection subjectId={subjectId} />
+      </div>
       </div>
 
       <p>
         <ButtonLink to="/app/subjects" variant="subtle" size="sm">
-          ← Về danh sách hồ sơ
+          ← Gia đình
         </ButtonLink>
       </p>
     </div>

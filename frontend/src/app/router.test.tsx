@@ -26,7 +26,7 @@ describe('router — Hôm nay là mặc định của /app', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Hôm nay' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sức khỏe 7 ngày →' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Xem 7 ngày' })).toHaveAttribute(
       'href',
       '/app/overview',
     );
@@ -35,28 +35,28 @@ describe('router — Hôm nay là mặc định của /app', () => {
       '/app/overview',
     );
     expect(screen.getAllByRole('link', { name: 'Hôm nay' })[0]).toHaveAttribute('href', '/app');
-    expect(screen.getAllByRole('link', { name: 'Người thân' })[0]).toHaveAttribute(
+    expect(screen.getAllByRole('link', { name: 'Gia đình' })[0]).toHaveAttribute(
       'href',
       '/app/subjects',
     );
     expect(screen.queryByRole('button', { name: 'Thêm' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Lịch sử đo/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Lịch sử đo' })).not.toBeInTheDocument();
   });
 
-  it('/app/overview → Sức khỏe chi tiết, có đường về Hôm nay', async () => {
-    renderApp('/app/overview', routeHandler);
+  it.each(['/app/overview', '/app/history'])('%s → một trang Sức khỏe, gồm cả lịch sử đo', async (path) => {
+    renderApp(path, routeHandler);
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Sức khỏe' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '← Hôm nay' })).toHaveAttribute('href', '/app');
+    expect(screen.queryByRole('link', { name: 'Lịch sử đo' })).not.toBeInTheDocument();
   });
 
-  it('/app/assistant vẫn mở Hôm nay (đường dẫn cũ không gãy)', async () => {
+  it('/app/assistant → trang Trợ lý riêng', async () => {
     renderApp('/app/assistant', routeHandler);
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Hôm nay' }),
+      await screen.findByRole('heading', { level: 1, name: 'Trợ lý' }),
     ).toBeInTheDocument();
   });
 

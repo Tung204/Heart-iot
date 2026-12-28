@@ -34,9 +34,9 @@ src/
     auth/       GET /me, login/register/logout, trang đăng nhập/đăng ký
     settings/   /app/settings — hồ sơ, mật khẩu, phiên đăng nhập
     subjects/   danh sách/tạo/sửa hồ sơ, lưu trữ + yêu cầu xóa, bộ chuyển hồ sơ
-    dashboard/  /app — trạng thái thiết bị, cảnh báo mở, tổng hợp hôm nay, xu hướng
+    dashboard/  hàm tải tình trạng và cảnh báo dùng chung
     insights/   card 7/14/30 ngày trên dashboard
-    history/    /app/history — bảng đo + biểu đồ SVG, gap, tải CSV
+    history/    /app/overview — Sức khỏe: ô số, biểu đồ SVG, bảng đo, tải CSV; phiếu đi khám
     alerts/     /app/alerts — danh sách (cursor), chi tiết, ack/resolve (409), liên hệ khẩn cấp
     contacts/   quản lý/đọc liên hệ khẩn cấp, `tel:`
     realtime/   SSE: parser/reducer thuần + hook useSubjectEvents (backoff, revoked)

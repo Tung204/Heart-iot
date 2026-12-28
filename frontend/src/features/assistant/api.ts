@@ -1,30 +1,15 @@
 import {
   assistantAnswerSchema,
   assistantAskSchema,
-  assistantSummarySchema,
+  assistantCapabilitiesSchema,
+  assistantDraftSchema,
+  assistantCommandResponseSchema, type AssistantCommandRequest,
+  type AssistantDraftFromTextInput,
   type AssistantAnswer,
   type AssistantAsk,
-  type AssistantSummary,
 } from '@heart-iot/contracts/assistant';
+import type { CreateReminderInput } from '@heart-iot/contracts/reminders';
 import { apiRequest, parseResponse } from '../../lib/api';
-
-/**
- * API client trợ lý AI (wave 4 fe-admin-ai).
- * Trợ lý chỉ tổng hợp số liệu đo đã kiểm quyền — không có trường chẩn đoán/kê đơn.
- * Query keys đặt ở đây vì lib/query.ts thuộc vùng ghi của worker khác.
- */
-export const assistantQueryKeys = {
-  summary: (subjectId: string) => ['assistant', subjectId, 'summary'] as const,
-};
-
-/** GET /subjects/:id/assistant/summary — mặc định 7 ngày, tối đa 31 ngày. */
-export async function fetchAssistantSummary(
-  subjectId: string,
-  signal?: AbortSignal,
-): Promise<AssistantSummary> {
-  const data = await apiRequest<unknown>(`/subjects/${subjectId}/assistant/summary`, { signal });
-  return parseResponse(assistantSummarySchema, data);
-}
 
 /** POST /subjects/:id/assistant/ask — câu hỏi 3..500 ký tự; 429 khi vượt giới hạn. */
 export async function askAssistant(
@@ -39,3 +24,56 @@ export async function askAssistant(
 }
 
 export { assistantAskSchema };
+
+// Nằm dưới subjects để purgeSubjectData dọn nháp khi quyền bị thu hồi.
+export const assistantActionKeys = {
+  capabilities: (id: string) => ['subjects', id, 'assistant', 'capabilities'] as const,
+  drafts: (id: string) => ['subjects', id, 'assistant', 'drafts'] as const,
+};
+
+export async function fetchAssistantCapabilities(id: string, signal?: AbortSignal) {
+  return parseResponse(assistantCapabilitiesSchema,
+    await apiRequest(`/subjects/${id}/assistant/capabilities`, { signal }));
+}
+
+export async function fetchAssistantDrafts(id: string, signal?: AbortSignal) {
+  return parseResponse(assistantDraftSchema.array(),
+    await apiRequest(`/subjects/${id}/assistant/drafts?limit=50`, { signal }));
+}
+
+export async function createReminderDraft(id: string, input: AssistantDraftFromTextInput) {
+  return parseResponse(assistantDraftSchema,
+    await apiRequest(`/subjects/${id}/assistant/drafts/from-text`, { method: 'POST', body: input }));
+}
+
+export async function updateReminderDraft(id: string, input: CreateReminderInput) {
+  return parseResponse(assistantDraftSchema,
+    await apiRequest(`/assistant/drafts/${id}`, { method: 'PATCH', body: { input } }));
+}
+
+export async function fetchAssistantDraft(id: string) {
+  return parseResponse(assistantDraftSchema, await apiRequest(`/assistant/drafts/${id}`));
+}
+
+export async function confirmAssistantDraft(id: string, previewDigest: string) {
+  return parseResponse(assistantDraftSchema,
+    await apiRequest(`/assistant/drafts/${id}/confirm`, { method: 'POST', body: { previewDigest } }));
+}
+
+export async function cancelAssistantDraft(id: string) {
+  return parseResponse(assistantDraftSchema,
+    await apiRequest(`/assistant/drafts/${id}/cancel`, { method: 'POST' }));
+}
+
+export async function executeReminderCommand(id: string, input: AssistantCommandRequest, signal?: AbortSignal) {
+  return parseResponse(assistantCommandResponseSchema,
+    await apiRequest(`/subjects/${id}/assistant/commands`, { method: 'POST', body: input, signal }));
+}
+export async function fetchReminderCommand(id: string, requestKey: string, signal?: AbortSignal) {
+  return parseResponse(assistantCommandResponseSchema,
+    await apiRequest(`/subjects/${id}/assistant/commands/${requestKey}`, { signal }));
+}
+export async function undoReminderCommand(id: string, requestKey: string, signal?: AbortSignal) {
+  return parseResponse(assistantCommandResponseSchema,
+    await apiRequest(`/subjects/${id}/assistant/commands/${requestKey}/undo`, { method: 'POST', signal }));
+}

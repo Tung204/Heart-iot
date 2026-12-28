@@ -9,6 +9,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
+  // Máy nhiều nhân mở 16 trình duyệt cùng lúc làm Vite dev phục vụ chậm và test hết giờ oan.
+  workers: process.env.CI ? undefined : 5,
   reporter: 'list',
   use: {
     baseURL: 'http://localhost:5173',

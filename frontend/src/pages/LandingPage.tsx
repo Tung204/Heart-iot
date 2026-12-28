@@ -1,9 +1,12 @@
+import type { MeasurementSeriesPoint } from '@heart-iot/contracts/measurements';
 import { Button, ButtonLink } from '../components/Button';
 import { SiteFooter } from '../components/SiteFooter';
 import { SiteHeader } from '../components/SiteHeader';
 import { SkipLink } from '../components/SkipLink';
 import { useMe } from '../features/auth/useAuth';
+import { DayTimeline } from '../features/today/DayTimeline';
 import { isUnauthorizedError } from '../lib/api';
+import '../features/today/today.css';
 import '../styles/public.css';
 
 /**
@@ -17,17 +20,17 @@ const INFO_ROWS = [
   {
     icon: 'device',
     title: 'Theo dõi',
-    text: 'Nhịp tim, vận động và kết nối thiết bị của người thân.',
+    text: 'Xem nhịp tim, bước chân mỗi ngày. In ra khi đi khám.',
   },
   {
     icon: 'alert',
     title: 'Cảnh báo',
-    text: 'Cảnh báo do hệ thống tạo, không phụ thuộc trợ lý.',
+    text: 'Nghi ngã hoặc bấm SOS là cả nhà thấy ngay, kèm nút gọi.',
   },
   {
     icon: 'assistant',
-    title: 'Trợ lý AI',
-    text: 'Hỏi trợ lý AI về số liệu của người thân.',
+    title: 'Trợ lý',
+    text: 'Nói một câu là đặt xong lịch nhắc thuốc.',
   },
 ] as const;
 
@@ -69,12 +72,19 @@ function RowIcon({ name }: { name: InfoIcon }) {
   );
 }
 
-/** Sơ đồ chữ: thiết bị → dữ liệu/cảnh báo → người hỗ trợ và trợ lý AI. */
-const FLOW_STEPS = [
-  { label: 'Thiết bị', hint: 'Nhịp tim, vận động, kết nối' },
-  { label: 'Dữ liệu · Cảnh báo', hint: 'Theo người được chọn' },
-  { label: 'Người hỗ trợ · Trợ lý AI', hint: 'Cùng xem và phối hợp' },
-] as const;
+const PREVIEW_DATE = '2026-01-05';
+const PREVIEW_NOW = 17 * 60 + 20;
+
+/** Đường nhịp tim minh họa: thấp khi ngủ, cao hơn lúc đi bộ sáng và chiều. */
+const PREVIEW_POINTS: MeasurementSeriesPoint[] = Array.from({ length: PREVIEW_NOW / 10 }, (_, index) => {
+  const minute = index * 10;
+  const bump = (center: number, width: number, height: number) =>
+    height * Math.exp(-(((minute - center) / width) ** 2));
+  const bpm =
+    59 + (minute > 330 ? 9 : 0) + bump(400, 45, 14) + bump(960, 55, 17) + 2.4 * Math.sin(index * 1.7) + 1.6 * Math.sin(index * 0.6);
+  const at = (offset: number) => new Date(Date.UTC(2026, 0, 5, 0, minute + offset)).toISOString();
+  return { from: at(0), to: at(10), avgBpm: bpm, minBpm: bpm - 3, maxBpm: bpm + 3, validSamples: 1 };
+});
 
 export function LandingPage() {
   const me = useMe();
@@ -93,10 +103,10 @@ export function LandingPage() {
           <div className="container landing-hero__inner">
             <div className="landing-hero__copy">
               <h1 id="hero-title" className="landing-hero__title">
-                Theo dõi sức khỏe người thân
+                Biết <span>người thân</span> <span>ở nhà</span> có ổn không
               </h1>
               <p className="landing-hero__lead">
-                Xem dữ liệu thiết bị, xử lý cảnh báo và hỏi trợ lý AI.
+                Xem nhịp tim, nhận cảnh báo té ngã và nhắc thuốc cho ông bà, cha mẹ từ xa.
               </p>
 
               {me.isPending ? (
@@ -148,18 +158,28 @@ export function LandingPage() {
               <p className="landing-hero__note">{HERO_SAFETY_NOTE}</p>
             </div>
 
-            <figure className="landing-map" aria-labelledby="landing-map-caption">
-              <ol className="landing-map__flow" role="list">
-                {FLOW_STEPS.map((step) => (
-                  <li className="landing-map__step" key={step.label}>
-                    <span className="landing-map__label">{step.label}</span>
-                    <span className="landing-map__hint">{step.hint}</span>
-                  </li>
-                ))}
-              </ol>
-              <figcaption id="landing-map-caption" className="landing-map__caption">
-                Dữ liệu từ thiết bị tới người hỗ trợ và trợ lý AI.
+            <figure className="landing-preview">
+              <figcaption className="landing-preview__head">
+                <strong>Một ngày của bà</strong>
+                <span>Hình minh họa</span>
               </figcaption>
+              <DayTimeline
+                date={PREVIEW_DATE}
+                timezone="UTC"
+                points={PREVIEW_POINTS}
+                gaps={[]}
+                reminders={[]}
+                alerts={[]}
+                nowMinute={PREVIEW_NOW}
+              />
+              <ul className="landing-preview__events" role="list">
+                <li>
+                  <time>07:00</time> Uống thuốc huyết áp <span>Đã làm</span>
+                </li>
+                <li>
+                  <time>16:00</time> Đi bộ nhẹ buổi chiều <span>Đã làm</span>
+                </li>
+              </ul>
             </figure>
           </div>
         </section>
@@ -167,7 +187,7 @@ export function LandingPage() {
         <section className="landing-rows" aria-labelledby="landing-rows-title">
           <div className="container">
             <h2 id="landing-rows-title" className="landing-rows__title">
-              Theo dõi, cảnh báo và hỏi đáp
+              Ba việc ứng dụng làm giúp bạn
             </h2>
             <ul className="landing-rows__list" role="list">
               {INFO_ROWS.map((row) => (

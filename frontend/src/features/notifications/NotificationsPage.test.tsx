@@ -128,7 +128,7 @@ describe('NotificationsPage — hộp thông báo toàn tài khoản', () => {
     // Tên hồ sơ + loại cảnh báo là nội dung hàng, không phải hồ sơ đang chọn.
     expect(screen.getByText('Nghi ngã — Bà Năm')).toBeInTheDocument();
     // Hộp gộp nhiều hồ sơ: hàng thứ hai thuộc hồ sơ khác.
-    expect(screen.getByText('Yêu cầu trợ giúp — Ông Bình')).toBeInTheDocument();
+    expect(screen.getByText('Bấm SOS — Ông Bình')).toBeInTheDocument();
     expect(screen.getByText('Đã đọc', { selector: '.pill' })).toBeInTheDocument();
   });
 

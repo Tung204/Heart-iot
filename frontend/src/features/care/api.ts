@@ -127,7 +127,7 @@ export const REMINDER_STATUS_LABELS: Record<
   string
 > = {
   pending: 'Chưa đánh dấu',
-  done: 'Đã thực hiện',
+  done: 'Đã làm',
   skipped: 'Đã bỏ qua',
 };
 

@@ -293,13 +293,13 @@ function accountMenu(): HTMLElement {
 
 // v6 — điều hướng bốn mục: Hôm nay, Cảnh báo, Sức khỏe, Người thân.
 // Tài khoản nằm trong menu ở avatar; không còn mục “Thêm” hay mục thứ năm.
-describe('AppShell — điều hướng bốn mục', () => {
+describe('AppShell — điều hướng', () => {
   function mainNavLinks(): HTMLAnchorElement[] {
     const nav = document.querySelector('.shell__sidebar .shell__nav');
     return Array.from(nav?.querySelectorAll('a') ?? []) as HTMLAnchorElement[];
   }
 
-  it('admin có hồ sơ → nav đúng bốn mục; menu tài khoản có Quản trị/Tài khoản, không có Studio', async () => {
+  it('admin có hồ sơ → đủ nav; menu tài khoản có Quản trị/Tài khoản, không có Studio', async () => {
     renderShell({ user: ADMIN }, SUBJECTS);
     const user = userEvent.setup();
 
@@ -307,7 +307,7 @@ describe('AppShell — điều hướng bốn mục', () => {
     expect(screen.getAllByRole('link', { name: 'Hôm nay' }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'Cảnh báo' }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'Sức khỏe' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: 'Người thân' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Gia đình' }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('link', { name: 'Tổng quan' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Lịch sử' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Thêm' })).not.toBeInTheDocument();
@@ -358,38 +358,37 @@ describe('AppShell — điều hướng bốn mục', () => {
     expect(within(menu).queryByRole('menuitem', { name: 'Quản trị' })).not.toBeInTheDocument();
   });
 
-  it('desktop: bốn liên kết đúng thứ tự/route, không có nút Thêm', async () => {
+  it('desktop: sáu liên kết đúng thứ tự/route, không có nút Thêm', async () => {
     renderShell({ user: OWNER_USER }, SUBJECTS);
     await screen.findByText('nội dung trang');
 
     const links = mainNavLinks();
-    expect(links).toHaveLength(4);
-    expect(links[0]).toHaveTextContent('Hôm nay');
-    expect(links[0]).toHaveAttribute('href', '/app');
-    expect(links[1]).toHaveTextContent('Cảnh báo');
-    expect(links[1]).toHaveAttribute('href', '/app/alerts');
-    expect(links[2]).toHaveTextContent('Sức khỏe');
-    expect(links[2]).toHaveAttribute('href', '/app/overview');
-    expect(links[3]).toHaveTextContent('Người thân');
-    expect(links[3]).toHaveAttribute('href', '/app/subjects');
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Hôm nay', '/app'],
+      ['Cảnh báo', '/app/alerts'],
+      ['Sức khỏe', '/app/overview'],
+      ['Lịch nhắc', '/app/care'],
+      ['Trợ lý', '/app/assistant'],
+      ['Gia đình', '/app/subjects'],
+    ]);
 
     expect(document.querySelector('.shell__more')).toBeNull();
     expect(document.querySelector('.shell__more-toggle')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Thêm' })).not.toBeInTheDocument();
   });
 
-  it('bottom-nav có đúng bốn mục, không nhét Tổng quan/Lịch sử/Trợ lý vào nav chính', async () => {
+  it('bottom-nav có đúng năm mục; Trợ lý nằm ở topbar', async () => {
     renderShell({ user: OWNER_USER }, SUBJECTS);
     await screen.findByText('nội dung trang');
 
     const bottomNav = document.querySelector('.shell__bottomnav');
     expect(bottomNav).not.toBeNull();
-    expect(bottomNav?.querySelectorAll(':scope > a')).toHaveLength(4);
-    expect(bottomNav?.querySelector('.shell__more')).toBeNull();
-    expect(bottomNav?.querySelectorAll(':scope > a')).toHaveLength(4);
+    expect(
+      Array.from(bottomNav?.querySelectorAll(':scope > a') ?? []).map((link) => link.textContent),
+    ).toEqual(['Hôm nay', 'Cảnh báo', 'Sức khỏe', 'Lịch nhắc', 'Gia đình']);
+    expect(document.querySelector('.shell__topbar-link')).toHaveAttribute('href', '/app/assistant');
     expect(screen.queryByRole('link', { name: 'Tổng quan' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Lịch sử' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Trợ lý' })).not.toBeInTheDocument();
   });
 
   it('khu tài khoản: tên + vai trò trong menu, không hiện email thô', async () => {
@@ -400,7 +399,7 @@ describe('AppShell — điều hướng bốn mục', () => {
 
     const menu = accountMenu();
     expect(within(menu).getByText('Bà An')).toBeInTheDocument();
-    expect(within(menu).getByText('Chủ hồ sơ')).toBeInTheDocument();
+    expect(within(menu).getByText('Người quản lý')).toBeInTheDocument();
     expect(screen.queryByText(OWNER_USER.email)).not.toBeInTheDocument();
     expect(document.querySelector('.shell__user-email')).toBeNull();
   });
@@ -411,7 +410,7 @@ describe('AppShell — điều hướng bốn mục', () => {
     await screen.findByText('nội dung trang');
     await openAccountMenu(user);
 
-    expect(within(accountMenu()).getByText('Người thân')).toBeInTheDocument();
+    expect(within(accountMenu()).getByText('Xem cùng')).toBeInTheDocument();
   });
 
   it('admin → vai trò “Quản trị”', async () => {
@@ -435,7 +434,7 @@ describe('AppShell — điều hướng bốn mục', () => {
     expect(links[0]).toHaveAttribute('href', '/app/admin');
     expect(screen.queryByRole('link', { name: 'Hôm nay' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Cảnh báo' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Người thân' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Gia đình' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Thêm' })).not.toBeInTheDocument();
     expect(document.querySelector('.shell__sidebar .brand')).toHaveAttribute('href', '/app');
     expect(screen.queryByText(ADMIN.email)).not.toBeInTheDocument();
@@ -500,13 +499,34 @@ describe('AppShell — SSE theo quyền nhận cảnh báo', () => {
   it('caregiver thiếu canReceiveAlerts → 0 stream /events, không banner “Mất cập nhật trực tiếp”', async () => {
     const { fetchMock } = renderShell({ user: OWNER_USER }, CAREGIVER_ONLY);
     // Chờ hồ sơ đang xem được chọn (điều kiện để mở SSE nếu đủ quyền).
-    await screen.findByText(/Theo dõi:/, {}, { timeout: 5000 });
+    await screen.findByText('Đang theo dõi', {}, { timeout: 5000 });
 
     expect(FakeEventSource.instances).toHaveLength(0);
     expect(
       fetchMock.mock.calls.some(([input]) => String(input).includes('/events')),
     ).toBe(false);
-    expect(screen.queryByText(/Mất cập nhật trực tiếp/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Mất kết nối, đang thử lại/)).not.toBeInTheDocument();
+  });
+
+  it('quyền bị đổi khi đang xem → báo rõ quyền mới, vẫn ở lại hồ sơ, đóng stream cảnh báo', async () => {
+    const list = [
+      {
+        ...CAREGIVER_ONLY[0],
+        permissions: { ...CAREGIVER_ONLY[0]!.permissions, canReceiveAlerts: true },
+      },
+    ];
+    renderShell({ user: OWNER_USER }, list);
+    await waitFor(() => expect(FakeEventSource.instances.length).toBe(1), { timeout: 5000 });
+
+    list[0] = { ...CAREGIVER_ONLY[0], permissions: { ...CAREGIVER_ONLY[0]!.permissions } };
+    act(() => FakeEventSource.instances[0]!.emit('care.permissions_changed', {}));
+
+    expect(await screen.findByText('Quyền xem của bạn vừa thay đổi')).toBeInTheDocument();
+    expect(screen.getByText(/không nhận cảnh báo/)).toBeInTheDocument();
+    expect(screen.queryByText('Bạn không còn xem được người này')).not.toBeInTheDocument();
+    expect(screen.getByText('nội dung trang')).toBeInTheDocument();
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(FakeEventSource.instances[0]!.closed).toBe(true);
   });
 
   it('caregiver có canReceiveAlerts → vẫn mở stream của hồ sơ như cũ', async () => {
@@ -805,8 +825,11 @@ describe('AppShell — brand trung tính, bỏ bộ chọn hồ sơ khỏi khung
     renderShell({ user: OWNER_USER }, SUBJECTS);
     await screen.findByText('nội dung trang');
 
-    const brands = screen.getAllByRole('link', { name: 'Theo dõi sức khỏe' });
-    expect(brands).toHaveLength(2);
+    // Màn hẹp dành chỗ cho tên người đang theo dõi, biểu tượng vẫn dẫn về Hôm nay.
+    const brands = [
+      screen.getByRole('link', { name: 'Theo dõi sức khỏe' }),
+      screen.getByRole('link', { name: 'Về Hôm nay' }),
+    ];
     for (const brand of brands) {
       expect(brand).toHaveAttribute('href', '/app');
     }
@@ -854,7 +877,7 @@ describe('AppShell — thông báo gộp vào Cảnh báo', () => {
       await queryClient.refetchQueries({ queryKey: ['notifications'] });
     });
 
-    const text = await screen.findByText(/Có thông báo mới cho hồ sơ/);
+    const text = await screen.findByText(/Thông báo mới về/);
     const banner = text.closest('[role="status"]');
     expect(banner).not.toBeNull();
     expect(banner).toHaveTextContent('Bà Năm');
@@ -866,14 +889,14 @@ describe('AppShell — thông báo gộp vào Cảnh báo', () => {
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Đóng thông báo mới' }));
     await waitFor(() =>
-      expect(screen.queryByText(/Có thông báo mới cho hồ sơ/)).not.toBeInTheDocument(),
+      expect(screen.queryByText(/Thông báo mới về/)).not.toBeInTheDocument(),
     );
 
     // Tải lại cùng dữ liệu → không bật banner lặp vô hạn cho một thông báo.
     await act(async () => {
       await queryClient.refetchQueries({ queryKey: ['notifications'] });
     });
-    expect(screen.queryByText(/Có thông báo mới cho hồ sơ/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Thông báo mới về/)).not.toBeInTheDocument();
   });
 
   it('bấm “Xem thông báo” → mở Cảnh báo, banner biến mất', async () => {
@@ -889,13 +912,13 @@ describe('AppShell — thông báo gộp vào Cảnh báo', () => {
       await queryClient.refetchQueries({ queryKey: ['notifications'] });
     });
     const user = userEvent.setup();
-    const link = await screen.findByRole('link', { name: 'Xem thông báo' });
+    const link = await screen.findByRole('link', { name: 'Xem' });
     // Banner toàn tài khoản mở đúng incident của thông báo, không về list của hồ sơ đang chọn.
     expect(link).toHaveAttribute('href', `/app/alerts/${notification().incidentId}`);
     await user.click(link);
 
     expect(await screen.findByText('trang chi tiết cảnh báo')).toBeInTheDocument();
-    expect(screen.queryByText(/Có thông báo mới cho hồ sơ/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Thông báo mới về/)).not.toBeInTheDocument();
   });
 
   it('SSE notification.sent → banner cập nhật ngay, không chờ 20 giây', async () => {
@@ -911,7 +934,7 @@ describe('AppShell — thông báo gộp vào Cảnh báo', () => {
     payload = { items: [notification()], unreadCount: 1 };
     act(() => FakeEventSource.instances[0]!.emit('notification.sent', { revision: 1 }, '7'));
 
-    expect(await screen.findByText(/Có thông báo mới cho hồ sơ/)).toBeInTheDocument();
+    expect(await screen.findByText(/Thông báo mới về/)).toBeInTheDocument();
   });
 
   it('mất SSE → banner “Mất cập nhật trực tiếp — đang thử lại”; nối lại → ẩn', async () => {
@@ -922,19 +945,19 @@ describe('AppShell — thông báo gộp vào Cảnh báo', () => {
 
     act(() => FakeEventSource.instances[0]!.onerror?.());
     expect(
-      await screen.findByText(/Mất cập nhật trực tiếp — đang thử lại/),
+      await screen.findByText(/Mất kết nối, đang thử lại/),
     ).toBeInTheDocument();
 
     // Backoff 1 giây mở kết nối mới; banner phải còn cho tới khi kết nối mở.
     await waitFor(() => expect(FakeEventSource.instances.length).toBeGreaterThan(1), {
       timeout: 3000,
     });
-    expect(screen.getByText(/Mất cập nhật trực tiếp — đang thử lại/)).toBeInTheDocument();
+    expect(screen.getByText(/Mất kết nối, đang thử lại/)).toBeInTheDocument();
 
     act(() => FakeEventSource.instances[1]!.onopen?.());
     await waitFor(() =>
       expect(
-        screen.queryByText(/Mất cập nhật trực tiếp — đang thử lại/),
+        screen.queryByText(/Mất kết nối, đang thử lại/),
       ).not.toBeInTheDocument(),
     );
   });
@@ -1027,26 +1050,10 @@ describe('AppShell — chuyển động nhẹ, có mục đích', () => {
     expect(ruleBody(shell, '.shell__account-trigger-text')).toMatch(/flex:\s*1 1 auto/);
   });
 
-  it('CSS: focus trên rail dùng ring trắng; H1 mobile 1.5rem, bỏ override legacy', () => {
-    const shell = readStyle('shell.css');
-    for (const selector of [
-      '.shell__sidebar .brand:focus-visible',
-      '.shell__sidebar .shell__nav-link:focus-visible',
-      '.shell__sidebar .shell__account-trigger:focus-visible',
-    ]) {
-      expect(shell).toContain(selector);
-    }
-    const railFocus = ruleBody(shell, '.shell__sidebar .shell__account-trigger:focus-visible');
-    expect(railFocus).toMatch(/outline-color:\s*var\(--focus-on-dark\)/);
-
+  it('CSS: H1 mobile dùng cỡ 2xl', () => {
     const base = readStyle('base.css');
     const mobileTitle = mediaBlocks(base, '(max-width: 767px)').join('\n');
-    expect(mobileTitle).toMatch(/\.page-title\s*\{[^}]*font-size:\s*var\(--text-2xl\)/);
-
-    // Không còn override typography foundation ở CSS feature.
-    expect(readStyle('app-simple.css')).not.toContain('.today .page-title');
-    expect(readStyle('app-simple.css')).not.toContain('.subjects-page__header .page-title');
-    expect(readStyle('layout.css')).not.toContain('.assistant .page-title');
+    expect(mobileTitle).toMatch(/\.page-title\s*\{[^}]*font-size:\s*var\(--text-xl\)/);
   });
 
   it('CSS: @media (prefers-reduced-motion: reduce) tắt animation mới', () => {
@@ -1099,7 +1106,7 @@ describe('AppShell — ngữ cảnh hồ sơ trên H1, nav theo nhóm route', ()
     await screen.findByText('trang sức khỏe');
 
     const context = await screen.findByRole('group', { name: 'Người được theo dõi' });
-    expect(context).toHaveTextContent('Theo dõi:');
+    expect(context).toHaveTextContent('Đang theo dõi');
     expect(context).toHaveTextContent('Bà Năm');
     const heading = screen.getByRole('heading', { level: 1, name: 'Sức khỏe' });
     expect(
@@ -1129,16 +1136,16 @@ describe('AppShell — ngữ cảnh hồ sơ trên H1, nav theo nhóm route', ()
     const bottom = document.querySelectorAll('.shell__bottomnav > a[aria-current="page"]');
     expect(rail).toHaveLength(1);
     expect(bottom).toHaveLength(1);
-    expect(rail[0]).toHaveTextContent('Người thân');
-    expect(bottom[0]).toHaveTextContent('Người thân');
+    expect(rail[0]).toHaveTextContent('Gia đình');
+    expect(bottom[0]).toHaveTextContent('Gia đình');
   });
 
-  it('/app/assistant (alias) → mục Hôm nay và vẫn có ngữ cảnh hồ sơ', async () => {
+  it('/app/assistant → mục Trợ lý và vẫn có ngữ cảnh hồ sơ', async () => {
     renderShell({ user: OWNER_USER }, SUBJECTS, { initialEntries: ['/app/assistant'] });
     await screen.findByText('nội dung trang');
 
     for (const link of document.querySelectorAll('.shell__nav-link[aria-current="page"]')) {
-      expect(link).toHaveTextContent('Hôm nay');
+      expect(link).toHaveTextContent('Trợ lý');
     }
     expect(
       await screen.findByRole('group', { name: 'Người được theo dõi' }),
@@ -1167,7 +1174,7 @@ describe('AppShell — banner thông báo mới theo đúng phạm vi', () => {
     await screen.findByText('trang cảnh báo');
 
     await waitFor(() =>
-      expect(screen.queryByText(/Có thông báo mới cho hồ sơ/)).not.toBeInTheDocument(),
+      expect(screen.queryByText(/Thông báo mới về/)).not.toBeInTheDocument(),
     );
   });
 
@@ -1179,7 +1186,7 @@ describe('AppShell — banner thông báo mới theo đúng phạm vi', () => {
     await screen.findByText('trang chi tiết cảnh báo');
 
     await waitFor(() =>
-      expect(screen.queryByText(/Có thông báo mới cho hồ sơ/)).not.toBeInTheDocument(),
+      expect(screen.queryByText(/Thông báo mới về/)).not.toBeInTheDocument(),
     );
   });
 });

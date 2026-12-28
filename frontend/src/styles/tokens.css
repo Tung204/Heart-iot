@@ -1,8 +1,6 @@
 /* ============================================================
-   v7 — design tokens
-   Nền trắng lạnh, điều hướng xanh mực, hành động cobalt.
-   Một họ sans tiếng Việt cho mọi vai trò chữ.
-   Đặc tả: reports/orchestration/v7/design-system.md §2.
+   Biến thiết kế. Xanh lá là bấm được, xanh dương là số đo.
+   Đỏ chỉ dành cho cảnh báo; hổ phách chỉ dành cho dữ liệu cũ/mô phỏng/giờ nhắc.
    Màu không bao giờ là tín hiệu duy nhất — luôn kèm chữ/biểu tượng.
    ============================================================ */
 
@@ -10,41 +8,46 @@
   color-scheme: light;
 
   /* ---------- Bề mặt ---------- */
-  --bg-app: #f4f7fb; /* nền ngoài vùng làm việc */
-  --bg-surface: #ffffff; /* nội dung, form, bảng */
-  --bg-subtle: #edf2f8; /* header bảng, vùng phụ */
+  --bg-app: #f3f6f2;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f2;
 
   /* ---------- Chữ ---------- */
-  --text-primary: #18263d; /* heading, nhãn, dữ liệu — 15,18:1 trên trắng */
-  --text-secondary: #526176; /* mô tả, thời gian, đơn vị — 5,87:1 trên nền app */
-  --text-disabled: #64748b; /* nhãn disabled; vẫn phải có lý do bằng chữ */
+  --text-primary: #152f30;
+  --text-secondary: #49605e;
+  --text-disabled: #5c706e;
 
   /* ---------- Đường viền ---------- */
-  --border-subtle: #d5deea; /* phân nhóm/bản ghi */
-  --border-control: #7a8aa1; /* viền input/control chưa focus */
+  --border-subtle: #dbe5df;
+  --border-control: #788d87;
 
   /* ---------- Hành động ---------- */
-  --action: #174bc5; /* 7,37:1 trên trắng */
-  --action-hover: #123b9d;
-  --action-soft: #eaf0ff; /* mục đang chọn, câu hỏi của user */
+  --action: #096b5d;
+  --action-hover: #064d43;
+  --action-soft: #d9f2e9;
 
   /* ---------- Điều hướng ---------- */
-  --nav-bg: #15253e;
-  --nav-text: #ffffff; /* 15,37:1 trên rail */
-  --nav-active: #284976;
-  --nav-text-muted: #c8d4e6;
+  --nav-bg: #ffffff;
+  --nav-text: #35504e;
+  --nav-active: #096b5d;
+  --nav-text-muted: #49605e;
 
   /* ---------- Tín hiệu ---------- */
-  --danger: #b42318; /* 6,05:1 trên --danger-soft */
-  --danger-soft: #fef3f2;
-  --warning: #835100; /* 6,27:1 trên --warning-soft */
-  --warning-soft: #fff7e6;
-  --success: #166246; /* 6,71:1 trên --success-soft; chỉ thao tác/kết nối đã xác nhận */
-  --success-soft: #ecf8f1;
+  --danger: #af2337;
+  --danger-soft: #ffedf0;
+  --warning: #82480a;
+  --warning-soft: #fff1d6;
+  --success: #066852;
+  --success-soft: #dff6ed;
+
+  /* ---------- Dữ liệu trên biểu đồ ---------- */
+  --data-heart: #23609b;
+  --data-heart-soft: #dce8f6;
+  --data-reminder: #9d5a06;
 
   /* ---------- Focus ---------- */
-  --focus: #174bc5; /* outline 3px + offset 3px trên nền sáng */
-  --focus-on-dark: #ffffff; /* trên rail/nền mực */
+  --focus: #006356;
+  --focus-on-dark: #ffffff;
   --color-white: #ffffff;
 
   /* ---------- Chữ ---------- */
@@ -52,15 +55,13 @@
   --font-ui: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, Consolas, 'Courier New', monospace;
 
-  /* Cỡ chữ — rem, co giãn theo html font-size (chế độ chữ lớn 20px) */
-  --text-xs: 0.8125rem; /* 13px — chỉ nhãn phụ rất nhỏ, không cho lỗi/giới hạn */
-  --text-sm: 0.875rem; /* 14px — secondary, label phụ */
-  --text-md: 1rem; /* 16px — body */
-  --text-lg: 1.125rem; /* 18px */
-  --text-xl: 1.25rem; /* 20px — H2 */
-  --text-2xl: 1.5rem; /* 24px */
-  --text-3xl: 2rem; /* 32px — H1 sản phẩm desktop */
-  --text-hero: 2.5rem; /* H1 landing desktop */
+  /* Sáu cỡ chữ cho cả ứng dụng. Không đặt cỡ chữ bằng số trong CSS của từng màn. */
+  --text-xs: 0.8125rem; /* 13px — vạch trục biểu đồ, nhãn thanh dưới */
+  --text-sm: 0.9375rem; /* 15px — chữ phụ */
+  --text-md: 1.0625rem; /* 17px — chữ thường, nút, ô nhập */
+  --text-lg: 1.25rem; /* 20px — tiêu đề khung */
+  --text-xl: 1.75rem; /* 28px — tiêu đề trang, số phụ */
+  --text-num: 3rem; /* 48px — một con số chính mỗi khung */
   --leading-tight: 1.25;
   --leading-title: 1.3;
   --leading-body: 1.55;
@@ -83,25 +84,25 @@
   --space-8: 4rem;
 
   /* ---------- Bán kính ---------- */
-  --radius-chip: 4px; /* chip trạng thái */
-  --radius-s: 6px; /* control */
-  --radius-m: 10px; /* vùng tác vụ độc lập */
-  --radius-l: 12px;
+  --radius-chip: 999px;
+  --radius-s: 12px;
+  --radius-m: 18px;
+  --radius-l: 24px;
   --radius-round: 50%; /* chỉ avatar */
 
-  /* Không bóng trên nội dung thường; popup/menu dùng --shadow-pop. */
-  --shadow-card: none;
-  --shadow-pop: 0 8px 28px rgb(24 38 61 / 0.16);
+  /* Bề mặt trắng nổi trên nền xám bằng một bóng rất nhẹ, không cần viền. */
+  --shadow-card: 0 0 0 1px rgb(32 74 55 / 0.08), 0 6px 18px -8px rgb(22 56 48 / 0.14);
+  --shadow-pop: 0 12px 40px rgb(16 33 30 / 0.18);
 
   /* ---------- Kích thước khung ---------- */
-  --shell-rail-width: 13.5rem; /* 216px */
+  --shell-rail-width: 15.5rem;
   --shell-topbar-height: 3.5rem; /* 56px */
   --shell-bottomnav-height: 4rem; /* 64px */
   --target-min: 2.75rem; /* 44px — target tối thiểu cho nút/link độc lập */
   --control-min: 3rem; /* 48px — control mặc định */
-  --max-content: 70rem; /* 1120px — vùng làm việc desktop */
-  --max-page: 72rem;
-  --max-today: 50rem; /* 800px — Hôm nay không có cột dashboard phụ */
+  --max-content: 100rem;
+  --max-page: 78rem;
+  --max-today: 100rem;
 
   /* ---------- Chuyển động ---------- */
   /* Chỉ đổi nền/opacity 120ms; không slide cả route, không pulse/shimmer dài. */
@@ -118,30 +119,6 @@
   --z-popup: 50;
   --z-skip-link: 100;
 
-  /* ============================================================
-     Alias tương thích trong giai đoạn ghép lane (W2).
-     Chỉ đổi tên -> token v7; KHÔNG giữ màu/font cũ.
-     Lane sở hữu feature thay dần và xóa alias khi hết call site.
-     ============================================================ */
-  --color-paper: var(--bg-app);
-  --color-paper-deep: var(--bg-subtle);
-  --color-surface: var(--bg-surface);
-  --color-surface-2: var(--bg-subtle);
-  --color-ink: var(--text-primary);
-  --color-ink-soft: var(--text-secondary);
-  --color-ink-muted: var(--text-secondary);
-  --color-line: var(--border-subtle);
-  --color-line-strong: var(--border-control);
-  --color-teal: var(--action);
-  --color-teal-deep: var(--action-hover);
-  --color-teal-soft: var(--action-soft);
-  --color-brick: var(--danger);
-  --color-brick-deep: var(--danger);
-  --color-brick-soft: var(--danger-soft);
-  --color-sand-ink: var(--warning);
-  --color-sand-soft: var(--warning-soft);
-  --color-focus: var(--focus);
-  --font-body: var(--font-ui);
 }
 
 html {

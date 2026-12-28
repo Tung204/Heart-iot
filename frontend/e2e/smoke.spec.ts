@@ -26,15 +26,14 @@ test('landing hiển thị tên sản phẩm, trợ lý AI và dữ liệu mô p
 }) => {
   await page.goto('/');
 
-  // v7 đổi H1 sang câu mô tả sản phẩm (bỏ "Người thân ở nhà"); title tĩnh vẫn là
-  // "Theo dõi sức khỏe" nên không còn chữ "trợ lý AI" trong <title>.
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Theo dõi sức khỏe người thân' }),
+    page.getByRole('heading', { level: 1, name: 'Biết người thân ở nhà có ổn không' }),
   ).toBeVisible();
   await expect(page).toHaveTitle(/Theo dõi sức khỏe/);
   await expect(page.getByText('Theo dõi sức khỏe', { exact: true }).first()).toBeVisible();
-  // v7 đổi câu mô tả ở ba hàng thông tin: trợ lý là nơi hỏi, không phải nơi tự trả lời.
-  await expect(page.getByText('Hỏi trợ lý AI về số liệu của người thân.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Trợ lý' })).toBeVisible();
+  // Biểu đồ trang chủ là minh họa và phải ghi rõ điều đó.
+  await expect(page.getByText('Hình minh họa')).toBeVisible();
 
   // Header chỉ logo; hero là nơi duy nhất có CTA, mỗi đích đúng một link.
   // v7 giữ header một link nhưng không còn là nơi đặt CTA — kiểm bằng landmark.

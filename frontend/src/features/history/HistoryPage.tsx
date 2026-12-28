@@ -1,21 +1,34 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { HeartRateQuality } from '@heart-iot/contracts';
-import type { MeasurementGap, MeasurementsResponse } from '@heart-iot/contracts/measurements';
+import type {
+  MeasurementGap,
+  MeasurementSeriesResponse,
+  MeasurementsResponse,
+} from '@heart-iot/contracts/measurements';
 import { Button, ButtonLink } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
-import { MeasurementChart, type ChartPoint } from '../../components/MeasurementChart';
+import { MeasurementChart } from '../../components/MeasurementChart';
 import { PageHeader } from '../../components/PageHeader';
 import { PageLoader } from '../../components/PageLoader';
 import { StatusPill } from '../../components/StatusPill';
-import { clampRangeToHistoryDays, formatCompactDateTime, formatDateTime, todayInTimeZone } from '../../lib/format';
+import {
+  clampRangeToHistoryDays,
+  formatCompactDateTime,
+  formatDateTime,
+  formatNumber,
+  todayInTimeZone,
+} from '../../lib/format';
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
+import { DailyTrendCard } from '../insights/DailyTrendCard';
+import { useInsights } from '../insights/useInsights';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
-import { exportCsvUrl, fetchMeasurements } from './api';
+import { RequestAccessLink } from '../share/RequestAccessLink';
+import { exportCsvUrl, fetchMeasurementSeries, fetchMeasurements } from './api';
 import '../../styles/health.css';
 
 type RangeKey = '24h' | '7d' | '30d';
@@ -28,16 +41,16 @@ const RANGE_OPTIONS: Array<{ key: RangeKey; label: string; hours: number; days: 
 ];
 
 const GAP_REASON_LABELS: Record<MeasurementGap['reason'], string> = {
-  no_data: 'không có dữ liệu',
-  clock_unsynced: 'đồng hồ thiết bị chưa đồng bộ',
-  quarantined: 'dữ liệu bị cách ly chờ kiểm tra',
+  no_data: 'vòng đeo không gửi',
+  clock_unsynced: 'vòng đeo chưa chỉnh giờ',
+  quarantined: 'số đo đang chờ kiểm tra',
 };
 
 const HR_QUALITY_LABELS: Record<HeartRateQuality, string> = {
-  valid: 'hợp lệ',
-  poor_signal: 'tín hiệu kém',
+  valid: 'tốt',
+  poor_signal: 'đeo lỏng hoặc rung',
   not_worn: 'không đeo',
-  sensor_error: 'lỗi cảm biến',
+  sensor_error: 'cảm biến lỗi',
 };
 
 const PAGE_SIZE = 500;
@@ -92,22 +105,21 @@ const MeasurementTableRow = memo(function MeasurementTableRow({ item }: { item: 
       <td>{item.measuredAt ? formatCompactDateTime(item.measuredAt) : 'Không rõ giờ đo'}</td>
       <td>
         {item.heartRateBpm !== null && item.heartRateQuality === 'valid' ? (
-          <strong>{item.heartRateBpm} bpm</strong>
+          <strong>{item.heartRateBpm} nhịp/phút</strong>
         ) : (
           '—'
         )}
       </td>
       <td>
         {HR_QUALITY_LABELS[item.heartRateQuality]}
-        {item.isQuarantined ? ' · bị cách ly' : ''}
+        {item.isQuarantined ? ' · đang kiểm tra' : ''}
       </td>
-      <td>{item.stepsSinceBoot}</td>
       <td>{item.batteryPercent !== null ? `${item.batteryPercent}%` : 'chưa rõ'}</td>
       <td>
         <span className="history-flags">
-          {item.isLate ? <StatusPill tone="warning">Nhận trễ</StatusPill> : null}
+          {item.isLate ? <StatusPill tone="warning">Gửi trễ</StatusPill> : null}
           {item.measuredAt === null ? (
-            <StatusPill tone="neutral">Đồng hồ chưa đồng bộ</StatusPill>
+            <StatusPill tone="neutral">Không rõ giờ</StatusPill>
           ) : null}
         </span>
       </td>
@@ -123,8 +135,8 @@ const MeasurementCardItem = memo(function MeasurementCardItem({ item }: { item: 
           {item.measuredAt ? formatCompactDateTime(item.measuredAt) : 'Không rõ giờ đo'}
         </p>
         <span className="history-flags">
-          {item.isLate ? <StatusPill tone="warning">Nhận trễ</StatusPill> : null}
-          {item.measuredAt === null ? <StatusPill tone="neutral">Chưa đồng bộ</StatusPill> : null}
+          {item.isLate ? <StatusPill tone="warning">Gửi trễ</StatusPill> : null}
+          {item.measuredAt === null ? <StatusPill tone="neutral">Không rõ giờ</StatusPill> : null}
         </span>
       </div>
       <dl className="history-card__facts">
@@ -132,22 +144,18 @@ const MeasurementCardItem = memo(function MeasurementCardItem({ item }: { item: 
           <dt>Nhịp tim</dt>
           <dd>
             {item.heartRateBpm !== null && item.heartRateQuality === 'valid' ? (
-              <strong>{item.heartRateBpm} bpm</strong>
+              <strong>{item.heartRateBpm} nhịp/phút</strong>
             ) : (
               '—'
             )}
           </dd>
         </div>
         <div>
-          <dt>Chất lượng</dt>
+          <dt>Tình trạng</dt>
           <dd>
             {HR_QUALITY_LABELS[item.heartRateQuality]}
-            {item.isQuarantined ? ' · bị cách ly' : ''}
+            {item.isQuarantined ? ' · đang kiểm tra' : ''}
           </dd>
-        </div>
-        <div>
-          <dt>Bước</dt>
-          <dd>{item.stepsSinceBoot}</dd>
         </div>
         <div>
           <dt>Pin</dt>
@@ -158,6 +166,59 @@ const MeasurementCardItem = memo(function MeasurementCardItem({ item }: { item: 
   );
 });
 
+/** Bốn con số trả lời nhanh trước khi xem biểu đồ. Thiếu dữ liệu ghi "—", không ghi 0. */
+function HealthTiles({
+  subjectId,
+  days,
+  series,
+}: {
+  subjectId: string;
+  days: number;
+  series: MeasurementSeriesResponse | null;
+}) {
+  const insights = useInsights(subjectId, days === 30 ? 30 : 7);
+  const data = insights.isPlaceholderData ? undefined : insights.data;
+  const points = series?.points ?? [];
+  const samples = points.reduce((sum, point) => sum + point.validSamples, 0);
+  const average = samples
+    ? Math.round(points.reduce((sum, point) => sum + point.avgBpm * point.validSamples, 0) / samples)
+    : null;
+  const today = data?.days.at(-1);
+  const steps =
+    days === 1
+      ? today && today.steps.completeness !== 'unavailable'
+        ? today.steps.total
+        : null
+      : data?.days.some((day) => day.steps.completeness !== 'unavailable')
+        ? data.summary.totalSteps
+        : null;
+
+  return (
+    <dl className="tiles" aria-label="Tóm tắt">
+      <div className="tile tile--heart">
+        <dt>Nhịp tim trung bình</dt>
+        <dd>{average === null ? '—' : <>{average}<small>nhịp/phút</small></>}</dd>
+      </div>
+      <div className="tile tile--heart">
+        <dt>Thấp nhất – cao nhất</dt>
+        <dd>
+          {average === null
+            ? '—'
+            : `${Math.round(Math.min(...points.map((p) => p.minBpm)))} – ${Math.round(Math.max(...points.map((p) => p.maxBpm)))}`}
+        </dd>
+      </div>
+      <div className="tile">
+        <dt>{days === 1 ? 'Bước hôm nay' : `Bước trong ${days} ngày`}</dt>
+        <dd>{steps === null ? '—' : formatNumber(steps)}</dd>
+      </div>
+      <div className="tile">
+        <dt>Thời gian có số đo</dt>
+        <dd>{series ? `${formatNumber(series.coverage.percent)}%` : '—'}</dd>
+      </div>
+    </dl>
+  );
+}
+
 /** 403 ở lịch sử đo là trạng thái quyền, không phải lỗi kỹ thuật. */
 function isForbiddenError(error: unknown): boolean {
   return isApiError(error) && (error.status === 403 || error.code === 'FORBIDDEN');
@@ -167,15 +228,15 @@ function isForbiddenError(error: unknown): boolean {
 function MeasurementsNotShared() {
   return (
     <EmptyState
-      title="Chủ hồ sơ không chia sẻ số đo"
-      description="Chủ hồ sơ không chia sẻ số đo và lịch sử với bạn. Bạn vẫn nhận được cảnh báo nếu được cấp quyền; liên hệ chủ hồ sơ nếu cần xem lịch sử đo."
-      action={<ButtonLink to="/app/overview">← Sức khỏe</ButtonLink>}
+      title="Bạn chưa được xem số đo"
+      description="Bạn vẫn nhận cảnh báo nếu được cho phép."
+      action={<RequestAccessLink />}
     />
   );
 }
 
 /**
- * /app/history — lịch sử đo trong khoảng 24h/7 ngày/30 ngày (giới hạn theo quyền).
+ * /app/overview — Sức khỏe: số chính, biểu đồ, từng ngày, rồi từng lần đo, trong khoảng 24h/7 ngày/30 ngày (giới hạn theo quyền).
  * - Bộ lọc khoảng nằm trong URL; quay lại trang vẫn giữ lựa chọn.
  * - from/to (và CSV) clamp theo historyDays + sharedFrom; server vẫn là chốt quyền.
  * - Biểu đồ SVG có nhãn trục; bảng/danh sách là phương án thay thế, một biến thể
@@ -183,6 +244,15 @@ function MeasurementsNotShared() {
  * - Không có dữ liệu → ghi rõ "Chưa có dữ liệu", không hiện số 0 giả.
  * - Cửa sổ thời gian cố định theo lần chọn khoảng: không refetch/reset mỗi phút.
  */
+/** Lối vào Bảng theo dõi: việc phụ nên nằm cuối trang, không thêm mục vào menu. */
+function BoardsLink() {
+  return (
+    <Link to="/app/studio" className="more-link">
+      Bảng theo dõi <small>tự chọn số đo</small>
+    </Link>
+  );
+}
+
 export function HistoryPage() {
   const subjects = useSubjects();
   const activeSubject = useActiveSubject(subjects.data);
@@ -266,6 +336,19 @@ export function HistoryPage() {
     refetchOnWindowFocus: false,
   });
 
+  // Biểu đồ, độ phủ và khoảng thiếu đi riêng với bảng: bảng chỉ tải từng trang nên
+  // không đủ để vẽ cả khoảng 7 hay 30 ngày.
+  const series = useQuery({
+    queryKey: activeSubject
+      ? [...queryKeys.measurements(activeSubject.id, { from, to }), 'series']
+      : ['subjects', 'none', 'measurements', from, to, 'series'],
+    queryFn: ({ signal }) =>
+      activeSubject ? fetchMeasurementSeries(activeSubject.id, { from, to, points: 360 }, signal) : null,
+    enabled: Boolean(activeSubject) && canViewMeasurements,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
+
   const selectRange = (key: RangeKey) => {
     const option = RANGE_OPTIONS.find((item) => item.key === key) ?? RANGE_OPTIONS[0]!;
     setRangeAnchor(Date.now());
@@ -283,19 +366,6 @@ export function HistoryPage() {
 
   const pages = measurements.data?.pages;
   const items = useMemo(() => (pages ?? []).flatMap((page) => page?.items ?? []), [pages]);
-  const chartPoints = useMemo(() => {
-    const points: ChartPoint[] = [];
-    for (const item of items) {
-      if (
-        item.measuredAt !== null &&
-        item.heartRateBpm !== null &&
-        item.heartRateQuality === 'valid'
-      ) {
-        points.push({ measuredAt: item.measuredAt, heartRateBpm: item.heartRateBpm });
-      }
-    }
-    return points;
-  }, [items]);
   // Object mới mỗi render sẽ vô hiệu hoá memo của MeasurementChart.
   const chartRange = useMemo(
     () => ({ from: new Date(from).toISOString(), to: new Date(to).toISOString() }),
@@ -303,6 +373,7 @@ export function HistoryPage() {
   );
 
   const coverage = pages?.[0]?.coverage;
+  const observedCount = coverage?.observedCount ?? items.length;
   const gaps = pages?.[0]?.gaps ?? [];
   const unsynced = pages?.[0]?.excludedUnsyncedCount ?? 0;
 
@@ -332,21 +403,16 @@ export function HistoryPage() {
     ? `Hiện thêm ${Math.min(VISIBLE_STEP, items.length - visibleItems.length)} dòng`
     : measurements.isFetchingNextPage
       ? 'Đang tải…'
-      : 'Tải thêm từ máy chủ';
+      : 'Hiện thêm';
   const measurementsForbidden = measurements.isError && isForbiddenError(measurements.error);
   const historyDisabled = RANGE_OPTIONS.filter((option) => option.hours > maxHours);
 
-  const breadcrumb = (
-    <Link to="/app/overview" className="button button--subtle button--sm health-back">
-      ← Sức khỏe
-    </Link>
-  );
 
   if (subjects.isPending) {
     return (
       <div className="stack health-page">
-        <PageHeader title="Lịch sử đo" breadcrumb={breadcrumb} />
-        <PageLoader label="Đang tải hồ sơ…" />
+        <PageHeader title="Sức khỏe" />
+        <PageLoader label="Đang tải…" />
       </div>
     );
   }
@@ -354,9 +420,9 @@ export function HistoryPage() {
   if (subjects.isError) {
     return (
       <div className="stack health-page">
-        <PageHeader title="Lịch sử đo" breadcrumb={breadcrumb} />
+        <PageHeader title="Sức khỏe" />
         <ErrorState
-          title="Không tải được danh sách hồ sơ"
+          title="Không tải được danh sách người thân"
           message={getApiErrorMessage(subjects.error)}
           onRetry={() => void subjects.refetch()}
           headingLevel={2}
@@ -368,11 +434,11 @@ export function HistoryPage() {
   if (!activeSubject) {
     return (
       <div className="stack health-page">
-        <PageHeader title="Lịch sử đo" breadcrumb={breadcrumb} />
+        <PageHeader title="Sức khỏe" />
         <EmptyState
-          title="Chưa có hồ sơ để xem lịch sử"
-          description="Tạo hồ sơ cho người cần theo dõi hoặc chọn hồ sơ ở đầu trang."
-          action={<ButtonLink to="/app/subjects">Tạo hồ sơ</ButtonLink>}
+          title="Chưa có ai để theo dõi"
+          description="Thêm người thân để bắt đầu xem số đo."
+          action={<ButtonLink to="/app/subjects">Thêm người</ButtonLink>}
         />
       </div>
     );
@@ -381,7 +447,7 @@ export function HistoryPage() {
   if (activeSubject && !canViewMeasurements) {
     return (
       <div className="stack health-page">
-        <PageHeader title="Lịch sử đo" breadcrumb={breadcrumb} />
+        <PageHeader title="Sức khỏe" />
         <MeasurementsNotShared />
       </div>
     );
@@ -389,12 +455,35 @@ export function HistoryPage() {
 
   return (
     <div className="stack health-page">
-      <PageHeader title="Lịch sử đo" breadcrumb={breadcrumb} />
+      <PageHeader
+        title="Sức khỏe"
+        actions={
+          measurementsForbidden ? null : (
+            <>
+              <a
+                className="button button--secondary button--md"
+                href={exportCsvUrl(activeSubject.id, from, to)}
+                download
+              >
+                Tải số đo
+              </a>
+              <ButtonLink
+                to={`/app/history/report?${new URLSearchParams({
+                  from: todayInTimeZone(activeSubject.timezone, new Date(from)),
+                  to: todayInTimeZone(activeSubject.timezone, new Date(to)),
+                }).toString()}`}
+              >
+                Phiếu đi khám
+              </ButtonLink>
+            </>
+          )
+        }
+      />
 
       {measurementsForbidden ? null : (
         <>
           <div className="history-toolbar">
-            <div className="history-range" role="group" aria-label="Chọn khoảng thời gian">
+            <div className="segments" role="group" aria-label="Chọn khoảng thời gian">
               {RANGE_OPTIONS.map((option) => {
                 const allowedByHistory = option.hours <= maxHours;
                 // Khoảng đầy đủ bắt đầu trước mốc chia sẻ thì không xem được trọn vẹn:
@@ -410,7 +499,7 @@ export function HistoryPage() {
                   <button
                     key={option.key}
                     type="button"
-                    className={`history-range__item${isSelected ? ' is-active' : ''}`}
+                    className={`segments__item${isSelected ? ' is-active' : ''}`}
                     aria-pressed={isSelected}
                     disabled={!allowed && !isSelected}
                     title={allowed ? undefined : disabledReason}
@@ -421,55 +510,29 @@ export function HistoryPage() {
                 );
               })}
             </div>
-
-            <div className="history-actions">
-              <Button variant="secondary" size="sm" onClick={refreshWindow}>
-                Cập nhật khoảng
-              </Button>
-              {activeSubject ? (
-                <a
-                  className="button button--secondary button--sm"
-                  href={exportCsvUrl(activeSubject.id, from, to)}
-                  download
-                >
-                  Tải CSV
-                </a>
-              ) : null}
-              {activeSubject ? (
-                <Link
-                  className="button button--secondary button--sm"
-                  to={`/app/history/report?${new URLSearchParams({
-                    from: todayInTimeZone(activeSubject.timezone, new Date(from)),
-                    to: todayInTimeZone(activeSubject.timezone, new Date(to)),
-                  }).toString()}`}
-                >
-                  Phiếu đi khám
-                </Link>
-              ) : null}
-            </div>
+            <Button variant="subtle" size="sm" onClick={refreshWindow}>
+              Cập nhật
+            </Button>
           </div>
 
-          <p className="history-sim">Dữ liệu hiển thị là dữ liệu mô phỏng.</p>
         </>
       )}
 
       {isClamped && !measurementsForbidden ? (
         <p className="history-limit">
-          Khoảng hiển thị được rút ngắn còn {clampedHours / 24} ngày theo quyền chia sẻ của bạn.
+          Bạn được xem {clampedHours / 24} ngày gần nhất.
         </p>
       ) : null}
 
       {isShareClamped && activeSubject?.sharedFrom && !measurementsForbidden ? (
         <p className="history-limit">
-          Dữ liệu chỉ bắt đầu từ {formatDateTime(activeSubject.sharedFrom)} — thời điểm bạn được
-          chia sẻ quyền, nên khoảng đang xem ngắn hơn lựa chọn.
+          Bạn xem được từ {formatDateTime(activeSubject.sharedFrom)}, lúc được mời.
         </p>
       ) : null}
 
       {historyDisabled.length > 0 && !measurementsForbidden ? (
         <p className="history-limit">
-          Quyền chia sẻ chỉ cho xem {historyDays} ngày gần nhất nên{' '}
-          {historyDisabled.map((option) => option.label).join(', ')} không chọn được.
+          Bạn được xem {historyDays} ngày gần nhất.
         </p>
       ) : null}
 
@@ -487,55 +550,64 @@ export function HistoryPage() {
           />
         )
       ) : items.length === 0 ? (
-        <EmptyState
-          title="Chưa có dữ liệu"
-          description={
-            unsynced > 0
-              ? `Trong khoảng này có ${unsynced} mẫu đồng hồ chưa đồng bộ (không đặt được lên trục thời gian) nhưng chưa có mẫu đo hợp lệ nào.`
-              : 'Chưa nhận dữ liệu từ thiết bị trong khoảng thời gian này. Kiểm tra kết nối của thiết bị và thử lại sau.'
-          }
-          action={<ButtonLink to="/app/devices">Xem trạng thái thiết bị</ButtonLink>}
-        />
+        <>
+          <EmptyState
+            title="Chưa có số đo"
+            description={
+              unsynced > 0
+                ? `Có ${unsynced} lần đo nhưng vòng đeo chưa chỉnh giờ nên không xếp được theo thời gian.`
+                : 'Vòng đeo chưa gửi gì trong khoảng này.'
+            }
+            action={<ButtonLink to="/app/devices">Kiểm tra vòng đeo</ButtonLink>}
+          />
+          <BoardsLink />
+        </>
       ) : (
         <>
-          <MeasurementChart points={chartPoints} gaps={gaps} range={chartRange} />
+          <HealthTiles subjectId={activeSubject.id} days={rangeOption.days} series={series.data ?? null} />
+          {series.data ? (
+            <MeasurementChart
+              points={series.data.points}
+              bucketSeconds={series.data.bucketSeconds}
+              gaps={series.data.gaps}
+              range={chartRange}
+            />
+          ) : series.isError ? (
+            <ErrorState
+              title="Chưa tải được biểu đồ"
+              message={getApiErrorMessage(series.error)}
+              onRetry={() => void series.refetch()}
+              headingLevel={2}
+            />
+          ) : (
+            <PageLoader label="Đang tải biểu đồ…" />
+          )}
 
-          <section className="history-coverage" aria-labelledby="history-coverage-heading">
-            <h2 id="history-coverage-heading" className="history-h2">
-              Độ phủ và khoảng thiếu
-            </h2>
-            <dl className="history-kv">
-              <div>
-                <dt>Độ phủ</dt>
-                <dd>{coverage ? `${coverage.percent}%` : 'chưa rõ'}</dd>
-              </div>
-              <div>
-                <dt>Mẫu đã nhận</dt>
-                <dd>{coverage ? `${coverage.observedCount} mẫu` : 'chưa rõ'}</dd>
-              </div>
-              <div>
-                <dt>Khoảng thiếu</dt>
-                <dd>{gaps.length} khoảng</dd>
-              </div>
-              <div>
-                <dt>Đồng hồ chưa đồng bộ</dt>
-                <dd>
-                  {unsynced > 0 ? `${unsynced} mẫu bị loại khỏi trục thời gian` : 'không có mẫu lệch'}
-                </dd>
-              </div>
-            </dl>
-            {gaps.length > 0 ? (
-              <ul className="history-gaps">
-                {gaps.map((gap) => (
-                  <li key={`${gap.from}-${gap.to}`}>
-                    {formatDateTime(gap.from)} → {formatDateTime(gap.to)} ·{' '}
-                    {GAP_REASON_LABELS[gap.reason]}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </section>
+          {rangeOption.days >= 7 && !isShareClamped && !isClamped ? (
+            <DailyTrendCard subjectId={activeSubject.id} days={rangeOption.days === 30 ? 30 : 7} />
+          ) : null}
 
+          <details className="more">
+            <summary>
+              Từng lần đo <small>{formatNumber(observedCount)} lần</small>
+            </summary>
+            <div className="history-raw">
+              {gaps.length > 0 ? (
+                <div>
+                  <h2 className="history-h2">Lúc không có số đo</h2>
+                  <ul className="history-gaps">
+                    {gaps.map((gap) => (
+                      <li key={`${gap.from}-${gap.to}`}>
+                        {formatDateTime(gap.from)} → {formatDateTime(gap.to)} ·{' '}
+                        {GAP_REASON_LABELS[gap.reason]}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {unsynced > 0 ? (
+                <p className="history-limit">{unsynced} lần đo không rõ giờ nên không có trên biểu đồ.</p>
+              ) : null}
           {/* Chỉ render một biến thể theo breakpoint: không giữ hai cây DOM cùng chạy. */}
           {isCompactViewport ? (
             <ul className="history-cards" aria-label="Dữ liệu đo trong khoảng đã chọn">
@@ -555,17 +627,13 @@ export function HistoryPage() {
             >
               <table className="history-table">
                 <caption>
-                  Bảng dữ liệu đo. Đang hiển thị {visibleItems.length}/{items.length} dòng.
-                  {items.length > MAX_VISIBLE_ROWS
-                    ? ` Tối đa ${MAX_VISIBLE_ROWS} dòng mỗi lần; tải CSV để xem toàn bộ ${items.length} dòng.`
-                    : ''}
+                  Mới nhất trước. Đang hiện {visibleItems.length}/{observedCount} lần đo.
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Thời điểm đo</th>
+                    <th scope="col">Lúc đo</th>
                     <th scope="col">Nhịp tim</th>
-                    <th scope="col">Chất lượng</th>
-                    <th scope="col">Bước (từ khởi động)</th>
+                    <th scope="col">Tình trạng</th>
                     <th scope="col">Pin</th>
                     <th scope="col">Ghi chú</th>
                   </tr>
@@ -594,14 +662,19 @@ export function HistoryPage() {
             </div>
           ) : null}
 
-          {items.length > MAX_VISIBLE_ROWS ? (
+          {isCappedByWindow ? (
             <p className="history-limit">
-              {isCappedByWindow
-                ? `Đã hiện tối đa ${MAX_VISIBLE_ROWS}/${items.length} dòng để trang phản hồi nhanh. `
-                : `Trang chỉ hiện tối đa ${MAX_VISIBLE_ROWS} dòng mỗi lần. `}
-              Dùng nút “Tải CSV” ở trên để xem toàn bộ {items.length} dòng đã tải.
+              Bảng hiện tối đa {MAX_VISIBLE_ROWS} lần đo gần nhất. Bấm “Tải số đo” để lấy đủ{' '}
+              {observedCount} lần đo.
             </p>
           ) : null}
+            </div>
+          </details>
+          <BoardsLink />
+          <p className="history-limit">
+            {series.data?.source === 'synthetic' ? 'Dữ liệu mô phỏng. ' : ''}Chỉ để theo dõi, không thay
+            thế tư vấn y tế.
+          </p>
         </>
       )}
     </div>

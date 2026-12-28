@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type {
   CreateReminderInput,
   ReminderOccurrence,
@@ -14,10 +14,12 @@ import { ErrorState } from '../../components/ErrorState';
 import { PageHeader } from '../../components/PageHeader';
 import { PageLoader } from '../../components/PageLoader';
 import { StatusPill } from '../../components/StatusPill';
-import { formatDateTime } from '../../lib/format';import { getApiErrorMessage, isApiError } from '../../lib/api';
+import { formatDateTime, formatDayKey } from '../../lib/format';
+import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
+import { RequestAccessLink } from '../share/RequestAccessLink';
 import {
   REMINDER_STATUS_LABELS,
   createReminder,
@@ -27,8 +29,6 @@ import {
   updateReminder,
 } from './api';
 import {
-  REMINDER_KIND_LABELS,
-  formatReminderRange,
   formatReminderTimes,
   formatWeekdays,
 } from './labels';
@@ -42,7 +42,7 @@ import { useReminderCompletion } from './useReminderCompletion';
 import '../../styles/people.css';
 import './care.css';
 
-const CARE_DISCLAIMER = 'Chỉ là nhắc việc bạn tự đặt, không thay tư vấn y tế.';
+const CARE_DISCLAIMER = 'Lịch do gia đình tự đặt, không thay tư vấn y tế.';
 
 /** 403 là trạng thái quyền, không phải lỗi kỹ thuật. */
 function isForbiddenError(error: unknown): boolean {
@@ -93,18 +93,19 @@ function TodayOccurrences({
   const completion = useReminderCompletion(subjectId);
 
   return (
-    <section className="care-section" aria-labelledby="care-today-heading">
+    <section className="panel care-section" aria-labelledby="care-today-heading">
       <div className="care-section__head">
         <h2 id="care-today-heading" className="care-section__title">
           Hôm nay
         </h2>
-        <p className="care-section__meta">{items.length} việc theo lịch</p>
+        <p className="care-section__meta">
+          {items.filter((item) => item.status === 'done').length}/{items.length} đã làm
+        </p>
       </div>
 
       {items.length === 0 ? (
         <p className="care-muted">
-          Hôm nay không có lịch nhắc nào. Lịch đã tắt hoặc không áp dụng cho ngày hôm nay sẽ
-          không xuất hiện ở đây.
+          Hôm nay không có việc nào.
         </p>
       ) : (
         <ul className="care-today-list">
@@ -119,14 +120,12 @@ function TodayOccurrences({
                   <p className="care-today-item__time">{occurrence.time}</p>
                   <div className="care-today-item__body">
                     <p className="care-today-item__title">{occurrence.reminder.title}</p>
-                    <p className="care-today-item__meta">
-                      {REMINDER_KIND_LABELS[occurrence.reminder.kind]}
-                      {occurrence.reminder.note ? ` · ${occurrence.reminder.note}` : ''}
-                    </p>
-                    <p className="care-today-item__status">
-                      {completionLine(occurrence) ||
-                        `${REMINDER_STATUS_LABELS[occurrence.status]}`}
-                    </p>
+                    {occurrence.reminder.note ? (
+                      <p className="care-today-item__meta">{occurrence.reminder.note}</p>
+                    ) : null}
+                    {occurrence.completion ? (
+                      <p className="care-today-item__status">{completionLine(occurrence)}</p>
+                    ) : null}
                   </div>
                 </div>
                 <div className="care-today-item__actions">
@@ -139,7 +138,7 @@ function TodayOccurrences({
                           completion.complete(occurrence.reminder, date, occurrence.time)
                         }
                       >
-                        Đã thực hiện
+                        Đã làm
                       </Button>
                       <Button
                         variant="secondary"
@@ -181,9 +180,9 @@ function TodayOccurrences({
 }
 
 /**
- * `/app/care` — Nhắc chăm sóc (FR-15 phần web).
+ * `/app/care` — Lịch nhắc (FR-15 phần web).
  *
- * - Vào từ header Người thân hoặc thẻ "Nhắc hôm nay" trên Hôm nay; không thêm nav.
+ * - Mục riêng trên thanh điều hướng; thẻ "Nhắc hôm nay" trên Hôm nay là lối tắt.
  * - Chủ hồ sơ tạo/sửa/xoá; người có `canViewMeasurements` xem và đánh dấu.
  *   Thiếu quyền là trạng thái nghiệp vụ: không gọi API bị cấm.
  * - "Hôm nay" và danh sách lịch tách hai vùng; câu giới hạn chỉ hiện một lần.
@@ -200,6 +199,8 @@ export function CarePage() {
     activeSubject !== null &&
     (isOwner || activeSubject.permissions.canViewMeasurements !== false);
 
+  const [params] = useSearchParams();
+  const autoView = isOwner && params.get('view') === 'auto';
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<ReminderSummary | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -297,17 +298,11 @@ export function CarePage() {
       })
     : null;
 
-  const back = (
-    <Link to="/app/subjects" className="button button--subtle button--sm care-back">
-      ← Người thân
-    </Link>
-  );
-
   if (subjects.isPending) {
     return (
       <div className="stack care-page">
-        <PageHeader title="Nhắc chăm sóc" breadcrumb={back} />
-        <PageLoader label="Đang tải hồ sơ…" />
+        <PageHeader title="Lịch nhắc" />
+        <PageLoader label="Đang tải…" />
       </div>
     );
   }
@@ -315,9 +310,9 @@ export function CarePage() {
   if (subjects.isError) {
     return (
       <div className="stack care-page">
-        <PageHeader title="Nhắc chăm sóc" breadcrumb={back} />
+        <PageHeader title="Lịch nhắc" />
         <ErrorState
-          title="Không tải được danh sách hồ sơ"
+          title="Không tải được danh sách người thân"
           message={getApiErrorMessage(subjects.error)}
           onRetry={() => void subjects.refetch()}
           headingLevel={2}
@@ -329,11 +324,11 @@ export function CarePage() {
   if (!activeSubject) {
     return (
       <div className="stack care-page">
-        <PageHeader title="Nhắc chăm sóc" breadcrumb={back} />
+        <PageHeader title="Lịch nhắc" />
         <EmptyState
-          title="Chưa có hồ sơ để đặt nhắc"
-          description="Tạo hồ sơ cho người cần theo dõi rồi quay lại đây để đặt lịch nhắc."
-          action={<ButtonLink to="/app/subjects">Tạo hồ sơ</ButtonLink>}
+          title="Chưa có ai để đặt nhắc"
+          description="Thêm người thân trước khi đặt lịch."
+          action={<ButtonLink to="/app/subjects">Thêm người</ButtonLink>}
         />
       </div>
     );
@@ -342,11 +337,13 @@ export function CarePage() {
   if (!canView) {
     return (
       <div className="stack care-page">
-        <PageHeader title="Nhắc chăm sóc" breadcrumb={back} />
+        <PageHeader title="Lịch nhắc" />
         <EmptyState
-          title="Chủ hồ sơ không chia sẻ nhắc chăm sóc"
-          description="Bạn chưa được xem số đo của hồ sơ này nên cũng không xem được lịch nhắc. Liên hệ chủ hồ sơ nếu cần."
-          action={<ButtonLink to="/app/subjects">← Người thân</ButtonLink>}
+          title="Bạn chưa được xem lịch nhắc"
+          description="Người quản lý cần cho bạn xem số đo."
+          action={
+            <RequestAccessLink />
+          }
         />
         <p className="care-disclaimer">{CARE_DISCLAIMER}</p>
       </div>
@@ -361,23 +358,40 @@ export function CarePage() {
   return (
     <div className="stack care-page">
       <PageHeader
-        title="Nhắc chăm sóc"
-        breadcrumb={back}
+        title="Lịch nhắc"
         actions={
-          isOwner ? (
+          isOwner && !autoView ? (
             <Button
-              onClick={openCreate}
+              onClick={createOpen ? closeForm : openCreate}
               aria-expanded={createOpen}
               aria-controls="care-form-panel"
             >
-              {createOpen ? 'Đóng form' : 'Tạo lịch nhắc'}
+              {createOpen ? 'Đóng' : 'Tạo lịch nhắc'}
             </Button>
           ) : null
         }
       />
-      <p className="care-disclaimer">{CARE_DISCLAIMER}</p>
 
-      {createOpen || editing ? (
+      {isOwner ? (
+        <nav className="segments section-tabs" aria-label="Loại lịch nhắc">
+          <Link
+            to="/app/care"
+            className={`segments__item${autoView ? '' : ' is-active'}`}
+            aria-current={autoView ? undefined : 'page'}
+          >
+            Việc cần làm
+          </Link>
+          <Link
+            to="/app/care?view=auto"
+            className={`segments__item${autoView ? ' is-active' : ''}`}
+            aria-current={autoView ? 'page' : undefined}
+          >
+            Tự động
+          </Link>
+        </nav>
+      ) : null}
+
+      {!autoView && (createOpen || editing) ? (
         <section
           id="care-form-panel"
           className="care-surface"
@@ -406,14 +420,17 @@ export function CarePage() {
         </section>
       ) : null}
 
-      {remindersForbidden || todayForbidden ? (
+      {autoView ? (
+        <CareRulesSection subjectId={activeSubject.id} />
+      ) : remindersForbidden || todayForbidden ? (
         <EmptyState
-          title="Chủ hồ sơ không chia sẻ nhắc chăm sóc"
-          description="Quyền xem số đo của hồ sơ này vừa thay đổi. Tải lại trang hoặc liên hệ chủ hồ sơ."
-          action={<ButtonLink to="/app/subjects">← Người thân</ButtonLink>}
+          title="Bạn chưa được xem lịch nhắc"
+          description="Quyền xem của bạn vừa thay đổi."
+          action={<ButtonLink to="/app/subjects">← Gia đình</ButtonLink>}
         />
       ) : (
-        <>
+        <div className="columns">
+          <div className="care-main">
           {today.isPending ? (
             <PageLoader label="Đang tải lịch hôm nay…" />
           ) : today.isError ? (
@@ -431,18 +448,10 @@ export function CarePage() {
             />
           ) : null}
 
-          <CareAdherenceSection
-            subjectId={activeSubject.id}
-            isOwner={isOwner}
-            onCreate={openCreate}
-          />
-
-          {isOwner ? <CareRulesSection subjectId={activeSubject.id} /> : null}
-
-          <section className="care-section" aria-labelledby="care-list-heading">
+          <section className="care-section care-schedules" aria-labelledby="care-list-heading">
             <div className="care-section__head">
               <h2 id="care-list-heading" className="care-section__title">
-                Lịch nhắc
+                Lịch đã đặt
               </h2>
               {reminderItems.length > 0 ? (
                 <p className="care-section__meta">{reminderItems.length} lịch</p>
@@ -463,8 +472,8 @@ export function CarePage() {
                 title="Chưa có lịch nhắc nào"
                 description={
                   isOwner
-                    ? 'Tạo lịch nhắc đầu tiên để nhắc uống thuốc, vận động hoặc đo chỉ số.'
-                    : 'Chủ hồ sơ chưa đặt lịch nhắc nào cho hồ sơ này.'
+                    ? 'Đặt nhắc uống thuốc, đi bộ hoặc đo huyết áp.'
+                    : 'Khi có lịch, bạn sẽ thấy ở đây.'
                 }
                 action={
                   isOwner ? (
@@ -478,23 +487,16 @@ export function CarePage() {
                   const confirming = deletingId === reminder.id;
                   const deleting = remove.isPending && remove.variables === reminder.id;
                   return (
-                    <li key={reminder.id} className="care-item">
+                    <li key={reminder.id} className={`panel care-item${reminder.active ? '' : ' care-item--off'}`}>
                       <div className="care-item__main">
+                        <p className="care-item__times">{formatReminderTimes(reminder.times)}</p>
                         <div className="care-item__head">
                           <h3 className="care-item__title">{reminder.title}</h3>
-                          <StatusPill tone={reminder.active ? 'success' : 'neutral'}>
-                            {reminder.active ? 'Đang bật' : 'Đang tắt'}
-                          </StatusPill>
+                          {reminder.active ? null : <StatusPill tone="neutral">Đang tắt</StatusPill>}
                         </div>
                         <p className="care-item__meta">
-                          <span>{REMINDER_KIND_LABELS[reminder.kind]}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{formatReminderTimes(reminder.times)}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{formatWeekdays(reminder.weekdays)}</span>
-                        </p>
-                        <p className="care-item__meta">
-                          {formatReminderRange(reminder)}
+                          {formatWeekdays(reminder.weekdays)}
+                          {reminder.endsOn ? `, tới ${formatDayKey(reminder.endsOn)}` : ''}
                         </p>
                         {reminder.note ? (
                           <p className="care-item__note">{reminder.note}</p>
@@ -565,8 +567,18 @@ export function CarePage() {
               </Alert>
             ) : null}
           </section>
-        </>
+          </div>
+
+          <CareAdherenceSection
+            subjectId={activeSubject.id}
+            isOwner={isOwner}
+            onCreate={openCreate}
+          />
+
+
+        </div>
       )}
+      {autoView ? null : <p className="care-disclaimer">{CARE_DISCLAIMER}</p>}
     </div>
   );
 }

@@ -47,7 +47,7 @@ export function formatReminderTimes(times: readonly string[]): string {
 }
 
 /** Khoảng ngày của lịch nhắc; ngày kết thúc trống = không đặt. */
-export function formatReminderRange(reminder: Pick<ReminderSummary, 'startsOn' | 'endsOn'>): string {
+export function formatReminderRange(reminder: { startsOn: string; endsOn?: string | null }): string {
   const start = `Từ ${formatDayKey(reminder.startsOn)}`;
   if (!reminder.endsOn) return `${start} · không đặt ngày kết thúc`;
   return `${start} đến ${formatDayKey(reminder.endsOn)}`;

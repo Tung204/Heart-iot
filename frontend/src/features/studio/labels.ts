@@ -7,9 +7,9 @@ import type {
 
 /** Nhãn tiếng Việt cho enum hợp đồng — chữ là tín hiệu, màu chỉ hỗ trợ. */
 export const SCOPE_LABELS: Record<ViewScope, string> = {
-  user: 'Cá nhân',
-  subject: 'Theo hồ sơ',
-  global: 'Toàn hệ thống',
+  user: 'Chỉ mình tôi',
+  subject: 'Người xem cùng',
+  global: 'Mọi người',
 };
 
 export const VIEW_STATUS_LABELS: Record<ViewStatus, string> = {
@@ -25,9 +25,9 @@ export const VIEW_STATUS_TONES: Record<ViewStatus, 'sand' | 'teal' | 'neutral'> 
 };
 
 export const PUBLICATION_STATUS_LABELS: Record<PublicationStatus, string> = {
-  active: 'Đang hoạt động',
-  superseded: 'Đã thay thế',
-  rolled_back: 'Đã rollback',
+  active: 'Đang dùng',
+  superseded: 'Bản cũ',
+  rolled_back: 'Bản cũ',
 };
 
 export const PUBLICATION_STATUS_TONES: Record<PublicationStatus, 'teal' | 'neutral' | 'sand'> = {
@@ -37,38 +37,33 @@ export const PUBLICATION_STATUS_TONES: Record<PublicationStatus, 'teal' | 'neutr
 };
 
 export const WIDGET_TYPE_LABELS: Record<WidgetType, string> = {
-  metric: 'Chỉ số',
+  metric: 'Số lớn',
   chart: 'Biểu đồ',
   alerts: 'Cảnh báo',
-  summary: 'Tổng hợp',
-  tasks: 'Công việc',
+  summary: 'Tóm tắt',
+  tasks: 'Việc sửa chữa',
 };
 
 export const FRESHNESS_LABELS = {
-  live: 'Trực tuyến',
+  live: 'Vừa đo',
   stale: 'Chưa cập nhật gần đây',
-  offline: 'Ngoại tuyến',
+  offline: 'Mất kết nối',
   never: 'Chưa từng kết nối',
 } as const;
 
 export const QUALITY_LABELS = {
   valid: 'Tín hiệu tốt',
   poor_signal: 'Tín hiệu kém',
-  not_worn: 'Không đeo thiết bị',
+  not_worn: 'Không đeo vòng',
   sensor_error: 'Lỗi cảm biến',
 } as const;
 
 export const TASK_STATUS_LABELS = {
-  open: 'Mở',
+  open: 'Chưa làm',
   in_progress: 'Đang làm',
   done: 'Xong',
   cancelled: 'Đã hủy',
 } as const;
-
-/** Rút gọn digest để hiển thị (8 ký tự đầu, không cắt giữa chừng khi ngắn). */
-export function shortDigest(digest: string): string {
-  return digest.length > 8 ? `${digest.slice(0, 8)}…` : digest;
-}
 
 /**
  * Nhãn nguồn dữ liệu theo `summary.source` của hợp đồng studio.
@@ -81,7 +76,7 @@ export function dataSourceLabel(source: string | null | undefined): string | nul
     case 'sample':
       return 'Dữ liệu mẫu';
     case 'device':
-      return 'Dữ liệu thiết bị';
+      return 'Số đo từ vòng đeo';
     default:
       return null;
   }

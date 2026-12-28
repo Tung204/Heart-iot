@@ -13,7 +13,15 @@ import { getApiErrorMessage } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { ALERT_STATE_LABELS, ALERT_TYPE_LABELS } from '../alerts/labels';
 import { fetchNotifications, markNotificationRead } from './api';
+import { notificationPath } from './target';
 import './notifications.css';
+
+/** Thông báo mang sẵn tiêu đề và nội dung, không gắn cảnh báo. */
+const SNAPSHOT_LABELS: Partial<Record<NotificationItem['kind'], string>> = {
+  care_digest: 'Bản tin chăm sóc',
+  care_rule: 'Nhắc chăm sóc',
+  sharing: 'Chia sẻ quyền',
+};
 
 interface NotificationListData {
   items: NotificationItem[];
@@ -150,9 +158,8 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
               const relative = formatRelativeTime(receivedAt, now);
               const absolute = formatDateTime(receivedAt);
               const pendingThis = markRead.isPending && markRead.variables === item.id;
-              const care = item.kind === 'care_digest' || item.kind === 'care_rule';
-              const careLabel =
-                item.kind === 'care_digest' ? 'Bản tin chăm sóc' : 'Nhắc chăm sóc';
+              const careLabel = SNAPSHOT_LABELS[item.kind] ?? 'Thông báo';
+              const care = item.kind in SNAPSHOT_LABELS;
               const alertType = item.incidentType
                 ? ALERT_TYPE_LABELS[item.incidentType]
                 : null;
@@ -204,6 +211,15 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
                         aria-label={`Xem cảnh báo ${alertType} của ${item.subjectName}`}
                       >
                         Xem cảnh báo
+                      </Link>
+                    ) : null}
+                    {item.kind === 'sharing' ? (
+                      <Link
+                        className="inbox-item__link"
+                        to={notificationPath(item)}
+                        aria-label={`Mở phần chia sẻ của ${item.subjectName}`}
+                      >
+                        Mở phần chia sẻ
                       </Link>
                     ) : null}
                     {unread ? (

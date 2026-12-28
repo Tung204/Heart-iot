@@ -26,7 +26,14 @@ import {
   studioQueryKeys,
   updateViewDraft,
 } from './api';
-import { emptyConfigFormErrors, nextWidgetId, validateConfigForm, type ConfigFormErrors } from './configForm';
+import {
+  emptyConfigFormErrors,
+  nextWidgetId,
+  validateConfigForm,
+  WIDGET_OPTION_FIELDS,
+  withOption,
+  type ConfigFormErrors,
+} from './configForm';
 import {
   PUBLICATION_STATUS_LABELS,
   PUBLICATION_STATUS_TONES,
@@ -34,43 +41,20 @@ import {
   VIEW_STATUS_LABELS,
   VIEW_STATUS_TONES,
   WIDGET_TYPE_LABELS,
-  shortDigest,
 } from './labels';
 import { DataModeBadge, WidgetPreview } from './widgets';
 import '../../styles/studio.css';
 
 const MAX_WIDGETS = 12;
 
-interface StaleDetails {
-  currentDraftRevision?: unknown;
-  currentDraftDigest?: unknown;
-  currentBaseRevision?: unknown;
-  currentRevision?: unknown;
-}
-
-function readStaleDetails(error: unknown): StaleDetails | null {
-  if (isApiError(error) && error.details && typeof error.details === 'object') {
-    return error.details as StaleDetails;
-  }
-  return null;
-}
-
-function staleLine(details: StaleDetails): string | null {
-  const parts: string[] = [];
-  if (details.currentDraftRevision !== undefined) parts.push(`draft hiện tại r${String(details.currentDraftRevision)}`);
-  if (details.currentDraftDigest !== undefined) parts.push(`digest ${shortDigest(String(details.currentDraftDigest))}`);
-  if (details.currentBaseRevision !== undefined) parts.push(`base r${String(details.currentBaseRevision)}`);
-  if (details.currentRevision !== undefined) parts.push(`bản nền hiện tại r${String(details.currentRevision)}`);
-  return parts.length > 0 ? parts.join(' · ') : null;
-}
-
 /**
  * /app/studio/:id — soạn draft → xem trước → công bố → lịch sử/rollback.
  * - Config draft chỉ lấy được qua POST previews (GET view không trả config), nên
  *   trang tự preview (chế độ dữ liệu mẫu) để nạp config vào form soạn.
  * - Lưu draft là compare-and-set theo baseRevision; 409 → đề nghị tải lại, không ghi đè.
- * - Nút công bố chỉ bật sau khi preview thành công và draft không đổi từ lúc preview.
- * - 409 APPROVAL_STALE → hiện trạng thái hiện tại, không tự publish lại.
+ * - Bản xem trước tự tải theo bản đã lưu và người đang chọn; POST previews chỉ đọc.
+ * - Nút công bố chỉ bật khi bản xem trước khớp bản đã lưu và không còn gì chưa lưu.
+ * - 409 → mời tải lại, không tự công bố lại.
  */
 export function StudioViewDetailPage() {
   const { id = '' } = useParams();
@@ -107,7 +91,6 @@ export function StudioViewDetailPage() {
 
   // --- Trạng thái form soạn ---
   const [draft, setDraft] = useState<ViewConfig | null>(null);
-  const [optionsTexts, setOptionsTexts] = useState<string[]>([]);
   const [savedConfig, setSavedConfig] = useState<ViewConfig | null>(null);
   const [configErrors, setConfigErrors] = useState<ConfigFormErrors>(emptyConfigFormErrors());
   const [reloadToken, setReloadToken] = useState(0);
@@ -115,7 +98,7 @@ export function StudioViewDetailPage() {
   const [note, setNote] = useState('');
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
-  const [staleInfo, setStaleInfo] = useState<{ message: string; details: StaleDetails } | null>(null);
+  const [stale, setStale] = useState(false);
   const [rollbackTarget, setRollbackTarget] = useState<PublicationSummary | null>(null);
   const [rollbackNotice, setRollbackNotice] = useState<string | null>(null);
 
@@ -123,12 +106,11 @@ export function StudioViewDetailPage() {
     if (!draftConfigQuery.data) return;
     const config = draftConfigQuery.data.config;
     setDraft(config);
-    setOptionsTexts(config.widgets.map((widget) => (widget.options ? JSON.stringify(widget.options, null, 2) : '')));
     setSavedConfig(config);
     setConfigErrors(emptyConfigFormErrors());
   }, [draftConfigQuery.data?.digest, reloadToken]);
 
-  const formResult = draft ? validateConfigForm(draft.layout, draft.widgets, optionsTexts) : null;
+  const formResult = draft ? validateConfigForm(draft.layout, draft.widgets) : null;
   const dirty = Boolean(
     draft &&
       savedConfig &&
@@ -136,22 +118,18 @@ export function StudioViewDetailPage() {
       canonicalConfigJson(formResult.config) !== canonicalConfigJson(savedConfig),
   );
 
-  // --- Preview hiển thị: kết quả chủ động (có thể chọn hồ sơ) hoặc nạp tự động. ---
-  const preview = useMutation({
-    mutationFn: () =>
-      createPreview(id, {
-        draftRevision: view.data?.draftRevision as number,
-        ...(previewSubjectId ? { previewSubjectId } : {}),
-      }),
+  // --- Xem trước: dữ liệu mẫu, hoặc số đo của người đang chọn. ---
+  const subjectPreview = useQuery({
+    queryKey: ['studio', 'views', id, 'preview', view.data?.draftRevision ?? 0, previewSubjectId] as const,
+    queryFn: ({ signal }) =>
+      createPreview(id, { draftRevision: view.data?.draftRevision as number, previewSubjectId }, signal),
+    enabled: Boolean(id) && manageable && (view.data?.draftRevision ?? 0) >= 1 && previewSubjectId !== '',
+    staleTime: 0,
+    refetchOnWindowFocus: false,
   });
-  // Không dán dữ liệu của hồ sơ A dưới nhãn hồ sơ B: chỉ dùng preview khi đúng
-  // nguồn đang chọn, ngược lại hiện bản tự động (dữ liệu mẫu có nhãn).
-  const previewMatchesSource = preview.data
-    ? (preview.data.subjectId ?? '') === previewSubjectId
-    : false;
-  const shownPreview: PreviewResult | null = previewMatchesSource
-    ? preview.data ?? null
-    : draftConfigQuery.data ?? null;
+  // Đã chọn người nào thì chỉ hiện số đo của người đó, không tạm hiện dữ liệu mẫu dưới tên họ.
+  const shownPreview: PreviewResult | null =
+    (previewSubjectId ? subjectPreview.data : draftConfigQuery.data) ?? null;
 
   const saveDraft = useMutation({
     mutationFn: () => {
@@ -161,25 +139,18 @@ export function StudioViewDetailPage() {
     onSuccess: (updated) => {
       queryClient.setQueryData(studioQueryKeys.view(id), updated);
       setSavedConfig(formResult?.config ?? null);
-      setSaveNotice(`Đã lưu bản nháp r${updated.draftRevision}.`);
-      // Draft đổi → preview cũ (kể cả theo hồ sơ) không còn là bản đang soạn.
-      preview.reset();
-      void queryClient.invalidateQueries({ queryKey: studioQueryKeys.views });
+      setSaveNotice('Đã lưu.');
+      void queryClient.invalidateQueries({ queryKey: studioQueryKeys.views, exact: true });
     },
     onError: (error) => {
-      if (!isConflictError(error)) return;
-      const details = readStaleDetails(error);
-      setStaleInfo({
-        message: getApiErrorMessage(error, 'Bản nền đã thay đổi, hãy tải lại.'),
-        details: details ?? {},
-      });
+      if (isConflictError(error)) setStale(true);
     },
   });
 
   const publish = useMutation({
     mutationFn: () => {
       const current = shownPreview;
-      if (!current || !view.data) throw new Error('Chưa có preview để công bố.');
+      if (!current || !view.data) throw new Error('Chưa có bản xem trước để công bố.');
       return publishView(id, {
         draftRevision: current.draftRevision,
         digest: current.digest,
@@ -189,19 +160,14 @@ export function StudioViewDetailPage() {
     },
     onSuccess: (result) => {
       queryClient.setQueryData(studioQueryKeys.view(id), result.view);
-      setPublishNotice(
-        `Đã công bố bản r${result.publication.revision} — bản đang hoạt động cũ (nếu có) đã được thay thế.`,
-      );
+      setPublishNotice(`Đã công bố bản ${result.publication.revision}.`);
       setNote('');
       void queryClient.invalidateQueries({ queryKey: studioQueryKeys.publications(id) });
-      void queryClient.invalidateQueries({ queryKey: studioQueryKeys.views });
+      void queryClient.invalidateQueries({ queryKey: studioQueryKeys.views, exact: true });
     },
     onError: (error) => {
       if (isApiError(error) && error.code === 'APPROVAL_STALE') {
-        setStaleInfo({
-          message: getApiErrorMessage(error, 'Bản đã duyệt không còn khớp trạng thái hiện tại.'),
-          details: readStaleDetails(error) ?? {},
-        });
+        setStale(true);
       } else {
         setPublishNotice(null);
       }
@@ -210,22 +176,22 @@ export function StudioViewDetailPage() {
 
   const rollback = useMutation({
     mutationFn: () => {
-      if (!rollbackTarget) throw new Error('Chưa chọn bản để rollback.');
+      if (!rollbackTarget) throw new Error('Chưa chọn bản để dùng lại.');
       return rollbackView(id, { publicationId: rollbackTarget.id });
     },
     onSuccess: (result) => {
       setRollbackTarget(null);
       setRollbackNotice(
-        `Đã rollback về bản r${rollbackTarget?.revision ?? '?'} — tạo bản mới r${result.publication.revision}. Lịch sử vẫn giữ đầy đủ.`,
+        `Đã dùng lại bản ${rollbackTarget?.revision ?? '?'}, lưu thành bản ${result.publication.revision}.`,
       );
       queryClient.setQueryData(studioQueryKeys.view(id), result.view);
       void queryClient.invalidateQueries({ queryKey: studioQueryKeys.publications(id) });
-      void queryClient.invalidateQueries({ queryKey: studioQueryKeys.views });
+      void queryClient.invalidateQueries({ queryKey: studioQueryKeys.views, exact: true });
     },
   });
 
   const handleReload = () => {
-    setStaleInfo(null);
+    setStale(false);
     setRollbackNotice(null);
     setPublishNotice(null);
     setSaveNotice(null);
@@ -254,14 +220,12 @@ export function StudioViewDetailPage() {
         widgets: [...current.widgets, { id: nextWidgetId(current.widgets), type: 'metric', title: '', span: 1 }],
       };
     });
-    setOptionsTexts((texts) => [...texts, '']);
   };
 
   const removeWidget = (index: number) => {
     setDraft((current) =>
       current ? { ...current, widgets: current.widgets.filter((_, i) => i !== index) } : current,
     );
-    setOptionsTexts((texts) => texts.filter((_, i) => i !== index));
   };
 
   const moveWidget = (index: number, direction: -1 | 1) => {
@@ -276,32 +240,17 @@ export function StudioViewDetailPage() {
       widgets[target] = moving;
       return { ...current, widgets };
     });
-    setOptionsTexts((texts) => {
-      if (target < 0 || target >= texts.length) return texts;
-      const next = [...texts];
-      const moving = next[index];
-      const other = next[target];
-      if (moving === undefined || other === undefined) return texts;
-      next[index] = other;
-      next[target] = moving;
-      return next;
-    });
   };
 
   const handleSave = () => {
     setSaveNotice(null);
-    setStaleInfo(null);
+    setStale(false);
     if (!formResult || !formResult.config) {
       setConfigErrors(formResult?.errors ?? emptyConfigFormErrors());
       return;
     }
     setConfigErrors(emptyConfigFormErrors());
     saveDraft.mutate();
-  };
-
-  const handlePreview = () => {
-    if (dirty) return;
-    preview.mutate();
   };
 
   const publishEnabled = Boolean(
@@ -313,11 +262,11 @@ export function StudioViewDetailPage() {
   );
 
   // --- Render ---
-  if (view.isPending) return <PageLoader label="Đang tải view…" />;
+  if (view.isPending) return <PageLoader label="Đang tải bảng…" />;
   if (view.isError) {
     return (
       <ErrorState
-        title="Không tải được view"
+        title="Không tải được bảng"
         message={getApiErrorMessage(view.error)}
         onRetry={() => void view.refetch()}
       />
@@ -338,9 +287,9 @@ export function StudioViewDetailPage() {
 
   const breadcrumb = (
     <nav className="studio-breadcrumb" aria-label="Đường dẫn">
-      <Link to="/app">Về Hôm nay</Link>
+      <Link to="/app/overview">Sức khỏe</Link>
       <span aria-hidden="true">›</span>
-      <Link to="/app/studio">Studio</Link>
+      <Link to="/app/studio">Bảng theo dõi</Link>
     </nav>
   );
 
@@ -351,28 +300,22 @@ export function StudioViewDetailPage() {
       <div className="studio-page">
         {breadcrumb}
         <PageHeader title={viewData.name} context={subjectContext} />
-        <p className="studio-meta-line">
-          View {SCOPE_LABELS[viewData.scope]} — bạn chỉ có quyền xem bản đã công bố.
-        </p>
-        <Card title="Thông tin view">
-          <p>
-            Mã view <code className="studio-mono">{viewData.key}</code> ·{' '}
-            {VIEW_STATUS_LABELS[viewData.status]}
-          </p>
-          {publication ? (
-            <div className="studio-inline-action">
-              <ButtonLink to={`/app/studio/${id}/data`}>Xem dữ liệu</ButtonLink>
-            </div>
-          ) : (
-            <Alert tone="info">View chưa có bản công bố.</Alert>
-          )}
-        </Card>
+        {publication ? (
+          <div className="studio-inline-action">
+            <ButtonLink to={`/app/studio/${id}/data`}>Xem bảng</ButtonLink>
+          </div>
+        ) : (
+          <EmptyState title="Bảng này chưa công bố" />
+        )}
       </div>
     );
   }
 
   const widgetErrors = configErrors.widgets;
   const summarySource = shownPreview?.data.summary?.source;
+  // Nhãn “Dữ liệu mẫu” đã nói đủ, không lặp lại thành cảnh báo.
+  const previewWarnings = (shownPreview?.warnings ?? []).filter((line) => !line.startsWith('Dữ liệu mẫu'));
+  const published = publications.data?.items ?? [];
 
   return (
     <div className="studio-page">
@@ -383,43 +326,21 @@ export function StudioViewDetailPage() {
         actions={
           publication ? (
             <ButtonLink to={`/app/studio/${id}/data`} variant="secondary">
-              Xem dữ liệu đã công bố
+              Xem bảng
             </ButtonLink>
           ) : null
         }
       />
       <p className="studio-meta-line">
-        <span>
-          Key <code className="studio-mono">{viewData.key}</code>
-        </span>
         <StatusPill tone="neutral">{SCOPE_LABELS[viewData.scope]}</StatusPill>
         <StatusPill tone={VIEW_STATUS_TONES[viewData.status]}>
           {VIEW_STATUS_LABELS[viewData.status]}
         </StatusPill>
-        <span>
-          Bản nháp r{viewData.draftRevision}
-          {publication ? ` · Công bố r${publication.revision}` : ' · Chưa công bố'}
-        </span>
       </p>
 
-      {/* Dải quy trình là điều hướng trong trang, không phải wizard bắt buộc. */}
-      <ol className="studio-steps" aria-label="Quy trình làm view">
-        <li>
-          <a href="#draft-heading">1. Soạn nháp</a>
-        </li>
-        <li>
-          <a href="#preview-heading">2. Xem trước</a>
-        </li>
-        <li>
-          <a href="#publish-heading">3. Công bố</a>
-        </li>
-      </ol>
-
-      {staleInfo ? (
-        <Alert tone="warning" title="Bản đã thay đổi ở máy chủ">
-          <p>{staleInfo.message}</p>
-          {staleLine(staleInfo.details) ? <p>Trạng thái hiện tại: {staleLine(staleInfo.details)}</p> : null}
-          <p>Hãy tải lại để xem bản mới nhất — dữ liệu của bạn không bị ghi đè.</p>
+      {stale ? (
+        <Alert tone="warning" title="Bảng vừa được sửa ở nơi khác">
+          <p>Tải lại để lấy bản mới nhất. Phần bạn chưa lưu ở đây sẽ mất.</p>
           <div className="studio-inline-action">
             <Button variant="secondary" size="sm" onClick={handleReload}>
               Tải lại
@@ -432,19 +353,19 @@ export function StudioViewDetailPage() {
       {rollbackNotice ? <Alert tone="success">{rollbackNotice}</Alert> : null}
 
       <div className="studio-workbench">
-        <section className="studio-column" aria-labelledby="draft-heading">
-          <h2 id="draft-heading" className="studio-section-title">
-            Soạn nháp · lần sửa r{viewData.draftRevision}
+        <section className="panel" aria-labelledby="draft-heading">
+          <h2 id="draft-heading" className="panel__title">
+            Các khung trong bảng
           </h2>
 
           {draftConfigQuery.isError ? (
             <ErrorState
-              title="Không nạp được config bản nháp"
+              title="Không tải được nội dung bảng"
               message={getApiErrorMessage(draftConfigQuery.error)}
               onRetry={() => void draftConfigQuery.refetch()}
             />
           ) : !draft ? (
-            <PageLoader label="Đang nạp bản nháp…" />
+            <PageLoader label="Đang tải nội dung…" />
           ) : (
             <div className="studio-editor">
               <div className="field studio-layout-field">
@@ -461,7 +382,7 @@ export function StudioViewDetailPage() {
                   }
                 >
                   <option value="stack">Một cột</option>
-                  <option value="grid">Lưới nhiều cột</option>
+                  <option value="grid">Nhiều cột</option>
                 </select>
                 {configErrors.layout ? (
                   <p className="field__error" role="alert">
@@ -477,14 +398,14 @@ export function StudioViewDetailPage() {
                     <li key={`${widget.id}-${index}`} className="studio-widget-editor">
                       <div className="studio-widget-editor__head">
                         <p className="studio-widget-editor__label">
-                          Widget {index + 1} · {WIDGET_TYPE_LABELS[widget.type]}
+                          Khung {index + 1}
                         </p>
                         <div className="studio-widget-editor__actions">
                           <Button
                             variant="secondary"
                             size="sm"
                             disabled={index === 0}
-                            aria-label={`Chuyển widget ${widget.title || index + 1} lên trên`}
+                            aria-label={`Chuyển khung ${widget.title || index + 1} lên trên`}
                             onClick={() => moveWidget(index, -1)}
                           >
                             ↑ Lên
@@ -493,7 +414,7 @@ export function StudioViewDetailPage() {
                             variant="secondary"
                             size="sm"
                             disabled={index === draft.widgets.length - 1}
-                            aria-label={`Chuyển widget ${widget.title || index + 1} xuống dưới`}
+                            aria-label={`Chuyển khung ${widget.title || index + 1} xuống dưới`}
                             onClick={() => moveWidget(index, 1)}
                           >
                             ↓ Xuống
@@ -501,7 +422,7 @@ export function StudioViewDetailPage() {
                           <Button
                             variant="danger-quiet"
                             size="sm"
-                            aria-label={`Xóa widget ${widget.title || index + 1}`}
+                            aria-label={`Xóa khung ${widget.title || index + 1}`}
                             onClick={() => removeWidget(index)}
                           >
                             Xóa
@@ -510,15 +431,13 @@ export function StudioViewDetailPage() {
                       </div>
                       <div className="studio-widget-editor__fields">
                         <TextField
-                          id={`widget-${index}-id`}
-                          label="Mã widget"
+                          id={`widget-${index}-title`}
+                          label="Tên khung"
                           required
-                          value={widget.id}
-                          error={errors?.id}
-                          hint="Chỉ a-z, 0-9 và gạch ngang, tối đa 40 ký tự."
-                          onChange={(event) => updateWidget(index, { id: event.target.value.toLowerCase() })}
-                          maxLength={40}
-                          spellCheck={false}
+                          value={widget.title}
+                          error={errors?.title ?? errors?.id}
+                          onChange={(event) => updateWidget(index, { title: event.target.value })}
+                          maxLength={80}
                         />
                         <div className="field">
                           <label className="field__label" htmlFor={`widget-${index}-type`}>
@@ -529,67 +448,74 @@ export function StudioViewDetailPage() {
                             className="field__input"
                             value={widget.type}
                             onChange={(event) =>
-                              updateWidget(index, { type: event.target.value as StudioWidget['type'] })
+                              // Lựa chọn của loại cũ không dùng được cho loại mới.
+                              updateWidget(index, {
+                                type: event.target.value as StudioWidget['type'],
+                                options: undefined,
+                              })
                             }
                           >
-                            <option value="metric">Chỉ số</option>
-                            <option value="chart">Biểu đồ</option>
-                            <option value="alerts">Cảnh báo</option>
-                            <option value="summary">Tổng hợp</option>
-                            <option value="tasks">Công việc</option>
+                            {Object.entries(WIDGET_TYPE_LABELS).map(([type, label]) => (
+                              <option key={type} value={type}>
+                                {label}
+                              </option>
+                            ))}
                           </select>
                         </div>
-                        <TextField
-                          id={`widget-${index}-title`}
-                          label="Tiêu đề"
-                          required
-                          value={widget.title}
-                          error={errors?.title}
-                          onChange={(event) => updateWidget(index, { title: event.target.value })}
-                          maxLength={80}
-                        />
-                        <div className="field">
-                          <label className="field__label" htmlFor={`widget-${index}-span`}>
-                            Độ rộng
-                          </label>
-                          <select
-                            id={`widget-${index}-span`}
-                            className="field__input"
-                            value={widget.span}
-                            onChange={(event) =>
-                              updateWidget(index, { span: Number(event.target.value) as 1 | 2 | 3 })
-                            }
-                          >
-                            <option value={1}>1 — hẹp</option>
-                            <option value={2}>2 — vừa</option>
-                            <option value={3}>3 — rộng</option>
-                          </select>
-                        </div>
-                        <div className="field studio-widget-editor__options">
-                          <label className="field__label" htmlFor={`widget-${index}-options`}>
-                            Options (JSON, tùy chọn)
-                          </label>
-                          <p className="field__hint" id={`widget-${index}-options-hint`}>
-                            Ví dụ: <code>{'{"limit": 5}'}</code>. Để trống nếu không cần.
-                          </p>
-                          <textarea
-                            id={`widget-${index}-options`}
-                            className={`field__input${errors?.options ? ' field__input--error' : ''}`}
-                            aria-invalid={errors?.options ? true : undefined}
-                            aria-describedby={`widget-${index}-options-hint`}
-                            rows={2}
-                            value={optionsTexts[index] ?? ''}
-                            onChange={(event) =>
-                              setOptionsTexts((texts) => texts.map((text, i) => (i === index ? event.target.value : text)))
-                            }
-                            spellCheck={false}
-                          />
-                          {errors?.options ? (
-                            <p className="field__error" role="alert">
-                              {errors.options}
-                            </p>
-                          ) : null}
-                        </div>
+                        {WIDGET_OPTION_FIELDS[widget.type].map((field) => {
+                          const selected = field.choices.findIndex(
+                            (choice) => choice.value === widget.options?.[field.key],
+                          );
+                          const current = widget.options?.[field.key];
+                          return (
+                            <div className="field" key={field.key}>
+                              <label className="field__label" htmlFor={`widget-${index}-${field.key}`}>
+                                {field.label}
+                              </label>
+                              <select
+                                id={`widget-${index}-${field.key}`}
+                                className="field__input"
+                                value={selected}
+                                onChange={(event) =>
+                                  updateWidget(
+                                    index,
+                                    withOption(widget, field.key, field.choices[Number(event.target.value)]?.value),
+                                  )
+                                }
+                              >
+                                {selected === -1 ? (
+                                  <option value={-1}>
+                                    {current === undefined ? 'Tự chọn' : `Đang đặt: ${String(current)}`}
+                                  </option>
+                                ) : null}
+                                {field.choices.map((choice, choiceIndex) => (
+                                  <option key={choice.label} value={choiceIndex}>
+                                    {choice.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          );
+                        })}
+                        {draft.layout === 'grid' ? (
+                          <div className="field">
+                            <label className="field__label" htmlFor={`widget-${index}-span`}>
+                              Độ rộng
+                            </label>
+                            <select
+                              id={`widget-${index}-span`}
+                              className="field__input"
+                              value={widget.span}
+                              onChange={(event) =>
+                                updateWidget(index, { span: Number(event.target.value) as 1 | 2 | 3 })
+                              }
+                            >
+                              <option value={1}>Hẹp</option>
+                              <option value={2}>Vừa</option>
+                              <option value={3}>Rộng</option>
+                            </select>
+                          </div>
+                        ) : null}
                       </div>
                     </li>
                   );
@@ -597,11 +523,11 @@ export function StudioViewDetailPage() {
               </ol>
 
               {configErrors.general.length > 0 ? (
-                <Alert tone="error" title="Config chưa hợp lệ">
+                <Alert tone="error" title="Chưa lưu được">
                   {configErrors.general.join(' ')}
                 </Alert>
               ) : null}
-              {saveDraft.isError && !staleInfo ? (
+              {saveDraft.isError && !stale ? (
                 <Alert tone="error">{getApiErrorMessage(saveDraft.error)}</Alert>
               ) : null}
 
@@ -611,10 +537,10 @@ export function StudioViewDetailPage() {
                   onClick={addWidget}
                   disabled={draft.widgets.length >= MAX_WIDGETS}
                 >
-                  Thêm widget ({draft.widgets.length}/{MAX_WIDGETS})
+                  Thêm khung
                 </Button>
                 <Button onClick={handleSave} disabled={saveDraft.isPending}>
-                  {saveDraft.isPending ? 'Đang lưu…' : 'Lưu bản nháp'}
+                  {saveDraft.isPending ? 'Đang lưu…' : 'Lưu'}
                 </Button>
               </div>
             </div>
@@ -622,172 +548,118 @@ export function StudioViewDetailPage() {
         </section>
 
         <div className="studio-column">
-          <section aria-labelledby="preview-heading">
-            <h2 id="preview-heading" className="studio-section-title">
-              Xem trước
-            </h2>
-            <Card>
-              <p className="studio-preview__note">
-                Chỉ xem trước — không ghi dữ liệu nghiệp vụ. Chọn hồ sơ bạn có quyền để xem bản
-                nháp với dữ liệu hồ sơ; mặc định là dữ liệu mẫu có nhãn.
-              </p>
-              <div className="studio-actions-row studio-preview__controls">
-                <div className="field">
-                  <label className="field__label" htmlFor="preview-subject">
-                    Xem trước với hồ sơ (tùy chọn)
-                  </label>
-                  <select
-                    id="preview-subject"
-                    className="field__input"
-                    value={previewSubjectId}
-                    onChange={(event) => {
-                      setPreviewSubjectId(event.target.value);
-                      // Đổi nguồn thì bỏ kết quả cũ để không hiện dữ liệu A dưới nhãn B.
-                      preview.reset();
-                    }}
-                  >
-                    <option value="">Dữ liệu mẫu</option>
-                    {(subjects.data ?? []).map((subject) => (
-                      <option key={subject.id} value={subject.id}>
-                        {subject.displayName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <Button
-                  variant="secondary"
-                  onClick={handlePreview}
-                  disabled={preview.isPending || draftConfigQuery.isPending}
+          <section className="panel" aria-labelledby="preview-heading">
+            <div className="studio-preview__head">
+              <h2 id="preview-heading" className="panel__title">
+                Xem trước
+              </h2>
+              <div className="field">
+                <label className="visually-hidden" htmlFor="preview-subject">
+                  Xem trước với số đo của
+                </label>
+                <select
+                  id="preview-subject"
+                  className="field__input"
+                  value={previewSubjectId}
+                  onChange={(event) => setPreviewSubjectId(event.target.value)}
                 >
-                  {preview.isPending ? 'Đang xem trước…' : 'Xem trước'}
-                </Button>
+                  <option value="">Dữ liệu mẫu</option>
+                  {(subjects.data ?? []).map((subject) => (
+                    <option key={subject.id} value={subject.id}>
+                      {subject.displayName}
+                    </option>
+                  ))}
+                </select>
               </div>
-              {dirty ? (
-                <Alert tone="info">
-                  Bạn có thay đổi chưa lưu — hãy lưu bản nháp rồi xem trước để preview khớp với bản đã lưu.
-                </Alert>
-              ) : null}
-              {preview.isError ? (
-                <Alert tone="error" title="Không tạo được preview">
-                  {getApiErrorMessage(preview.error)}
-                </Alert>
-              ) : null}
-              {shownPreview ? (
-                <div className="studio-preview-block">
-                  <div className="studio-data-head">
-                    <DataModeBadge
-                      sample={shownPreview.data.sample}
-                      subjectName={shownPreview.data.subject?.displayName}
-                      synthetic={!shownPreview.data.sample && summarySource === 'synthetic'}
-                    />
-                    <span className="studio-datamode studio-datamode--note">
-                      Draft r{shownPreview.draftRevision} · digest {shortDigest(shownPreview.digest)} · kiểm{' '}
-                      {formatDateTime(shownPreview.checkedAt)}
-                    </span>
-                  </div>
-                  {shownPreview.warnings.length > 0 ? (
-                    <Alert tone="warning" title="Lưu ý khi preview">
-                      <ul className="studio-warning-list">
-                        {shownPreview.warnings.map((warning) => (
-                          <li key={warning}>{warning}</li>
-                        ))}
-                      </ul>
-                    </Alert>
-                  ) : null}
-                  <WidgetPreview config={shownPreview.config} data={shownPreview.data} />
+            </div>
+            {dirty ? <Alert tone="info">Bấm Lưu để cập nhật phần xem trước.</Alert> : null}
+            {previewSubjectId && subjectPreview.isError ? (
+              <ErrorState
+                title="Chưa xem trước được"
+                message={getApiErrorMessage(subjectPreview.error)}
+                onRetry={() => void subjectPreview.refetch()}
+              />
+            ) : null}
+            {previewSubjectId && subjectPreview.isPending ? <PageLoader label="Đang tải số đo…" /> : null}
+            {shownPreview ? (
+              <div className="studio-preview-block">
+                <div className="studio-data-head">
+                  <DataModeBadge
+                    sample={shownPreview.data.sample}
+                    subjectName={shownPreview.data.subject?.displayName}
+                    synthetic={!shownPreview.data.sample && summarySource === 'synthetic'}
+                  />
                 </div>
-              ) : null}
-            </Card>
+                {previewWarnings.length > 0 ? (
+                  <Alert tone="warning" title="Lưu ý">
+                    <ul className="studio-warning-list">
+                      {previewWarnings.map((warning) => (
+                        <li key={warning}>{warning}</li>
+                      ))}
+                    </ul>
+                  </Alert>
+                ) : null}
+                <WidgetPreview config={shownPreview.config} data={shownPreview.data} />
+              </div>
+            ) : null}
           </section>
 
-          <section aria-labelledby="publish-heading">
-            <h2 id="publish-heading" className="studio-section-title">
+          <section className="panel" aria-labelledby="publish-heading">
+            <h2 id="publish-heading" className="panel__title">
               Công bố
             </h2>
-            <Card>
-              <p className="studio-preview__note">
-                Công bố thay bản đang chạy bằng bản nháp đã lưu. Bản cũ vẫn nằm trong lịch sử để đối
-                chiếu hoặc quay lại.
-              </p>
-              <TextField
-                id="publish-note"
-                label="Ghi chú (tùy chọn)"
-                value={note}
-                hint="Tối đa 300 ký tự — ghi lý do công bố để dễ truy vết."
-                onChange={(event) => setNote(event.target.value)}
-                maxLength={300}
-              />
-              <p className="studio-publish-state">
-                {publishEnabled
-                  ? 'Bản xem trước hiện tại khớp với draft đã lưu — sẵn sàng công bố.'
-                  : 'Nút công bố chỉ bật sau khi xem trước thành công và draft không đổi từ lúc preview.'}
-              </p>
-              <Button onClick={() => publish.mutate()} disabled={!publishEnabled || publish.isPending}>
-                {publish.isPending ? 'Đang công bố…' : 'Công bố bản nháp'}
-              </Button>
-              {publish.isError && !staleInfo ? (
-                <Alert tone="error" title="Không công bố được">
-                  {getApiErrorMessage(publish.error)}
-                </Alert>
-              ) : null}
-            </Card>
+            <TextField
+              id="publish-note"
+              label="Ghi chú (tùy chọn)"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              maxLength={300}
+            />
+            <Button onClick={() => publish.mutate()} disabled={!publishEnabled || publish.isPending}>
+              {publish.isPending ? 'Đang công bố…' : 'Công bố'}
+            </Button>
+            {publish.isError && !stale ? (
+              <Alert tone="error" title="Không công bố được">
+                {getApiErrorMessage(publish.error)}
+              </Alert>
+            ) : null}
           </section>
         </div>
       </div>
 
-      <section aria-labelledby="history-heading">
-        <h2 id="history-heading" className="studio-section-title">
-          Lịch sử công bố
-        </h2>
-        {publications.isPending ? (
-          <PageLoader label="Đang tải lịch sử…" />
-        ) : publications.isError ? (
-          <ErrorState
-            title="Không tải được lịch sử công bố"
-            message={getApiErrorMessage(publications.error)}
-            onRetry={() => void publications.refetch()}
-          />
-        ) : (publications.data?.items ?? []).length === 0 ? (
-          <EmptyState title="Chưa có bản công bố nào" />
-        ) : (
+      {publications.isError ? (
+        <ErrorState
+          title="Không tải được các bản đã công bố"
+          message={getApiErrorMessage(publications.error)}
+          onRetry={() => void publications.refetch()}
+        />
+      ) : published.length > 0 ? (
+        <details className="more" open={rollbackTarget !== null || undefined}>
+          <summary>
+            Các bản đã công bố <small>{published.length}</small>
+          </summary>
           <ul className="studio-publication-list">
-            {(publications.data?.items ?? []).map((item) => (
+            {published.map((item) => (
               <li key={item.id} className="studio-publication">
                 <div className="studio-publication__main">
                   <p className="studio-publication__title">
-                    Bản r{item.revision}
+                    Bản {item.revision}
                     <StatusPill tone={PUBLICATION_STATUS_TONES[item.status]}>
                       {PUBLICATION_STATUS_LABELS[item.status]}
                     </StatusPill>
                   </p>
                   <p className="studio-publication__meta">
-                    Công bố {formatDateTime(item.publishedAt)} · digest{' '}
-                    {shortDigest(item.digest)}
+                    {formatDateTime(item.publishedAt)} · {item.publishedBy.displayName}
                     {item.note ? ` · ${item.note}` : ''}
-                  </p>
-                  <p className="studio-publication__meta">
-                    Duyệt: {item.approvedBy.displayName} · Công bố: {item.publishedBy.displayName}
                   </p>
                 </div>
                 {item.status !== 'active' ? (
                   rollbackTarget?.id === item.id ? (
-                    <div
-                      className="studio-confirm"
-                      role="group"
-                      aria-label={`Xác nhận rollback bản r${item.revision}`}
-                    >
-                      <p>
-                        Rollback về bản r{item.revision}? Rollback tạo bản công bố MỚI chứa config của
-                        bản này — lịch sử giữ nguyên, không xóa bản nào.
-                      </p>
+                    <div className="studio-confirm" role="group" aria-label={`Xác nhận dùng lại bản ${item.revision}`}>
+                      <p>Dùng lại bản {item.revision}? Bản đang dùng vẫn được giữ trong danh sách này.</p>
                       <div className="studio-actions-row">
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          disabled={rollback.isPending}
-                          onClick={() => rollback.mutate()}
-                        >
-                          {rollback.isPending ? 'Đang rollback…' : 'Xác nhận rollback'}
+                        <Button size="sm" disabled={rollback.isPending} onClick={() => rollback.mutate()}>
+                          {rollback.isPending ? 'Đang đổi…' : 'Dùng bản này'}
                         </Button>
                         <Button
                           variant="subtle"
@@ -801,20 +673,20 @@ export function StudioViewDetailPage() {
                     </div>
                   ) : (
                     <Button variant="secondary" size="sm" onClick={() => setRollbackTarget(item)}>
-                      Rollback
+                      Dùng lại
                     </Button>
                   )
                 ) : null}
               </li>
             ))}
           </ul>
-        )}
-        {rollback.isError ? (
-          <Alert tone="error" title="Không rollback được">
-            {getApiErrorMessage(rollback.error)}
-          </Alert>
-        ) : null}
-      </section>
+        </details>
+      ) : null}
+      {rollback.isError ? (
+        <Alert tone="error" title="Không dùng lại được bản cũ">
+          {getApiErrorMessage(rollback.error)}
+        </Alert>
+      ) : null}
     </div>
   );
 }

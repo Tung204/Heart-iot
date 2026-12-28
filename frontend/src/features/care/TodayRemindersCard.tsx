@@ -40,19 +40,19 @@ export function TodayRemindersCard({ subject }: { subject: SubjectSummary }) {
   const hiddenPending = pending.length - preview.length;
 
   return (
-    <section className="care-today-card" aria-labelledby="today-care-heading">
-      <div className="care-today-card__head">
-        <h2 id="today-care-heading" className="care-today-card__title">
-          Nhắc hôm nay
+    <section className="panel care-today-card" aria-labelledby="today-care-heading">
+      <div className="panel__head">
+        <h2 id="today-care-heading" className="panel__title">
+          Việc hôm nay
         </h2>
-        <Link className="care-today-card__link" to="/app/care">
-          Xem tất cả
-        </Link>
+        <span className="care-today-card__count">
+          {items.filter((item) => item.status === 'done').length}/{items.length} đã làm
+        </span>
       </div>
 
       {preview.length === 0 ? (
         <p className="care-today-card__empty">
-          Hôm nay đã đánh dấu xong tất cả {items.length} việc theo lịch.
+          Đã đánh dấu hết việc hôm nay.
         </p>
       ) : (
         <ul className="care-today-card__list">
@@ -72,9 +72,9 @@ export function TodayRemindersCard({ subject }: { subject: SubjectSummary }) {
                   onClick={() =>
                     completion.complete(occurrence.reminder, day.data.date, occurrence.time)
                   }
-                  aria-label={`Đã thực hiện ${occurrence.reminder.title} lúc ${occurrence.time}`}
+                  aria-label={`Đã làm ${occurrence.reminder.title} lúc ${occurrence.time}`}
                 >
-                  Đã thực hiện
+                  Đã làm
                 </Button>
               </li>
             );
@@ -83,7 +83,7 @@ export function TodayRemindersCard({ subject }: { subject: SubjectSummary }) {
       )}
 
       {hiddenPending > 0 ? (
-        <p className="care-today-card__more">Còn {hiddenPending} việc khác hôm nay.</p>
+        <p className="care-today-card__more">Còn {hiddenPending} việc khác.</p>
       ) : null}
 
       {completion.error ? (
@@ -91,6 +91,9 @@ export function TodayRemindersCard({ subject }: { subject: SubjectSummary }) {
           {getApiErrorMessage(completion.error, 'Chưa đánh dấu được việc này.')}
         </p>
       ) : null}
+      <Link className="panel__link panel__foot" to="/app/care">
+        Mở lịch nhắc
+      </Link>
     </section>
   );
 }

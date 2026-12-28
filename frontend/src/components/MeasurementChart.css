@@ -1,29 +1,24 @@
 /* ============================================================
    v7 lane H — biểu đồ nhịp tim (component riêng, không dùng
    selector `.chart` legacy trong layout.css).
-   - Khung cuộn cục bộ: trang không tràn ngang, chữ trục đọc được
-     ở 360px và chế độ chữ lớn.
+   - Vẽ theo bề rộng thật của khung: không cuộn ngang, chữ trục đọc
+     được ở 360px và chế độ chữ lớn.
    - Không gradient/trang trí; lưới và vùng thiếu dữ liệu dùng
      token trung tính.
    ============================================================ */
 
 .measure-chart {
   margin: 0;
-  padding: var(--space-4);
-  border: 1px solid var(--border-subtle);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-card);
   border-radius: var(--radius-m);
   background: var(--bg-surface);
 }
 
-.measure-chart__scroll {
-  overflow-x: auto;
-  overflow-y: hidden;
-  max-width: 100%;
+.measure-chart__frame {
+  min-width: 0;
 }
 
-/* Desktop: biểu đồ co theo khung, không sinh cuộn ngang không cần thiết.
-   Mobile: giữ bề rộng 45rem để chữ trục đúng cỡ đọc được; phần dư cuộn trong
-   khung. Chữ lớn (root 20px) nở theo rem. */
 .measure-chart__svg {
   display: block;
   width: 100%;
@@ -39,23 +34,23 @@
 .measure-chart__axis {
   fill: var(--text-secondary);
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .measure-chart__line {
-  stroke: var(--action);
+  stroke: var(--data-heart);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
 .measure-chart__area {
-  fill: var(--action);
-  opacity: 0.08;
+  fill: var(--data-heart);
+  opacity: 0.16;
 }
 
 .measure-chart__dot {
-  fill: var(--action);
+  fill: var(--data-heart);
   stroke: var(--bg-surface);
   stroke-width: 1;
 }
@@ -69,7 +64,7 @@
 .measure-chart__empty {
   fill: var(--text-secondary);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .measure-chart__caption {
@@ -81,30 +76,8 @@
   font-size: var(--text-sm);
 }
 
-.measure-chart__empty-note {
-  margin: 0;
-  color: var(--text-primary);
-  font-weight: var(--weight-semibold);
-}
-
-/* Gợi ý cuộn chỉ hữu ích khi khung hẹp hơn biểu đồ. */
-.measure-chart__hint {
-  display: none;
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-}
-
 @media (max-width: 767px) {
   .measure-chart {
     padding: var(--space-3);
-  }
-
-  .measure-chart__svg {
-    min-width: 45rem;
-  }
-
-  .measure-chart__hint {
-    display: block;
   }
 }

@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
+import { createBrowserRouter, Navigate, useLocation, type RouteObject } from 'react-router-dom';
 import { PageLoader } from '../components/PageLoader';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
@@ -15,6 +15,9 @@ import { ProtectedRoute } from './ProtectedRoute';
 const AdminPage = lazy(() =>
   import('../features/admin/AdminPage').then((m) => ({ default: m.AdminPage })),
 );
+const TodayPage = lazy(() =>
+  import('../features/today/TodayPage').then((m) => ({ default: m.TodayPage })),
+);
 const AssistantPage = lazy(() =>
   import('../features/assistant/AssistantPage').then((m) => ({ default: m.AssistantPage })),
 );
@@ -26,9 +29,6 @@ const AlertsPage = lazy(() =>
 );
 const AlertDetailPage = lazy(() =>
   import('../features/alerts/AlertDetailPage').then((m) => ({ default: m.AlertDetailPage })),
-);
-const DashboardPage = lazy(() =>
-  import('../features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
 );
 const DevicesPage = lazy(() =>
   import('../features/devices/DevicesPage').then((m) => ({ default: m.DevicesPage })),
@@ -66,13 +66,18 @@ function page(element: ReactNode): ReactNode {
   return <Suspense fallback={<PageLoader label="Đang tải trang…" />}>{element}</Suspense>;
 }
 
+/** Lịch sử đo đã gộp vào Sức khỏe; đường dẫn cũ giữ nguyên khoảng ngày đang xem. */
+function HistoryRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/app/overview${search}`} replace />;
+}
+
 /**
  * Sơ đồ route:
  * - Công khai: / (landing), /login, /register, /invite/:token, * (404).
- * - Bảo vệ (/app): `/app` mở không gian trợ lý (trung tâm), tổng quan chi tiết
- *   ở `/app/overview`; sau đó là lịch sử (+phiếu đi khám), cảnh báo (+chi tiết),
- *   hồ sơ, nhắc chăm sóc, chia sẻ, thiết bị, trợ lý (giữ đường dẫn cũ), công việc,
- *   cài đặt, Studio, quản trị.
+ * - Bảo vệ (/app): `/app` là Hôm nay, `/app/overview` là Sức khỏe
+ *   (gồm lịch sử đo; +phiếu đi khám), lịch nhắc, trợ lý, cảnh báo (+chi tiết), hồ sơ, chia sẻ, thiết bị,
+ *   công việc, cài đặt, Studio, quản trị.
  *   `/app/notifications` chuyển sang `/app/alerts?view=notifications` (inbox thật
  *   của NotificationsPage, không chỉ về danh sách cảnh báo).
  *   Route lạ → 404 trong khung.
@@ -89,9 +94,9 @@ export const appRoutes: RouteObject[] = [
       {
         element: <AppShell />,
         children: [
-          { index: true, element: page(<AssistantPage />) },
-          { path: 'overview', element: page(<DashboardPage />) },
-          { path: 'history', element: page(<HistoryPage />) },
+          { index: true, element: page(<TodayPage />) },
+          { path: 'overview', element: page(<HistoryPage />) },
+          { path: 'history', element: <HistoryRedirect /> },
           { path: 'history/report', element: page(<VisitReportPage />) },
           { path: 'care', element: page(<CarePage />) },
           { path: 'alerts', element: page(<AlertsPage />) },

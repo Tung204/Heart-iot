@@ -216,7 +216,7 @@ describe('LoginPage', () => {
     await screen.findByLabelText(/^Email/);
 
     expect(screen.queryByText('Tài khoản trải nghiệm')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Chủ hồ sơ' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Người quản lý' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Người thân' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Quản trị' })).toBeNull();
     expect(document.querySelector('details')).toBeNull();

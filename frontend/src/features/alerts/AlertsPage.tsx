@@ -13,13 +13,20 @@ import { getApiErrorMessage, isConflictError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
+import { AlertPolicyCard } from '../alert-policy/AlertPolicyCard';
+import { EmergencyContactCard } from '../contacts/EmergencyContactCard';
 import { useUnreadNotifications } from '../notifications/useUnreadNotifications';
 import { NotificationsPage } from '../notifications/NotificationsPage';
+import { usePush } from '../push/usePush';
+import { RequestAccessLink } from '../share/RequestAccessLink';
 import { acknowledgeAlert, fetchAlerts } from './api';
 import {
   ALERT_STATE_LABELS,
   ALERT_TYPE_LABELS,
+  alertGuidance,
+  alertStateTone,
   isActionableState,
+  isAwaitingState,
   isHighSeverity,
 } from './labels';
 import '../../styles/alerts.css';
@@ -69,6 +76,7 @@ export function AlertsPage() {
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const inbox = searchParams.get('view') === 'notifications';
+  const push = usePush();
 
   // Quay lại từ chi tiết giữ đúng nhóm đang xem (mở/đã đóng).
   const initialFilter: StateFilter =
@@ -157,27 +165,22 @@ export function AlertsPage() {
 
   return (
     <div className="alerts-page">
-      <header className="alerts-page__head">
+      <div className="alerts-page__head">
         <h1 className="page-title">Cảnh báo</h1>
-        {inbox ? null : (
-          <p className="alerts-page__lead">Cảnh báo chỉ cập nhật khi ứng dụng đang mở.</p>
-        )}
-      </header>
-
-      <nav className="alerts-tabs" aria-label="Chế độ xem cảnh báo">
+      <nav className="segments alerts-tabs" aria-label="Chế độ xem cảnh báo">
         <Link
-          className="alerts-tabs__link"
+          className="segments__item alerts-tabs__link"
           to="/app/alerts"
           aria-current={inbox ? undefined : 'page'}
         >
-          Cảnh báo
+          Cần xử lý
         </Link>
         <Link
-          className="alerts-tabs__link"
+          className="segments__item alerts-tabs__link"
           to="/app/alerts?view=notifications"
           aria-current={inbox ? 'page' : undefined}
         >
-          Thông báo đã nhận
+          Thông báo
           {unreadCount > 0 ? (
             <>
               <span className="alerts-tabs__count" aria-hidden="true">
@@ -188,37 +191,39 @@ export function AlertsPage() {
           ) : null}
         </Link>
       </nav>
+      </div>
 
       {inbox ? (
         <NotificationsPage headingLevel={2} />
       ) : subjects.isError ? (
         <ErrorState
-          title="Không tải được danh sách hồ sơ"
+          title="Không tải được danh sách người thân"
           headingLevel={2}
           message={getApiErrorMessage(subjects.error)}
           onRetry={() => void subjects.refetch()}
         />
       ) : subjects.isPending ? (
-        <PageLoader label="Đang tải hồ sơ…" />
+        <PageLoader label="Đang tải…" />
       ) : !activeSubject ? (
         <EmptyState
-          title="Chưa có hồ sơ để xem cảnh báo"
+          title="Chưa có ai để theo dõi"
           headingLevel={2}
-          description="Tạo hồ sơ cho người cần theo dõi hoặc chọn hồ sơ ở đầu trang."
-          action={<ButtonLink to="/app/subjects">Tạo hồ sơ</ButtonLink>}
+          description="Thêm người thân để nhận cảnh báo của họ."
+          action={<ButtonLink to="/app/subjects">Thêm người</ButtonLink>}
         />
       ) : !canReceiveAlerts ? (
-        <Alert tone="info" title="Bạn không có quyền xem cảnh báo của hồ sơ này">
-          Chủ hồ sơ chưa chia sẻ quyền nhận cảnh báo với bạn. Liên hệ chủ hồ sơ nếu bạn cần
-          theo dõi cảnh báo.
+        <Alert tone="info" title="Bạn chưa được nhận cảnh báo của người này">
+          <p>Hãy xin người quản lý cho nhận cảnh báo.</p>
+          <RequestAccessLink />
         </Alert>
       ) : (
-        <>
+        <div className="columns">
+          <div className="alerts-main">
           <div className="alerts-toolbar">
-            <div className="alerts-filter" role="group" aria-label="Lọc cảnh báo theo trạng thái">
+            <div className="segments" role="group" aria-label="Lọc cảnh báo theo trạng thái">
               <button
                 type="button"
-                className="alerts-filter__button"
+                className={`segments__item${stateFilter === 'open' ? ' is-active' : ''}`}
                 aria-pressed={stateFilter === 'open'}
                 onClick={() => setStateFilter('open')}
               >
@@ -226,15 +231,15 @@ export function AlertsPage() {
               </button>
               <button
                 type="button"
-                className="alerts-filter__button"
+                className={`segments__item${stateFilter === 'closed' ? ' is-active' : ''}`}
                 aria-pressed={stateFilter === 'closed'}
                 onClick={() => setStateFilter('closed')}
               >
-                Đã đóng
+                Đã xong
               </button>
             </div>
             {updatedAt && hasItems ? (
-              <p className="alerts-updated">Cập nhật lúc {updatedAt}</p>
+              <p className="alerts-updated">Cập nhật {updatedAt}</p>
             ) : null}
           </div>
 
@@ -309,14 +314,14 @@ export function AlertsPage() {
             <EmptyState
               title={
                 stateFilter === 'open'
-                  ? 'Không có cảnh báo đang mở'
-                  : 'Không có cảnh báo đã đóng'
+                  ? 'Không có cảnh báo'
+                  : 'Chưa có cảnh báo nào đã xong'
               }
               headingLevel={2}
               description={
                 stateFilter === 'open'
-                  ? 'Khi thiết bị phát hiện nghi ngã hoặc yêu cầu trợ giúp, cảnh báo sẽ xuất hiện tại đây.'
-                  : 'Cảnh báo đã đóng/hủy hoặc chưa xác định do thiếu kết quả cuối sẽ được liệt kê tại đây khi có.'
+                  ? 'Khi vòng đeo nghi có ngã hoặc người đeo bấm SOS, cảnh báo hiện ở đây.'
+                  : 'Cảnh báo đã xử lý hoặc được hủy sẽ nằm ở đây.'
               }
             />
           ) : (
@@ -329,7 +334,7 @@ export function AlertsPage() {
               >
                 {items.map((item) => {
                   const attention = isHighSeverity(item) && isActionableState(item.state);
-                  const canAct = isActionableState(item.state) && item.state === 'open';
+                  const canAct = isAwaitingState(item.state);
                   const awaitingSomeone = !item.acknowledgedBy;
                   return (
                     <li
@@ -345,25 +350,25 @@ export function AlertsPage() {
                           >
                             {attention ? <AttentionIcon /> : null}
                             {ALERT_TYPE_LABELS[item.type]}
-                            {attention ? ' — cần chú ý' : ''}
+
                           </Link>
                         </p>
                         <p className="alerts-row__meta">
-                          Phát hiện {formatDateTime(item.detectedAt)}
+                          {item.timeEstimated ? 'Khoảng ' : ''}
+                          {formatDateTime(item.detectedAt)}
                           {item.late ? ' · nhận trễ' : ''}
-                          {item.state === 'unconfirmed'
-                            ? ' · thiết bị không gửi kết quả cuối'
-                            : ''}
                           {item.acknowledgedBy ? (
                             <>
                               {' '}
-                              · {ALERT_STATE_LABELS.acknowledged} bởi{' '}
-                              {item.acknowledgedBy.displayName}
+                              · {item.acknowledgedBy.displayName} đã nhận hỗ trợ
                             </>
-                          ) : (
-                            ' · chưa có người xác nhận'
-                          )}
+                          ) : canAct ? (
+                            ' · chưa ai nhận hỗ trợ'
+                          ) : null}
                         </p>
+                        {item.state === 'unconfirmed' ? (
+                          <p className="alerts-row__urgent">{alertGuidance(item.state)}</p>
+                        ) : null}
                         {item.resolutionReason ? (
                           <p className="alerts-row__meta">Kết quả: {item.resolutionReason}</p>
                         ) : null}
@@ -374,19 +379,13 @@ export function AlertsPage() {
                         ) : null}
                         {canAct && awaitingSomeone && !canAcknowledge ? (
                           <p className="alerts-row__hint">
-                            Bạn không có quyền xác nhận cảnh báo này.
+                            Bạn chỉ được xem, không nhận hỗ trợ được.
                           </p>
                         ) : null}
                       </div>
                       <div className="alerts-row__side">
                         <StatusPill
-                          tone={
-                            item.state === 'open'
-                              ? 'brick'
-                              : item.state === 'acknowledged'
-                                ? 'teal'
-                                : 'neutral'
-                          }
+                          tone={alertStateTone(item.state)}
                         >
                           {ALERT_STATE_LABELS[item.state]}
                         </StatusPill>
@@ -459,9 +458,29 @@ export function AlertsPage() {
           )}
 
           <p className="alerts-page__lead">
-            Thông báo chỉ trong ứng dụng: không gửi SMS và không tự gọi cấp cứu.
+            Ứng dụng không gửi SMS và không tự gọi cấp cứu.
           </p>
-        </>
+          </div>
+          <aside className="columns__side" aria-label="Khi có cảnh báo">
+            <EmergencyContactCard subjectId={activeSubject.id} isOwner={activeSubject.role === 'owner'} />
+            {activeSubject.role === 'owner' ? <AlertPolicyCard subjectId={activeSubject.id} /> : null}
+            <section className="panel" aria-labelledby="alerts-device-heading">
+              <h2 id="alerts-device-heading" className="panel__title">
+                Báo trên máy này
+              </h2>
+              <p className="panel__note">
+                {push.state.data?.kind === 'on'
+                  ? 'Đang bật. Máy này nhận cảnh báo cả khi đóng ứng dụng.'
+                  : 'Chỉ báo khi đang mở ứng dụng.'}
+              </p>
+              {push.state.data?.kind === 'off' ? (
+                <ButtonLink to="/app/settings" variant="secondary" size="sm">
+                  Bật thông báo
+                </ButtonLink>
+              ) : null}
+            </section>
+          </aside>
+        </div>
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import type { CareRuleKind } from '@heart-iot/contracts/care-rules';
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import { ApiError, isUnauthorizedError } from './api';
 import { redirectToLogin } from './session';
@@ -17,10 +18,14 @@ export const queryKeys = {
   measurements: (id: string, params: { from: string; to: string }) =>
     ['subjects', id, 'measurements', params.from, params.to] as const,
   dailySummary: (id: string, date: string) => ['subjects', id, 'daily-summary', date] as const,
+  /** Báo lại khi cảnh báo chưa ai nhận (chỉ chủ hồ sơ). */
+  alertPolicy: (id: string) => ['subjects', id, 'alert-policy'] as const,
   notifications: ['notifications'] as const,
   invitation: (token: string) => ['invitations', token] as const,
   subjectInvitations: (id: string) => ['subjects', id, 'invitations'] as const,
   subjectCareLinks: (id: string) => ['subjects', id, 'care-links'] as const,
+  /** Yêu cầu xin thêm quyền: chủ hồ sơ thấy mọi yêu cầu chờ, người thân thấy của mình. */
+  permissionRequests: (id: string) => ['subjects', id, 'permission-requests'] as const,
   /** Lịch nhắc chăm sóc của một hồ sơ (danh sách đầy đủ). */
   reminders: (id: string) => ['subjects', id, 'reminders'] as const,
   /** Occurrence "hôm nay" theo timezone hồ sơ — cùng cache với thẻ trên Hôm nay. */
@@ -31,9 +36,9 @@ export const queryKeys = {
   /** Tiền tố để invalidate mọi khoảng sau khi đánh dấu/sửa lịch. */
   careAdherenceAll: (id: string) => ['subjects', id, 'care', 'adherence'] as const,
   /** Quy tắc chăm sóc chủ động theo loại (V9.2). */
-  careRule: (id: string, kind: 'inactivity' | 'care_digest') =>
+  careRule: (id: string, kind: CareRuleKind) =>
     ['subjects', id, 'care-rules', kind] as const,
-  /** Tiền tố để invalidate cả hai quy tắc sau khi lưu. */
+  /** Tiền tố để invalidate mọi quy tắc sau khi lưu. */
   careRulesAll: (id: string) => ['subjects', id, 'care-rules'] as const,
   /** Phiếu đi khám theo khoảng ngày địa phương (YYYY-MM-DD). */
   visitReport: (id: string, params: { from?: string; to?: string }) =>
@@ -87,6 +92,22 @@ export function purgeSubjectData(client: QueryClient, subjectId: string): void {
       };
     },
   );
+}
+
+/**
+ * Quyền đổi nhưng vẫn còn được xem hồ sơ: xóa dữ liệu cũ khỏi màn hình rồi tải lại theo
+ * quyền mới. Khác `purgeSubjectData`, màn đang mở được tải lại thay vì bị bỏ trống.
+ */
+export function resetSubjectData(client: QueryClient, subjectId: string): void {
+  for (const factory of subjectScopedKeyFactories) {
+    void client.resetQueries({ queryKey: factory(subjectId) });
+  }
+  void client.resetQueries({
+    queryKey: ['alerts'],
+    predicate: (query) =>
+      (query.state.data as { subjectId?: unknown } | undefined)?.subjectId === subjectId,
+  });
+  void client.invalidateQueries({ queryKey: queryKeys.notifications });
 }
 
 /**

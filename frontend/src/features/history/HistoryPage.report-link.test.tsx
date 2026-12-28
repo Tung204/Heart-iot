@@ -30,7 +30,7 @@ describe('HistoryPage — lối vào phiếu đi khám', () => {
       return mockResponse({ code: 'NOT_FOUND', message: 'Không tìm thấy.', requestId: 't' }, 404);
     });
 
-    expect(await screen.findByText('Chưa có dữ liệu')).toBeInTheDocument();
+    expect(await screen.findByText('Chưa có số đo')).toBeInTheDocument();
     const link = screen.getByRole('link', { name: 'Phiếu đi khám' });
     const href = link.getAttribute('href') ?? '';
     const reportUrl = new URL(href, 'http://localhost');

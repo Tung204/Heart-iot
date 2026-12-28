@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { DeviceAdminSummary } from '@heart-iot/contracts/devices';
+import { createDeviceSchema, type CreateDeviceInput, type DeviceAdminSummary } from '@heart-iot/contracts/devices';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
@@ -9,9 +9,11 @@ import { PageLoader } from '../../components/PageLoader';
 import { StatusPill } from '../../components/StatusPill';
 import type { PillTone } from '../../components/StatusPill';
 import { getApiErrorMessage, isConflictError } from '../../lib/api';
+import { TextField } from '../../components/Field';
 import { formatDateTime, formatRelativeTime } from '../../lib/format';
 import {
   adminQueryKeys,
+  createAdminDevice,
   fetchAdminDevices,
   fetchPolicyState,
   issueAdminClaimCode,
@@ -31,8 +33,8 @@ const DEVICE_STATUS_TONES: Record<string, PillTone> = {
 type ConnectionState = 'online' | 'offline' | 'never' | 'unknown';
 
 const CONNECTION_LABELS: Record<ConnectionState, string> = {
-  online: 'Trực tuyến',
-  offline: 'Ngoại tuyến',
+  online: 'Đang kết nối',
+  offline: 'Mất kết nối',
   never: 'Chưa từng kết nối',
   unknown: 'Chưa rõ kết nối',
 };
@@ -73,15 +75,22 @@ function connectionState(
 
 function DeviceSecretPanel({
   secret,
-  copyState,
-  onCopy,
   onDismiss,
 }: {
   secret: OneTimeSecret;
-  copyState: CopyState;
-  onCopy: () => void;
   onDismiss: () => void;
 }) {
+  const [copyState, setCopyState] = useState<CopyState>('idle');
+  const onCopy = () => {
+    if (!navigator.clipboard?.writeText) {
+      setCopyState('failed');
+      return;
+    }
+    void navigator.clipboard
+      .writeText(secret.value)
+      .then(() => setCopyState('copied'))
+      .catch(() => setCopyState('failed'));
+  };
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const isClaim = secret.kind === 'claim';
@@ -95,12 +104,12 @@ function DeviceSecretPanel({
     <section className="admin-device-secret" aria-labelledby={headingId}>
       <div className="admin-device-secret__head">
         <h2 id={headingId} className="section-title" tabIndex={-1} ref={headingRef}>
-          {isClaim ? 'Mã gắn thiết bị mới' : 'Khóa thiết bị mới'}
+          {isClaim ? 'Mã gắn vòng đeo mới' : 'Khóa vòng đeo mới'}
         </h2>
         <StatusPill tone="sand">Chỉ hiển thị một lần</StatusPill>
       </div>
       <p className="admin-device-secret__lead">
-        {isClaim ? 'Mã gắn thiết bị' : 'Khóa thiết bị'} cho{' '}
+        {isClaim ? 'Mã gắn vòng đeo' : 'Khóa vòng đeo'} cho{' '}
         <strong>{secret.deviceLabel || secret.deviceSerial}</strong>{' '}
         <span className="admin-device__serial">(serial {secret.deviceSerial})</span>.
       </p>
@@ -126,8 +135,7 @@ function DeviceSecretPanel({
       ) : null}
       {copyState === 'failed' ? (
         <p className="field__hint" role="status">
-          Trình duyệt không cho phép sao chép tự động. Hãy chọn nội dung trong ô trên và sao chép
-          thủ công.
+          Trình duyệt chặn sao chép. Hãy chọn dòng ở trên rồi tự sao chép.
         </p>
       ) : null}
       {isClaim && secret.expiresAt ? (
@@ -136,23 +144,93 @@ function DeviceSecretPanel({
       <p className="admin-device-secret__warning">
         <strong>Không chia sẻ {isClaim ? 'mã này' : 'khóa này'} qua email, tin nhắn hay ảnh chụp màn hình.</strong>{' '}
         {isClaim
-          ? 'Mã dùng một lần để gắn thiết bị vào hồ sơ.'
-          : 'Thiết bị chỉ gửi được dữ liệu sau khi cấu hình khóa mới.'}{' '}
+          ? 'Mã dùng một lần để gắn vòng đeo cho một người.'
+          : 'Vòng đeo chỉ gửi được số đo sau khi nạp khóa mới.'}{' '}
         Sau khi ẩn, không xem lại được — nếu mất phải tạo lại.
       </p>
     </section>
   );
 }
 
+/** Thêm vòng đeo mới (FR-11). Khóa và mã gắn hiện đúng một lần sau khi tạo. */
+function CreateDeviceForm({
+  pending,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  pending: boolean;
+  error: unknown;
+  onSubmit: (input: CreateDeviceInput) => void;
+  onCancel: () => void;
+}) {
+  const [serial, setSerial] = useState('');
+  const [label, setLabel] = useState('');
+  const [errors, setErrors] = useState<{ serial?: string; label?: string }>({});
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = createDeviceSchema.safeParse({ serial: serial.trim(), label });
+    if (parsed.success) {
+      setErrors({});
+      onSubmit(parsed.data);
+      return;
+    }
+    const failed = new Set(parsed.error.issues.map((issue) => issue.path[0]));
+    setErrors({
+      serial: failed.has('serial')
+        ? 'Số sê-ri dài 3–64 ký tự, chỉ gồm chữ không dấu, số và các dấu . _ -'
+        : undefined,
+      label: failed.has('label') ? 'Nhập tên vòng đeo, tối đa 80 ký tự.' : undefined,
+    });
+  };
+  return (
+    <form className="admin-device-form" onSubmit={submit} noValidate aria-label="Thêm vòng đeo">
+      <TextField
+        id="admin-device-serial"
+        label="Số sê-ri"
+        value={serial}
+        onChange={(event) => setSerial(event.target.value)}
+        error={errors.serial}
+        hint="Số in trên vòng đeo, ví dụ HEART-0002."
+        autoComplete="off"
+        maxLength={64}
+      />
+      <TextField
+        id="admin-device-label"
+        label="Tên vòng đeo"
+        value={label}
+        onChange={(event) => setLabel(event.target.value)}
+        error={errors.label}
+        hint="Tên người dùng nhìn thấy, ví dụ Vòng tay của bà An."
+        autoComplete="off"
+        maxLength={80}
+      />
+      {error ? (
+        <Alert tone="error" title="Chưa thêm được vòng đeo">
+          {isConflictError(error) ? 'Số sê-ri này đã có trong hệ thống.' : getApiErrorMessage(error)}
+        </Alert>
+      ) : null}
+      <div className="admin-device-form__actions">
+        <Button type="submit" disabled={pending}>
+          {pending ? 'Đang thêm…' : 'Thêm vòng đeo'}
+        </Button>
+        <Button variant="subtle" onClick={onCancel} disabled={pending}>
+          Hủy
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 /**
- * Tab Thiết bị trong Admin (FR-11):
+ * Tab Vòng đeo trong Admin (FR-11):
  * - Đọc GET /admin/devices (serial, nhãn, trạng thái, hồ sơ đang gắn, firmware, lần thấy cuối).
  * - Tạo claim code / rotate key qua endpoint admin; mã và khóa chỉ hiển thị một lần.
  * - Không hiển thị nhịp tim hay bất kỳ dữ liệu sức khỏe nào; API admin cũng không trả các trường đó.
  */
 export function AdminDevicesTab() {
-  const [secret, setSecret] = useState<OneTimeSecret | null>(null);
-  const [copyState, setCopyState] = useState<CopyState>('idle');
+  const [secrets, setSecrets] = useState<OneTimeSecret[]>([]);
+  const [formOpen, setFormOpen] = useState(false);
   const [rotateTargetId, setRotateTargetId] = useState<string | null>(null);
   const claimHintBaseId = useId();
 
@@ -169,20 +247,32 @@ export function AdminDevicesTab() {
     staleTime: 60_000,
   });
 
+  const create = useMutation({
+    mutationFn: createAdminDevice,
+    onSuccess: ({ device, deviceKey, claimCode, claimCodeExpiresAt }) => {
+      const owner = { deviceId: device.id, deviceLabel: device.label, deviceSerial: device.serial };
+      setSecrets([
+        { ...owner, kind: 'key', value: deviceKey, expiresAt: null },
+        { ...owner, kind: 'claim', value: claimCode, expiresAt: claimCodeExpiresAt },
+      ]);
+      setFormOpen(false);
+      void devices.refetch();
+    },
+  });
+
   const issueClaim = useMutation({
     mutationFn: (device: DeviceAdminSummary) => issueAdminClaimCode(device.id),
     onSuccess: (result, device) => {
-      setSecret({
+      setSecrets([{
         kind: 'claim',
         deviceId: device.id,
         deviceLabel: device.label,
         deviceSerial: device.serial,
         value: result.claimCode,
         expiresAt: result.expiresAt,
-      });
-      setCopyState('idle');
+      }]);
     },
-    // UI có thể đang hiển thị danh sách cũ: server từ chối vì thiết bị đã gắn hồ sơ
+    // UI có thể đang hiển thị danh sách cũ: server từ chối vì vòng đeo đã gắn hồ sơ
     // thì tải lại để nút khóa đúng trạng thái thay vì lặp lại lời gọi.
     onError: (error) => {
       if (isConflictError(error)) void devices.refetch();
@@ -192,35 +282,17 @@ export function AdminDevicesTab() {
   const rotate = useMutation({
     mutationFn: (device: DeviceAdminSummary) => rotateAdminDeviceKey(device.id),
     onSuccess: (result, device) => {
-      setSecret({
+      setSecrets([{
         kind: 'key',
         deviceId: device.id,
         deviceLabel: device.label,
         deviceSerial: device.serial,
         value: result.deviceKey,
         expiresAt: null,
-      });
-      setCopyState('idle');
+      }]);
       setRotateTargetId(null);
     },
   });
-
-  const handleCopy = () => {
-    if (!secret) return;
-    if (!navigator.clipboard?.writeText) {
-      setCopyState('failed');
-      return;
-    }
-    void navigator.clipboard
-      .writeText(secret.value)
-      .then(() => setCopyState('copied'))
-      .catch(() => setCopyState('failed'));
-  };
-
-  const handleDismissSecret = () => {
-    setSecret(null);
-    setCopyState('idle');
-  };
 
   const startClaimCode = (device: DeviceAdminSummary) => {
     issueClaim.reset();
@@ -235,11 +307,11 @@ export function AdminDevicesTab() {
     setRotateTargetId(device.id);
   };
 
-  if (devices.isPending) return <PageLoader label="Đang tải danh sách thiết bị…" />;
+  if (devices.isPending) return <PageLoader label="Đang tải danh sách vòng đeo…" />;
   if (devices.isError) {
     return (
       <ErrorState
-        title="Không tải được danh sách thiết bị"
+        title="Không tải được danh sách vòng đeo"
         message={getApiErrorMessage(devices.error)}
         onRetry={() => void devices.refetch()}
       />
@@ -251,22 +323,21 @@ export function AdminDevicesTab() {
 
   return (
     <div className="stack">
-      {secret ? (
+      {secrets.map((secret) => (
         <DeviceSecretPanel
+          key={`${secret.deviceId}-${secret.kind}-${secret.value}`}
           secret={secret}
-          copyState={copyState}
-          onCopy={handleCopy}
-          onDismiss={handleDismissSecret}
+          onDismiss={() => setSecrets((current) => current.filter((item) => item !== secret))}
         />
-      ) : null}
+      ))}
 
       {issueClaim.isError ? (
-        <Alert tone="error" title="Không tạo được mã gắn thiết bị">
+        <Alert tone="error" title="Không tạo được mã gắn vòng đeo">
           {getApiErrorMessage(issueClaim.error)}
         </Alert>
       ) : null}
       {rotate.isError ? (
-        <Alert tone="error" title="Không đổi được khóa thiết bị">
+        <Alert tone="error" title="Không đổi được khóa vòng đeo">
           {getApiErrorMessage(rotate.error)}
         </Alert>
       ) : null}
@@ -275,28 +346,46 @@ export function AdminDevicesTab() {
         <div className="admin-section-head">
           <div>
             <h2 id="admin-devices-heading" className="admin-section-title">
-              Thiết bị đã đăng ký
+              Vòng đeo đã thêm
             </h2>
-            <p className="admin-section-lead">
-              Chỉ metadata thiết bị; màn này không hiển thị dữ liệu sức khỏe.
-            </p>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void devices.refetch()}
-            disabled={devices.isFetching}
-          >
-            {devices.isFetching ? 'Đang tải lại…' : 'Tải lại danh sách'}
-          </Button>
+          <div className="admin-device-form__actions">
+            {formOpen ? null : (
+              <Button
+                size="sm"
+                onClick={() => {
+                  create.reset();
+                  setFormOpen(true);
+                }}
+              >
+                Thêm vòng đeo
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void devices.refetch()}
+              disabled={devices.isFetching}
+            >
+              {devices.isFetching ? 'Đang tải lại…' : 'Tải lại'}
+            </Button>
+          </div>
         </div>
+        {formOpen ? (
+          <CreateDeviceForm
+            pending={create.isPending}
+            error={create.error}
+            onSubmit={(input) => create.mutate(input)}
+            onCancel={() => setFormOpen(false)}
+          />
+        ) : null}
         {items.length === 0 ? (
           <EmptyState
-            title="Chưa có thiết bị nào"
-            description="Thiết bị đã đăng ký sẽ xuất hiện ở đây."
+            title="Chưa có vòng đeo nào"
+            description="Bấm “Thêm vòng đeo” để tạo khóa và mã gắn cho vòng đeo đầu tiên."
           />
         ) : (
-          <ul className="admin-device-list" aria-label="Danh sách thiết bị">
+          <ul className="admin-device-list" aria-label="Danh sách vòng đeo">
             {items.map((device) => {
               const connection = connectionState(device.lastSeenAt, offlineAfterSeconds);
               const statusLabel = DEVICE_STATUS_LABELS[device.status] ?? device.status;
@@ -313,7 +402,7 @@ export function AdminDevicesTab() {
                     <div className="admin-device__identity">
                       <h3 className="admin-device__name">{device.label || device.serial}</h3>
                       <p className="admin-device__serial">
-                        Serial <code>{device.serial}</code>
+                        Số sê-ri <code>{device.serial}</code>
                       </p>
                     </div>
                     <div className="admin-device__pills">
@@ -323,13 +412,12 @@ export function AdminDevicesTab() {
                       </StatusPill>
                       {connection === 'offline' && offlineAfterSeconds !== undefined ? (
                         <span className="admin-device__connection-hint">
-                          Không nhận dữ liệu hơn {offlineAfterSeconds} giây nên được coi là ngoại
-                          tuyến.
+                          Không gửi số đo hơn {offlineAfterSeconds} giây.
                         </span>
                       ) : null}
                       {connection === 'unknown' ? (
                         <span className="admin-device__connection-hint">
-                          Chưa rõ vì chưa tải được ngưỡng ngoại tuyến từ chính sách.
+                          Chưa tải được cài đặt nên chưa rõ kết nối.
                         </span>
                       ) : null}
                     </div>
@@ -337,7 +425,7 @@ export function AdminDevicesTab() {
 
                   <dl className="admin-device__facts">
                     <div>
-                      <dt>Hồ sơ đang gắn</dt>
+                      <dt>Người đeo</dt>
                       <dd>
                         {device.assignedSubjectId ? (
                           <span className="admin-device__subject" title={device.assignedSubjectId}>
@@ -347,16 +435,16 @@ export function AdminDevicesTab() {
                             </code>
                           </span>
                         ) : (
-                          'Chưa gắn hồ sơ'
+                          'Chưa có người đeo'
                         )}
                       </dd>
                     </div>
                     <div>
-                      <dt>Firmware</dt>
-                      <dd>{device.firmwareVersion ?? 'Chưa báo cáo'}</dd>
+                      <dt>Phiên bản phần mềm</dt>
+                      <dd>{device.firmwareVersion ?? 'Chưa rõ'}</dd>
                     </div>
                     <div>
-                      <dt>Lần nhận dữ liệu gần nhất</dt>
+                      <dt>Gửi số đo gần nhất</dt>
                       <dd>
                         {device.lastSeenAt ? (
                           <>
@@ -378,22 +466,21 @@ export function AdminDevicesTab() {
                       disabled={assigned || issueClaim.isPending || rotate.isPending}
                       aria-describedby={assigned ? claimHintId : undefined}
                     >
-                      {claimPending ? 'Đang tạo mã…' : 'Tạo mã gắn thiết bị'}
+                      {claimPending ? 'Đang tạo mã…' : 'Tạo mã gắn vòng đeo'}
                     </Button>
                     {assigned ? (
                       <p id={claimHintId} className="field__hint admin-device__claim-hint">
-                        Thiết bị đang gắn hồ sơ; hãy gỡ trước khi tạo mã.
+                        Đang có người đeo. Gỡ vòng ra rồi mới tạo mã.
                       </p>
                     ) : null}
                     {rotateTargetId === device.id ? (
                       <div
                         className="admin-device__confirm"
                         role="group"
-                        aria-label={`Xác nhận đổi khóa cho thiết bị ${device.serial}`}
+                        aria-label={`Xác nhận đổi khóa cho vòng đeo ${device.serial}`}
                       >
                         <p>
-                          Đổi khóa sẽ khiến thiết bị đang dùng khóa cũ không gửi được dữ liệu cho
-                          đến khi cấu hình khóa mới. Không thể hoàn tác.
+                          Vòng đeo sẽ ngừng gửi số đo đến khi được nạp khóa mới. Không hoàn tác được.
                         </p>
                         <div className="admin-device__confirm-actions">
                           <Button
@@ -421,7 +508,7 @@ export function AdminDevicesTab() {
                         onClick={() => startRotateConfirm(device)}
                         disabled={issueClaim.isPending || rotate.isPending}
                       >
-                        Đổi khóa thiết bị
+                        Đổi khóa vòng đeo
                       </Button>
                     )}
                   </div>

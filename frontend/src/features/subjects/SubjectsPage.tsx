@@ -18,6 +18,7 @@ import { Button } from '../../components/Button';
 import { ErrorState } from '../../components/ErrorState';
 import { TextField } from '../../components/Field';
 import { PageHeader } from '../../components/PageHeader';
+import { SectionTabs } from '../../components/SectionTabs';
 import { PageLoader } from '../../components/PageLoader';
 import { formatDateTime } from '../../lib/format';
 import { getApiErrorMessage, isConflictError, isNotFoundError } from '../../lib/api';
@@ -30,7 +31,6 @@ import {
   updateSubject,
 } from './api';
 import { setActiveSubjectId, useActiveSubject } from './selection';
-import { SubjectContextLine } from './SubjectSwitcher';
 import { SubjectForm } from './SubjectForm';
 import { useSubjects } from './useSubjects';
 import '../../styles/people.css';
@@ -65,8 +65,6 @@ function shareSummary(
             : `xem số đo ${permissions.historyDays} ngày`,
         ];
   parts.push(permissions.canReceiveAlerts ? 'nhận cảnh báo' : 'không nhận cảnh báo');
-  if (role !== 'owner' && permissions.canAcknowledge) parts.push('xác nhận hỗ trợ');
-  if (role !== 'owner' && permissions.canResolve) parts.push('đóng cảnh báo');
   return parts;
 }
 
@@ -85,7 +83,7 @@ function DangerConsequences({ mode }: { mode: DangerMode }) {
     return (
       <ul className="people-danger__list">
         <li>Hồ sơ biến khỏi danh sách, tổng quan và cảnh báo của bạn và người thân.</li>
-        <li>Mọi liên kết chia sẻ đang hiệu lực bị thu hồi ngay; stream đang mở sẽ đóng.</li>
+        <li>Mọi người không xem được nữa ngay lập tức.</li>
         <li>
           Số đo, cảnh báo và bản xuất <strong>không bị xóa</strong> — phiên bản hiện tại chưa có
           quy trình xóa và không có hoàn tác trên giao diện.
@@ -313,10 +311,9 @@ export function SubjectsPage() {
     return (
       <div className="stack people-page">
         <PageHeader
-          title="Người thân"
-          context={<SubjectContextLine scope="collection" />}
+          title="Gia đình"
         />
-        <PageLoader label="Đang tải danh sách hồ sơ…" />
+        <PageLoader label="Đang tải…" />
       </div>
     );
   }
@@ -325,12 +322,11 @@ export function SubjectsPage() {
     return (
       <div className="stack people-page">
         <PageHeader
-          title="Người thân"
-          context={<SubjectContextLine scope="collection" />}
+          title="Gia đình"
         />
         <ErrorState
           headingLevel={2}
-          title="Không tải được danh sách hồ sơ"
+          title="Không tải được danh sách người thân"
           message="Kiểm tra kết nối với máy chủ và thử lại."
           onRetry={() => void subjects.refetch()}
         />
@@ -343,8 +339,7 @@ export function SubjectsPage() {
   return (
     <div className="stack people-page">
       <PageHeader
-        title="Người thân"
-        context={<SubjectContextLine scope="collection" />}
+        title="Gia đình"
         actions={
           <div className="people-header__actions">
             <Button
@@ -355,15 +350,10 @@ export function SubjectsPage() {
             >
               {createOpen ? 'Đóng' : 'Thêm người'}
             </Button>
-            <Link className="people-textlink" to="/app/tasks">
-              Công việc bảo trì
-            </Link>
-            <Link className="people-textlink" to="/app/care">
-              Nhắc chăm sóc
-            </Link>
           </div>
         }
       />
+      <SectionTabs group="people" />
 
       {createOpen ? (
         <section
@@ -386,8 +376,8 @@ export function SubjectsPage() {
 
       {items.length === 0 ? (
         <p className="people-empty">
-          Chưa có hồ sơ nào. Dùng <strong>Thêm người</strong> để tạo hồ sơ đầu tiên. Người nhận
-          lời mời cần đăng ký đúng email và mở đầy đủ liên kết trong lời mời.
+          Chưa có ai. Bấm <strong>Thêm người</strong> để bắt đầu, hoặc mở đường dẫn trong lời mời bạn
+          nhận được.
         </p>
       ) : (
         <section aria-labelledby="subject-list-heading" className="people-list-block">
@@ -416,45 +406,40 @@ export function SubjectsPage() {
               const reasonId = `subject-danger-reason-${item.id}`;
               const confirmId = `subject-danger-confirm-${item.id}`;
               return (
-                <li key={item.id} className="people-row">
-                  <div className="people-row__identity">
-                    <p className="people-row__name">{item.displayName}</p>
-                    <p className="people-row__meta">
-                      <span>{item.role === 'caregiver' ? 'Người thân xem hộ' : 'Chủ hồ sơ'}</span>
-                      {shareSummary(item.role, item.permissions).map((part) => (
-                        <Fragment key={part}>
-                          <span aria-hidden="true">·</span>
-                          <span>{part}</span>
-                        </Fragment>
-                      ))}
-                    </p>
+                <li key={item.id} className="panel person">
+                  <div className="person__head">
+                    <span className="person__avatar" aria-hidden="true" />
+                    <div>
+                      <h3 className="person__name">{item.displayName}</h3>
+                      <p className="person__role">
+                        {[isOwner ? 'Bạn quản lý' : 'Bạn xem cùng', ...shareSummary(item.role, item.permissions)].join(' · ')}
+                      </p>
+                    </div>
                   </div>
+                  <ul className="person__links">
+                    {[
+                      ['/app/overview', 'Sức khỏe', 'Nhịp tim, bước chân', 'heart'],
+                      isOwner
+                        ? [`/app/subjects/${item.id}/share`, 'Người xem cùng', 'Mời, sửa quyền, số khẩn cấp', 'user']
+                        : [`/app/subjects/${item.id}/share`, 'Quyền của tôi', 'Xem và xin thêm', 'user'],
+                      ['/app/devices', 'Vòng đeo', 'Pin, kết nối', 'watch'],
+                    ].map(([to, label, hint, icon]) => (
+                      <li key={label}>
+                        <Link
+                          className={`person__link person__link--${icon}`}
+                          to={to!}
+                          onClick={() => setActiveSubjectId(item.id)}
+                        >
+                          <strong>{label}</strong>
+                          <span>{hint}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
                   <div className="people-row__actions">
-                    <Link
-                      className="people-row__action"
-                      to="/app/overview"
-                      onClick={() => setActiveSubjectId(item.id)}
-                    >
-                      Xem sức khỏe
-                    </Link>
-                    <Link
-                      className="people-row__action"
-                      to="/app/devices"
-                      onClick={() => setActiveSubjectId(item.id)}
-                    >
-                      Thiết bị
-                    </Link>
-                    {isOwner ? (
-                      <Link
-                        className="people-row__action"
-                        to={`/app/subjects/${item.id}/share`}
-                      >
-                        Chia sẻ và liên hệ
-                      </Link>
-                    ) : null}
                     {isOwner && editingId !== item.id ? (
                       <details className="people-row__manage">
-                        <summary className="people-row__manage-summary">Quản lý hồ sơ</summary>
+                        <summary className="people-row__manage-summary">Sửa hoặc xóa hồ sơ</summary>
                         <div className="people-row__manage-body">
                           <Button
                             variant="secondary"

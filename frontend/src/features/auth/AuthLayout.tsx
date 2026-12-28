@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Brand } from '../../components/Brand';
 import { SkipLink } from '../../components/SkipLink';
 import '../../styles/auth.css';
 
@@ -22,9 +22,7 @@ export function AuthLayout({ title, intro, children, footer }: AuthLayoutProps) 
       <SkipLink />
       <header className="auth-topbar">
         <div className="auth-topbar__inner">
-          <Link to="/" className="brand">
-            Theo dõi sức khỏe
-          </Link>
+          <Brand to="/" />
         </div>
       </header>
       <main id="main" tabIndex={-1} className="auth-body">
@@ -40,7 +38,7 @@ export function AuthLayout({ title, intro, children, footer }: AuthLayoutProps) 
           </section>
           <aside className="auth-aside" aria-label="Quyền truy cập dữ liệu">
             <p className="auth-aside__text">
-              Chỉ người được chủ hồ sơ mời mới xem được số đo và nhận cảnh báo.
+              Chỉ người được mời mới xem được số đo và nhận cảnh báo.
             </p>
           </aside>
         </div>

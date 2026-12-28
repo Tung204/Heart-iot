@@ -5,12 +5,11 @@ import {
   createReminderSchema,
   type CreateReminderInput,
   type ReminderKind,
-  type ReminderSummary,
 } from '@heart-iot/contracts/reminders';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/Field';
-import { todayInTimeZone } from '../../lib/format';
+import { timeZoneLabel, todayInTimeZone } from '../../lib/format';
 import {
   REMINDER_KIND_OPTIONS,
   REMINDER_NOTE_MAX_LENGTH,
@@ -28,7 +27,8 @@ export const EMPTY_REMINDER_FORM_ERRORS: ReminderFormErrors = { fields: {}, gene
 interface ReminderFormProps {
   mode: 'create' | 'edit';
   subjectTimezone: string;
-  initial?: ReminderSummary;
+  initial?: CreateReminderInput & { id?: string };
+  submitLabel?: string;
   pending: boolean;
   /** Lỗi 422 từ API — gắn theo trường khi đường dẫn khớp. */
   serverErrors?: ReminderFormErrors | null;
@@ -49,7 +49,7 @@ interface FormValues {
 }
 
 function initialValues(
-  initial: ReminderSummary | undefined,
+  initial: (CreateReminderInput & { id?: string }) | undefined,
   timezone: string,
 ): FormValues {
   if (initial) {
@@ -153,6 +153,7 @@ export function ReminderForm({
   onSubmit,
   onCancel,
   onEdit,
+  submitLabel,
 }: ReminderFormProps) {
   const [values, setValues] = useState<FormValues>(() =>
     initialValues(initial, subjectTimezone),
@@ -259,9 +260,9 @@ export function ReminderForm({
         <TextField
           id={`${prefix}-title`}
           ref={titleRef}
-          label="Tiêu đề"
+          label="Nhắc việc gì?"
           required
-          hint="2–120 ký tự. Ví dụ: Uống thuốc huyết áp."
+          hint="Ví dụ: Uống thuốc huyết áp."
           value={values.title}
           error={fieldError('title')}
           maxLength={REMINDER_TITLE_MAX_LENGTH}
@@ -296,7 +297,7 @@ export function ReminderForm({
       <fieldset className="care-form__group">
         <legend className="field__label">Giờ nhắc</legend>
         <p className="field__hint">
-          Theo giờ của hồ sơ ({subjectTimezone}); 1–{MAX_REMINDER_TIMES} giờ, tự sắp tăng dần.
+          Tối đa {MAX_REMINDER_TIMES} giờ mỗi ngày, theo {timeZoneLabel(subjectTimezone)}.
         </p>
         <ul className="care-form__times">
           {values.times.map((time, index) => (
@@ -365,7 +366,6 @@ export function ReminderForm({
           id={`${prefix}-starts-on`}
           label="Từ ngày"
           required
-          hint="Ngày bắt đầu nhắc, theo ngày địa phương của hồ sơ."
           type="date"
           value={values.startsOn}
           error={fieldError('startsOn')}
@@ -373,8 +373,8 @@ export function ReminderForm({
         />
         <TextField
           id={`${prefix}-ends-on`}
-          label="Đến ngày (tuỳ chọn)"
-          hint="Để trống nếu nhắc không có ngày kết thúc."
+          label="Đến ngày"
+          hint="Để trống nếu nhắc mãi."
           type="date"
           value={values.endsOn}
           error={fieldError('endsOn')}
@@ -405,7 +405,7 @@ export function ReminderForm({
 
       <div className="care-form__actions">
         <Button type="submit" disabled={pending}>
-          {pending ? 'Đang lưu…' : mode === 'create' ? 'Lưu lịch nhắc' : 'Lưu thay đổi'}
+          {pending ? 'Đang lưu…' : submitLabel ?? (mode === 'create' ? 'Lưu lịch nhắc' : 'Lưu thay đổi')}
         </Button>
         <Button variant="subtle" onClick={onCancel} disabled={pending}>
           Huỷ
