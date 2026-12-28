@@ -171,7 +171,7 @@ export function DeviceCard({ devices }: { devices: DeviceStatus[] }) {
           Vòng đeo
         </h2>
         <Link className="panel__link" to="/app/devices">
-          Quản lý
+          Chi tiết
         </Link>
       </div>
       <ul className="today-devices">

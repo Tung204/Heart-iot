@@ -15,6 +15,7 @@ import { Brand, BrandMark } from '../components/Brand';
 import { Button, ButtonLink } from '../components/Button';
 import { SkipLink } from '../components/SkipLink';
 import { TextSizeToggle } from '../components/TextSizeToggle';
+import { OtherPeopleAlertsBanner, useOtherPeopleAlerts } from '../features/alerts/OtherPeopleAlerts';
 import { useLogout, useMe } from '../features/auth/useAuth';
 import { fetchOpenAlerts } from '../features/dashboard/api';
 import { notificationPath } from '../features/notifications/target';
@@ -538,7 +539,7 @@ export function AppShell() {
   const onSameIncident =
     newNotification !== null && location.pathname === notificationPath(newNotification);
   const onInbox = scope.inbox;
-  const hideNotificationBanner = onSameIncident || onInbox;
+  const openIncidentId = /^\/app\/alerts\/([^/]+)/.exec(location.pathname)?.[1];
   const dismissNewNotification = notifications.dismiss;
   // Có người xin quyền hoặc có trả lời: tải lại quyền và yêu cầu. Đây cũng là đường báo duy
   // nhất cho người thân không có quyền nhận cảnh báo, vì họ không có stream.
@@ -584,7 +585,21 @@ export function AppShell() {
     enabled: canReceiveAlerts,
     staleTime: 15_000,
   });
-  const openAlertCount = openAlerts.data?.items.length ?? 0;
+  // Người khác bị ngã phải thấy được dù đang xem ai: vừa đếm vào badge, vừa hiện dải đầu trang.
+  const otherAlerts = useOtherPeopleAlerts(
+    adminOnly ? [] : subjectsData,
+    activeSubject?.id ?? null,
+  );
+  const inOtherAlerts = otherAlerts.waiting.some(
+    ({ incident }) => incident.id === newNotification?.incidentId,
+  );
+  useEffect(() => {
+    if (!newNotification?.incidentId) return;
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.dashboardOpenAlerts(newNotification.subjectId),
+    });
+  }, [newNotification, queryClient]);
+  const openAlertCount = (openAlerts.data?.items.length ?? 0) + otherAlerts.waiting.length;
   const openAlertCapped = Boolean(openAlerts.data?.nextCursor);
   const openAlertLabel = `${openAlertCapped ? `${openAlertCount}+` : openAlertCount} cảnh báo đang mở`;
 
@@ -707,6 +722,7 @@ export function AppShell() {
           className="shell__main"
         >
           <div className="shell__content">
+            <OtherPeopleAlertsBanner alerts={otherAlerts} hiddenIncidentId={openIncidentId} />
             {revokedInfo ? (
               <Alert tone="warning" announce="alert" title="Bạn không còn xem được người này">
                 Bạn không còn xem được <strong>{revokedInfo.name}</strong>. Dữ liệu đã được xóa khỏi
@@ -729,7 +745,7 @@ export function AppShell() {
                 </div>
               </Alert>
             ) : null}
-            {newNotification && !hideNotificationBanner ? (
+            {newNotification && !onSameIncident && !onInbox && !inOtherAlerts ? (
               <div className="shell__banner shell__banner--notice" role="status">
                 <p className="shell__banner-text">
                   Thông báo mới về{' '}

@@ -147,6 +147,33 @@
   border-color: var(--danger);
   border-width: 2px;
 }
+.field__control {
+  position: relative;
+}
+.field__control > .field__input {
+  padding-inline-end: 4.5rem;
+}
+/* Edge tự thêm nút mắt riêng; đã có nút Hiện nên bỏ cho khỏi trùng. */
+.field__input::-ms-reveal {
+  display: none;
+}
+.field__toggle {
+  position: absolute;
+  inset: 0 0 0 auto;
+  min-width: 4rem;
+  min-height: var(--target-min);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--action);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.field__toggle:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
 .field__error {
   display: flex;
   gap: var(--space-1);
@@ -731,6 +758,24 @@ select.field__input {
 }
 .more > :last-child:not(summary) {
   padding-bottom: var(--space-5);
+}
+
+/* Quay lại trang cha: luôn ở đầu trang. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  min-height: var(--target-min);
+  color: var(--action);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.back-link:hover {
+  color: var(--action-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* Hàng dẫn sang trang khác, cùng dáng với hàng mở thêm. */

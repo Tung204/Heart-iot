@@ -564,7 +564,9 @@ describe('Hôm nay — thẻ Nhắc hôm nay', () => {
     expect(within(card).getAllByRole('listitem')).toHaveLength(3);
     expect(within(card).getByText('Nhắc việc 1')).toBeInTheDocument();
     expect(within(card).queryByText('Nhắc việc 4')).not.toBeInTheDocument();
-    expect(within(card).getByText('Còn 1 việc khác.')).toBeInTheDocument();
+    // Ngày mẫu đã qua nên cả bốn việc đều quá giờ, kể cả việc chưa hiện.
+    expect(within(card).getAllByText('Quá giờ')).toHaveLength(3);
+    expect(within(card).getByText('Còn 1 việc khác, 1 việc quá giờ.')).toBeInTheDocument();
     expect(within(card).getByRole('link', { name: 'Mở lịch nhắc' })).toHaveAttribute(
       'href',
       '/app/care',
@@ -579,6 +581,60 @@ describe('Hôm nay — thẻ Nhắc hôm nay', () => {
       time: '08:00',
       status: 'done',
     });
+  });
+
+  it('đánh dấu xong → việc đứng yên kèm Hoàn tác, việc kế tiếp không trồi lên chỗ vừa chạm', async () => {
+    const user = userEvent.setup();
+    const calls: ReminderCalls = { reminders: [], completions: [] };
+    const removed: string[] = [];
+    const done = new Set<string>();
+    const base = reminderHandler(SUBJECT, null, calls);
+    renderPage(<TodayPage />, (url, init) => {
+      const u = String(url);
+      if (u.endsWith('/reminders/today')) {
+        return mockResponse({
+          ...DAY_WITH_FOUR,
+          items: DAY_WITH_FOUR.items.map((item) =>
+            done.has(item.time)
+              ? {
+                  ...item,
+                  status: 'done',
+                  completion: { status: 'done', completedAt: '2026-11-19T01:00:00.000Z', completedBy: null },
+                }
+              : item,
+          ),
+        });
+      }
+      if (u.includes('/completions') && init?.method === 'DELETE') {
+        removed.push(u);
+        done.delete('08:00');
+        return mockResponse(undefined, 204);
+      }
+      if (u.includes('/completions')) done.add('08:00');
+      return base(url, init);
+    });
+
+    const card = await screen.findByRole('region', { name: 'Việc hôm nay' });
+    await user.click(
+      await within(card).findByRole('button', { name: 'Đã làm Nhắc việc 1 lúc 08:00' }),
+    );
+
+    const undo = await within(card).findByRole('button', { name: 'Hoàn tác Nhắc việc 1 lúc 08:00' });
+    const rows = within(card).getAllByRole('listitem');
+    expect(rows[0]).toContainElement(undo);
+    expect(rows[0]).toHaveTextContent('Nhắc việc 1');
+    expect(rows[1]).toHaveTextContent('Nhắc việc 2');
+    // Việc thứ tư nối vào cuối, không chen lên trên.
+    expect(rows).toHaveLength(4);
+    expect(within(card).getByText('1/4 đã làm')).toBeInTheDocument();
+
+    await waitFor(() => expect(undo).toBeEnabled());
+    await user.click(undo);
+    expect(
+      await within(card).findByRole('button', { name: 'Đã làm Nhắc việc 1 lúc 08:00' }),
+    ).toBeInTheDocument();
+    expect(removed).toHaveLength(1);
+    expect(within(card).getByText('0/4 đã làm')).toBeInTheDocument();
   });
 
   it('không có quyền xem số đo → không gọi API nhắc và không render thẻ', async () => {

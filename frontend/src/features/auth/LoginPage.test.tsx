@@ -222,10 +222,28 @@ describe('LoginPage', () => {
     expect(document.querySelector('details')).toBeNull();
 
     // Không có nút tự điền, và form công khai bắt đầu trống.
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Hiện mật khẩu',
+      'Đăng nhập',
+    ]);
     expect(screen.getByLabelText(/^Email/)).toHaveValue('');
     expect(screen.getByLabelText(/^Mật khẩu/)).toHaveValue('');
     expect(screen.queryByDisplayValue(/@demo\.heart-iot\.local/)).toBeNull();
     expect(document.body.textContent).not.toContain('demo-admin-2026');
+  });
+
+  it('nút Hiện cho xem mật khẩu đã gõ rồi che lại, không gửi form', async () => {
+    renderApp('/login', () => me401Response());
+    const user = userEvent.setup();
+    const input = await screen.findByLabelText(/^Mật khẩu/);
+    await user.type(input, 'mat-khau-thu');
+    expect(input).toHaveAttribute('type', 'password');
+
+    await user.click(screen.getByRole('button', { name: 'Hiện mật khẩu' }));
+    expect(input).toHaveAttribute('type', 'text');
+    expect(input).toHaveValue('mat-khau-thu');
+
+    await user.click(screen.getByRole('button', { name: 'Ẩn mật khẩu' }));
+    expect(input).toHaveAttribute('type', 'password');
   });
 });

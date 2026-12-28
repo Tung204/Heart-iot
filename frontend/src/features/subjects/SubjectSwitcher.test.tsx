@@ -87,8 +87,10 @@ describe('Dòng ngữ cảnh hồ sơ (shell)', () => {
 
     const select = await screen.findByRole('combobox', { name: 'Người được theo dõi' });
     expect(select).toHaveValue(SUBJECT.id);
-    // Tên hồ sơ đang xem không lặp lại thành chữ riêng ngoài select.
-    expect(document.querySelector('.subject-context__name')).toBeNull();
+    // Tên hiện bằng chữ để xuống dòng được; trình đọc màn hình chỉ đọc ô chọn.
+    const name = document.querySelector('.subject-context__name')!;
+    expect(name).toHaveTextContent('Bà Năm');
+    expect(name).toHaveAttribute('aria-hidden', 'true');
 
     await user.selectOptions(select, SECOND_SUBJECT.id);
 
@@ -96,6 +98,7 @@ describe('Dòng ngữ cảnh hồ sơ (shell)', () => {
       expect(window.localStorage.getItem('an:active-subject-id')).toBe(SECOND_SUBJECT.id),
     );
     expect(select).toHaveValue(SECOND_SUBJECT.id);
+    expect(name).toHaveTextContent('Ông Bình');
   });
 
   it('chưa có hồ sơ → câu ngắn + CTA tạo hồ sơ, không hiện số 0 giả', async () => {

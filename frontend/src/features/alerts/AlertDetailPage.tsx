@@ -158,7 +158,12 @@ export function AlertDetailPage() {
   const state = (location.state ?? null) as
     | { alertsView?: 'alerts' | 'notifications'; alertsFilter?: 'open' | 'closed' }
     | null;
-  const backTo = state?.alertsView === 'notifications' ? '/app/alerts?view=notifications' : '/app/alerts';
+  const listPath = (filter: 'open' | 'closed') =>
+    state?.alertsView === 'notifications'
+      ? '/app/alerts?view=notifications'
+      : filter === 'closed'
+        ? '/app/alerts?view=closed'
+        : '/app/alerts';
 
   if (detail.isPending || (detail.data && subjects.isPending)) {
     return <PageLoader label="Đang tải cảnh báo…" />;
@@ -168,14 +173,14 @@ export function AlertDetailPage() {
     if (isNotFoundError(detail.error)) {
       return (
         <div className="alert-detail">
-          <Link className="alert-detail__back" to={backTo}>
+          <Link className="back-link" to={listPath(state?.alertsFilter ?? 'open')}>
             ← Cảnh báo
           </Link>
           <EmptyState
             title="Không tìm thấy cảnh báo"
             headingLevel={2}
             description="Cảnh báo này không tồn tại, bạn không có quyền xem, hoặc đang ở trạng thái nghi ngờ chưa xác nhận."
-            action={<ButtonLink to={backTo}>Về danh sách cảnh báo</ButtonLink>}
+            action={<ButtonLink to={listPath(state?.alertsFilter ?? 'open')}>Về danh sách cảnh báo</ButtonLink>}
           />
         </div>
       );
@@ -201,10 +206,7 @@ export function AlertDetailPage() {
 
   // Quay lại đúng nhóm danh sách: ưu tiên ngữ cảnh đã đi, fallback theo trạng thái.
   const fallbackFilter = isActionableState(alert.state) ? 'open' : 'closed';
-  const backState =
-    state?.alertsView === 'notifications'
-      ? undefined
-      : { alertsFilter: state?.alertsFilter ?? fallbackFilter };
+  const backTo = listPath(state?.alertsFilter ?? fallbackFilter);
 
   const handleResolveSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -233,7 +235,7 @@ export function AlertDetailPage() {
 
   return (
     <div className="alert-detail">
-      <Link className="alert-detail__back" to={backTo} state={backState}>
+      <Link className="back-link" to={backTo}>
         ← Cảnh báo
       </Link>
 
@@ -319,7 +321,8 @@ export function AlertDetailPage() {
               <strong>{alert.acknowledgedBy.displayName}</strong> đang hỗ trợ.
             </p>
           ) : (
-            <p>{alertGuidance(alert.state)}</p>
+            // Nhãn cạnh tiêu đề đã ghi “Chưa ai nhận”.
+            <p>{alert.state === 'open' ? 'Hãy gọi kiểm tra ngay.' : alertGuidance(alert.state)}</p>
           )}
 
           {/*
@@ -400,7 +403,7 @@ export function AlertDetailPage() {
                   })
                 }
               >
-                {resolveOpen ? 'Thu gọn' : 'Đóng cảnh báo'}
+                {resolveOpen ? 'Hủy đóng' : 'Đóng cảnh báo'}
               </Button>
             ) : null}
             {canReceiveAlerts && !canResolve ? (
@@ -499,17 +502,6 @@ export function AlertDetailPage() {
                 <Button type="submit" disabled={resolve.isPending}>
                   {resolve.isPending ? 'Đang đóng…' : 'Xác nhận đóng cảnh báo'}
                 </Button>
-                <Button
-                  type="button"
-                  variant="subtle"
-                  disabled={resolve.isPending}
-                  onClick={() => {
-                    setResolveOpen(false);
-                    requestAnimationFrame(() => resolveToggleRef.current?.focus());
-                  }}
-                >
-                  Hủy
-                </Button>
               </div>
             </form>
           ) : null}
@@ -584,6 +576,7 @@ export function AlertDetailPage() {
         )}
       </section>
 
+      {alert.actions.length === 0 && isAwaitingState(alert.state) ? null : (
       <section className="panel" aria-labelledby="actions-heading">
         <h2 id="actions-heading" className="panel__title">
           Ai đã làm gì
@@ -598,6 +591,7 @@ export function AlertDetailPage() {
           </ul>
         )}
       </section>
+      )}
 
       <section className="panel" aria-labelledby="recipients-heading">
         <h2 id="recipients-heading" className="panel__title">

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
+import { formatHoursAsDays } from '@heart-iot/contracts/reports';
 import { Button, ButtonLink } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
@@ -70,7 +71,7 @@ export function VisitReportPage() {
   });
 
   const backLink = (
-    <Link to="/app/overview" className="button button--subtle button--sm report-back">
+    <Link to="/app/overview" className="back-link report-back">
       ← Sức khỏe
     </Link>
   );
@@ -78,7 +79,7 @@ export function VisitReportPage() {
   if (subjects.isPending) {
     return (
       <div className="stack report-page">
-        <PageHeader title="Phiếu theo dõi sức khỏe" breadcrumb={backLink} />
+        <PageHeader title="Phiếu đi khám" breadcrumb={backLink} />
         <PageLoader label="Đang tải…" />
       </div>
     );
@@ -87,7 +88,7 @@ export function VisitReportPage() {
   if (subjects.isError) {
     return (
       <div className="stack report-page">
-        <PageHeader title="Phiếu theo dõi sức khỏe" breadcrumb={backLink} />
+        <PageHeader title="Phiếu đi khám" breadcrumb={backLink} />
         <ErrorState
           title="Không tải được danh sách người thân"
           message={getApiErrorMessage(subjects.error)}
@@ -101,7 +102,7 @@ export function VisitReportPage() {
   if (!activeSubject) {
     return (
       <div className="stack report-page">
-        <PageHeader title="Phiếu theo dõi sức khỏe" breadcrumb={backLink} />
+        <PageHeader title="Phiếu đi khám" breadcrumb={backLink} />
         <EmptyState
           title="Chưa có ai để tạo phiếu"
           description="Thêm người thân trước."
@@ -114,7 +115,7 @@ export function VisitReportPage() {
   if (!canView) {
     return (
       <div className="stack report-page">
-        <PageHeader title="Phiếu theo dõi sức khỏe" breadcrumb={backLink} />
+        <PageHeader title="Phiếu đi khám" breadcrumb={backLink} />
         <EmptyState
           title="Bạn chưa được xem số đo"
           description="Cần được xem số đo mới tạo được phiếu."
@@ -132,7 +133,7 @@ export function VisitReportPage() {
   if (report.isPending) {
     return (
       <div className="stack report-page">
-        <PageHeader title="Phiếu theo dõi sức khỏe" breadcrumb={backLink} />
+        <PageHeader title="Phiếu đi khám" breadcrumb={backLink} />
         <PageLoader label="Đang tạo phiếu…" />
       </div>
     );
@@ -143,7 +144,7 @@ export function VisitReportPage() {
     const validation = isValidationError(report.error);
     return (
       <div className="stack report-page">
-        <PageHeader title="Phiếu theo dõi sức khỏe" breadcrumb={backLink} />
+        <PageHeader title="Phiếu đi khám" breadcrumb={backLink} />
         <EmptyState
           title={
             forbidden
@@ -174,7 +175,7 @@ export function VisitReportPage() {
   return (
     <div className="stack report-page">
       <PageHeader
-        title="Phiếu theo dõi sức khỏe"
+        title="Phiếu đi khám"
         breadcrumb={backLink}
         actions={
           <div className="report-actions">
@@ -236,7 +237,7 @@ export function VisitReportPage() {
               <p className="report-metric__note">
                 {hr
                   ? `Thấp nhất ${hr.min} · cao nhất ${hr.max} nhịp/phút`
-                  : 'Không có mẫu nhịp tim hợp lệ trong kỳ'}
+                  : 'Không có lần đo nhịp tim nào dùng được'}
               </p>
             </div>
             <div className="report-metric">
@@ -254,16 +255,16 @@ export function VisitReportPage() {
         <div className="report-columns">
           <section className="report-section" aria-labelledby="report-gaps-heading">
             <h2 id="report-gaps-heading" className="report-section__title">
-              Khoảng thiếu dữ liệu
+              Lúc không có số đo
             </h2>
             {data.summary.gaps.length === 0 ? (
-              <p className="report-note">Không ghi nhận khoảng thiếu từ 6 giờ trong kỳ.</p>
+              <p className="report-note">Không có lần nào mất số đo từ 6 giờ trở lên.</p>
             ) : (
               <ul className="report-list">
                 {data.summary.gaps.map((gap) => (
                   <li key={`${gap.from}-${gap.to}`}>
                     {formatDateTime(gap.from)} → {formatDateTime(gap.to)} ·{' '}
-                    {DECIMAL_FORMAT.format(gap.hours)} giờ
+                    {formatHoursAsDays(gap.hours)}
                   </li>
                 ))}
               </ul>

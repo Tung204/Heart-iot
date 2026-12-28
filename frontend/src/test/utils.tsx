@@ -172,6 +172,7 @@ export const REMINDER = {
   startsOn: '2026-11-01',
   endsOn: null,
   active: true,
+  overdueAfterMinutes: null,
   createdAt: '2026-11-01T00:00:00.000Z',
   updatedAt: '2026-11-01T00:00:00.000Z',
 };
@@ -377,13 +378,13 @@ export const VISIT_REPORT = {
     },
     {
       date: '2026-10-21',
-      label: 'Khoảng thiếu dữ liệu dài nhất',
-      detail: 'Thiếu mẫu đo 564 giờ, từ 2026-10-21 00:00 đến 2026-11-13 12:01.',
+      label: 'Lúc mất số đo lâu nhất',
+      detail: 'Không có số đo trong 23 ngày 12 giờ, từ 2026-10-21 00:00 đến 2026-11-13 12:01.',
     },
     {
       date: '2026-11-14',
       label: 'Nhịp tim thấp nhất theo ngày',
-      detail: 'Ngày 14/11/2026 ghi nhận nhịp tim thấp nhất 59 nhịp/phút trong các mẫu hợp lệ.',
+      detail: 'Ngày 14/11/2026 có nhịp tim thấp nhất 59 nhịp/phút.',
     },
   ],
   simulated: true,

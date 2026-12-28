@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentProps, FormEvent, KeyboardEvent, ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { DEFAULT_CARE_PERMISSIONS, normalizeCarePermissions } from '@heart-iot/contracts';
 import type { CareLinkSummary, InvitationCreated } from '@heart-iot/contracts/care';
 import {
@@ -436,11 +436,16 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
       });
   };
 
-  const pageHeader = (pinned?: typeof subject) => (
-    <PageHeader
-      title="Người xem cùng"
-      context={pinned ? <SubjectContextLine scope="pinned" subject={pinned} /> : undefined}
-    />
+  const pageHeader = (pinned?: typeof subject, title = 'Người xem cùng') => (
+    <>
+      <Link to="/app/subjects" className="back-link">
+        ← Gia đình
+      </Link>
+      <PageHeader
+        title={title}
+        context={pinned ? <SubjectContextLine scope="pinned" subject={pinned} /> : undefined}
+      />
+    </>
   );
 
   if (subjects.isPending) {
@@ -479,16 +484,8 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
   if (!isOwner) {
     return (
       <div className="stack people-page">
-        <PageHeader
-          title="Quyền của tôi"
-          context={<SubjectContextLine scope="pinned" subject={subject} />}
-        />
+        {pageHeader(subject, 'Quyền của tôi')}
         <MyAccess subject={subject} />
-        <p>
-          <ButtonLink to="/app/subjects" variant="subtle" size="sm">
-            ← Gia đình
-          </ButtonLink>
-        </p>
       </div>
     );
   }
@@ -744,11 +741,6 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
       </div>
       </div>
 
-      <p>
-        <ButtonLink to="/app/subjects" variant="subtle" size="sm">
-          ← Gia đình
-        </ButtonLink>
-      </p>
     </div>
   );
 }

@@ -164,7 +164,7 @@ test('danh sách cảnh báo hiển thị cảnh báo đang mở và đi tới c
 
   await expect(page.getByRole('heading', { level: 1, name: 'Cảnh báo' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Nghi ngã' })).toBeVisible();
-  await expect(page.getByText('chưa ai nhận hỗ trợ')).toBeVisible();
+  await expect(page.getByText('Chưa ai nhận', { exact: true })).toBeVisible();
 
   await page.getByRole('link', { name: 'Nghi ngã' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /Nghi ngã/ })).toBeVisible();
@@ -188,4 +188,77 @@ test('Sức khỏe là một trang: ô số, biểu đồ và phiếu đi khám;
       .first()
       .getByRole('link', { name: 'Hôm nay' }),
   ).toHaveAttribute('href', '/app');
+});
+
+test('chạm đúp “Đã làm” chỉ đánh dấu một việc và không tự hoàn tác', async ({ page }) => {
+  await mockApi(page);
+  const done = new Set<string>();
+  let writes = 0;
+  const reminder = (index: number, time: string) => ({
+    id: `a${index}a1a1a1-1111-4111-8111-111111111111`,
+    subjectId: SUBJECT.id,
+    kind: 'medication',
+    title: `Việc ${index}`,
+    note: null,
+    times: [time],
+    weekdays: [1, 2, 3, 4, 5, 6, 7],
+    startsOn: '2026-11-01',
+    endsOn: null,
+    active: true,
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt: '2026-11-01T00:00:00.000Z',
+  });
+  await page.route(`**/api/v1/subjects/${SUBJECT.id}/reminders/**`, (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/reminders/today')) {
+      return route.fulfill({
+        json: {
+          date: '2026-11-14',
+          timezone: SUBJECT.timezone,
+          items: ['08:00', '09:00', '10:00'].map((time, index) => ({
+            reminder: reminder(index + 1, time),
+            time,
+            status: done.has(time) ? 'done' : 'pending',
+            completion: done.has(time)
+              ? { status: 'done', completedAt: '2026-11-14T09:00:00.000Z', completedBy: null }
+              : null,
+          })),
+        },
+      });
+    }
+    writes += 1;
+    if (route.request().method() === 'DELETE') {
+      done.delete(url.searchParams.get('time') ?? '');
+      return route.fulfill({ status: 204 });
+    }
+    const body = route.request().postDataJSON() as { date: string; time: string; status: string };
+    done.add(body.time);
+    return route.fulfill({
+      json: {
+        reminderId: url.pathname.split('/').at(-2),
+        ...body,
+        completedAt: '2026-11-14T09:00:00.000Z',
+        completedBy: null,
+      },
+    });
+  });
+
+  await page.goto('/app');
+  const card = page.getByRole('region', { name: 'Việc hôm nay' });
+  const button = card.getByRole('button', { name: 'Đã làm Việc 1 lúc 08:00' });
+  await button.scrollIntoViewIfNeeded();
+  const box = (await button.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.click(x, y);
+  await page.waitForTimeout(300);
+  await page.mouse.click(x, y);
+
+  await expect(card.getByText('1/3 đã làm')).toBeVisible();
+  const undo = card.getByRole('button', { name: 'Hoàn tác Việc 1 lúc 08:00' });
+  await expect(undo).toBeVisible();
+  expect(writes).toBe(1);
+
+  await undo.click();
+  await expect(card.getByText('0/3 đã làm')).toBeVisible();
+  expect(writes).toBe(2);
 });

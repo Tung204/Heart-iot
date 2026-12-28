@@ -443,3 +443,11 @@
 .people-row__meta > [aria-hidden='true']::after {
   content: ' ';
 }
+
+.subject-form__abroad > summary {
+  min-height: var(--target-min);
+  padding-top: var(--space-2);
+  color: var(--action);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}

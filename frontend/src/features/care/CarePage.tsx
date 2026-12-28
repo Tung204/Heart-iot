@@ -17,6 +17,7 @@ import { StatusPill } from '../../components/StatusPill';
 import { formatDateTime, formatDayKey } from '../../lib/format';
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
+import { useMinuteTick } from '../../lib/useMinuteTick';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
 import { RequestAccessLink } from '../share/RequestAccessLink';
@@ -38,6 +39,8 @@ import {
 } from './ReminderForm';
 import { CareAdherenceSection } from './CareAdherenceSection';
 import { CareRulesSection } from './CareRulesSection';
+import { TimingPill } from './TimingPill';
+import { formatMinutes, occurrenceTiming } from './timing';
 import { useReminderCompletion } from './useReminderCompletion';
 import '../../styles/people.css';
 import './care.css';
@@ -83,14 +86,17 @@ function completionLine(occurrence: ReminderOccurrence): string {
 
 function TodayOccurrences({
   subjectId,
+  timezone,
   date,
   items,
 }: {
   subjectId: string;
+  timezone: string;
   date: string;
   items: ReminderOccurrence[];
 }) {
   const completion = useReminderCompletion(subjectId);
+  const now = useMinuteTick();
 
   return (
     <section className="panel care-section" aria-labelledby="care-today-heading">
@@ -120,6 +126,7 @@ function TodayOccurrences({
                   <p className="care-today-item__time">{occurrence.time}</p>
                   <div className="care-today-item__body">
                     <p className="care-today-item__title">{occurrence.reminder.title}</p>
+                    <TimingPill timing={occurrenceTiming(occurrence, date, timezone, now)} />
                     {occurrence.reminder.note ? (
                       <p className="care-today-item__meta">{occurrence.reminder.note}</p>
                     ) : null}
@@ -155,6 +162,7 @@ function TodayOccurrences({
                     <Button
                       variant="secondary"
                       size="sm"
+                      className="care-undo"
                       disabled={pending}
                       onClick={() =>
                         completion.undo(occurrence.reminder.id, date, occurrence.time)
@@ -183,7 +191,7 @@ function TodayOccurrences({
  * `/app/care` — Lịch nhắc (FR-15 phần web).
  *
  * - Mục riêng trên thanh điều hướng; thẻ "Nhắc hôm nay" trên Hôm nay là lối tắt.
- * - Chủ hồ sơ tạo/sửa/xoá; người có `canViewMeasurements` xem và đánh dấu.
+ * - Chủ hồ sơ tạo/sửa/xóa; người có `canViewMeasurements` xem và đánh dấu.
  *   Thiếu quyền là trạng thái nghiệp vụ: không gọi API bị cấm.
  * - "Hôm nay" và danh sách lịch tách hai vùng; câu giới hạn chỉ hiện một lần.
  * - Nội dung tự do, không gợi ý liều/lịch y khoa.
@@ -362,6 +370,7 @@ export function CarePage() {
         actions={
           isOwner && !autoView ? (
             <Button
+              variant={createOpen ? 'secondary' : 'primary'}
               onClick={createOpen ? closeForm : openCreate}
               aria-expanded={createOpen}
               aria-controls="care-form-panel"
@@ -443,6 +452,7 @@ export function CarePage() {
           ) : today.data ? (
             <TodayOccurrences
               subjectId={activeSubject.id}
+              timezone={activeSubject.timezone}
               date={today.data.date}
               items={todayItems}
             />
@@ -497,6 +507,9 @@ export function CarePage() {
                         <p className="care-item__meta">
                           {formatWeekdays(reminder.weekdays)}
                           {reminder.endsOn ? `, tới ${formatDayKey(reminder.endsOn)}` : ''}
+                          {reminder.overdueAfterMinutes === null
+                            ? ''
+                            : ` · báo quá giờ sau ${formatMinutes(reminder.overdueAfterMinutes)}`}
                         </p>
                         {reminder.note ? (
                           <p className="care-item__note">{reminder.note}</p>
@@ -516,10 +529,10 @@ export function CarePage() {
                             <div
                               className="care-confirm"
                               role="group"
-                              aria-label={`Xác nhận xoá ${reminder.title}`}
+                              aria-label={`Xác nhận xóa ${reminder.title}`}
                             >
                               <p className="care-confirm__text">
-                                Xoá lịch nhắc này? Các đánh dấu đã ghi của lịch cũng bị xoá.
+                                Xóa lịch nhắc này? Các đánh dấu đã ghi của lịch cũng bị xóa.
                               </p>
                               <div className="care-confirm__actions">
                                 <Button
@@ -528,7 +541,7 @@ export function CarePage() {
                                   disabled={deleting}
                                   onClick={() => remove.mutate(reminder.id)}
                                 >
-                                  {deleting ? 'Đang xoá…' : 'Xác nhận xoá'}
+                                  {deleting ? 'Đang xóa…' : 'Xác nhận xóa'}
                                 </Button>
                                 <Button
                                   variant="subtle"
@@ -536,7 +549,7 @@ export function CarePage() {
                                   disabled={deleting}
                                   onClick={() => setDeletingId(null)}
                                 >
-                                  Huỷ
+                                  Hủy
                                 </Button>
                               </div>
                             </div>
@@ -548,9 +561,9 @@ export function CarePage() {
                                 setDeletingId(reminder.id);
                                 remove.reset();
                               }}
-                              aria-label={`Xoá lịch nhắc ${reminder.title}`}
+                              aria-label={`Xóa lịch nhắc ${reminder.title}`}
                             >
-                              Xoá
+                              Xóa
                             </Button>
                           )}
                         </div>
@@ -562,7 +575,7 @@ export function CarePage() {
             )}
 
             {remove.isError && deletingId ? (
-              <Alert tone="error" title="Chưa xoá được lịch nhắc">
+              <Alert tone="error" title="Chưa xóa được lịch nhắc">
                 {getApiErrorMessage(remove.error)}
               </Alert>
             ) : null}

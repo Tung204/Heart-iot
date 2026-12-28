@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ZodError, ZodIssue } from 'zod';
 import {
   MAX_REMINDER_TIMES,
+  automaticOverdueMinutes,
   createReminderSchema,
   type CreateReminderInput,
   type ReminderKind,
@@ -16,6 +17,10 @@ import {
   REMINDER_TITLE_MAX_LENGTH,
   WEEKDAY_OPTIONS,
 } from './labels';
+import { formatMinutes } from './timing';
+
+/** Lựa chọn sẵn; giá trị khác (đặt qua API) vẫn được giữ khi sửa. */
+const OVERDUE_CHOICES = [15, 30, 60, 120, 240];
 
 export interface ReminderFormErrors {
   fields: Record<string, string>;
@@ -46,6 +51,8 @@ interface FormValues {
   startsOn: string;
   endsOn: string;
   active: boolean;
+  /** Null = tự động theo số lần trong ngày. */
+  overdueAfterMinutes: number | null;
 }
 
 function initialValues(
@@ -62,6 +69,7 @@ function initialValues(
       startsOn: initial.startsOn,
       endsOn: initial.endsOn ?? '',
       active: initial.active,
+      overdueAfterMinutes: initial.overdueAfterMinutes ?? null,
     };
   }
   return {
@@ -73,6 +81,7 @@ function initialValues(
     startsOn: todayInTimeZone(timezone),
     endsOn: '',
     active: true,
+    overdueAfterMinutes: null,
   };
 }
 
@@ -216,6 +225,7 @@ export function ReminderForm({
       startsOn: values.startsOn,
       endsOn: values.endsOn.trim() === '' ? null : values.endsOn,
       active: values.active,
+      overdueAfterMinutes: values.overdueAfterMinutes,
     };
 
     const parsed = createReminderSchema.safeParse(input);
@@ -226,6 +236,11 @@ export function ReminderForm({
     setErrors(EMPTY_REMINDER_FORM_ERRORS);
     onSubmit(parsed.data);
   };
+
+  const overdueChoices = [...new Set([...OVERDUE_CHOICES, values.overdueAfterMinutes ?? 15])].sort(
+    (a, b) => a - b,
+  );
+  const automatic = automaticOverdueMinutes([...new Set(values.times.filter(Boolean))]);
 
   const prefix = mode === 'create' ? 'reminder-create' : `reminder-edit-${initial?.id ?? ''}`;
 
@@ -318,9 +333,9 @@ export function ReminderForm({
                 size="sm"
                 onClick={() => removeTime(index)}
                 disabled={values.times.length <= 1}
-                aria-label={`Xoá giờ nhắc ${index + 1}`}
+                aria-label={`Xóa giờ nhắc ${index + 1}`}
               >
-                Xoá giờ
+                Xóa giờ
               </Button>
             </li>
           ))}
@@ -382,6 +397,33 @@ export function ReminderForm({
         />
       </div>
 
+      <div className="field">
+        <label className="field__label" htmlFor={`${prefix}-overdue`}>
+          Báo quá giờ
+        </label>
+        <p className="field__hint" id={`${prefix}-overdue-hint`}>
+          Bác sĩ dặn uống đúng giờ thì chọn 15 hoặc 30 phút.
+        </p>
+        <select
+          id={`${prefix}-overdue`}
+          className="field__input"
+          aria-describedby={`${prefix}-overdue-hint`}
+          value={values.overdueAfterMinutes ?? ''}
+          onChange={(event) =>
+            update({
+              overdueAfterMinutes: event.target.value === '' ? null : Number(event.target.value),
+            })
+          }
+        >
+          <option value="">Tự động (sau {formatMinutes(automatic)})</option>
+          {overdueChoices.map((minutes) => (
+            <option key={minutes} value={minutes}>
+              Sau {formatMinutes(minutes)}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <label className="care-form__check">
         <input
           type="checkbox"
@@ -408,7 +450,7 @@ export function ReminderForm({
           {pending ? 'Đang lưu…' : submitLabel ?? (mode === 'create' ? 'Lưu lịch nhắc' : 'Lưu thay đổi')}
         </Button>
         <Button variant="subtle" onClick={onCancel} disabled={pending}>
-          Huỷ
+          Hủy
         </Button>
       </div>
     </form>

@@ -123,21 +123,21 @@ describe('CarePage — danh sách và quyền', () => {
     );
   });
 
-  it('chủ hồ sơ thấy nút tạo/sửa/xoá', async () => {
+  it('chủ hồ sơ thấy nút tạo/sửa/xóa', async () => {
     renderPage(<CarePage />, careHandler(SUBJECT));
 
     expect(await screen.findByRole('button', { name: 'Tạo lịch nhắc' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sửa lịch nhắc Uống thuốc huyết áp' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Xoá lịch nhắc Uống thuốc huyết áp' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xóa lịch nhắc Uống thuốc huyết áp' })).toBeInTheDocument();
   });
 
-  it('người thân có quyền xem số đo không thấy nút tạo/sửa/xoá nhưng vẫn đánh dấu được', async () => {
+  it('người thân có quyền xem số đo không thấy nút tạo/sửa/xóa nhưng vẫn đánh dấu được', async () => {
     renderPage(<CarePage />, careHandler(CAREGIVER));
 
     expect((await screen.findAllByText('Uống thuốc huyết áp')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Tạo lịch nhắc' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Sửa lịch nhắc/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Xoá lịch nhắc/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Xóa lịch nhắc/ })).not.toBeInTheDocument();
     expect((await todayRegion()).getAllByRole('button', { name: 'Đã làm' })).toHaveLength(2);
     expect(screen.queryByRole('heading', { level: 2, name: 'Nhắc tự động' })).not.toBeInTheDocument();
     const adherence = await adherenceRegion();
@@ -172,7 +172,7 @@ describe('CarePage — danh sách và quyền', () => {
   });
 });
 
-describe('CarePage — tạo/sửa/xoá', () => {
+describe('CarePage — tạo/sửa/xóa', () => {
   it('tạo thành công gửi POST đúng body đã sắp giờ/thứ', async () => {
     let posted: { url: string; body: Record<string, unknown> } | null = null;
     const user = userEvent.setup();
@@ -211,11 +211,37 @@ describe('CarePage — tạo/sửa/xoá', () => {
       weekdays: [1, 2, 3, 4, 5, 6, 7],
       endsOn: null,
       active: true,
+      overdueAfterMinutes: null,
     });
     // Form đóng sau khi lưu.
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Lưu lịch nhắc' })).not.toBeInTheDocument(),
     );
+  });
+
+  it('chọn mốc báo quá giờ: gợi ý tự động đổi theo số giờ nhắc, chọn riêng thì gửi đúng phút', async () => {
+    let body: Record<string, unknown> | null = null;
+    const user = userEvent.setup();
+    renderPage(
+      <CarePage />,
+      careHandler(SUBJECT, {
+        onCreate: (init) => {
+          body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+          return mockResponse({ ...REMINDER, overdueAfterMinutes: 15 }, 201);
+        },
+      }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Tạo lịch nhắc' }));
+    const select = screen.getByLabelText('Báo quá giờ');
+    expect(select).toHaveDisplayValue('Tự động (sau 2 giờ)');
+    await user.click(screen.getByRole('button', { name: 'Thêm giờ' }));
+    fireEvent.change(screen.getByLabelText('Giờ nhắc 2'), { target: { value: '20:00' } });
+    expect(select).toHaveDisplayValue('Tự động (sau 1 giờ)');
+
+    await user.selectOptions(select, 'Sau 15 phút');
+    await user.type(screen.getByLabelText(/Nhắc việc gì/), 'Thuốc đúng giờ');
+    await user.click(screen.getByRole('button', { name: 'Lưu lịch nhắc' }));
+    await waitFor(() => expect(body).toMatchObject({ overdueAfterMinutes: 15 }));
   });
 
   it('lỗi 422 của server hiện theo trường', async () => {
@@ -245,7 +271,7 @@ describe('CarePage — tạo/sửa/xoá', () => {
     expect(screen.getByRole('button', { name: 'Lưu lịch nhắc' })).toBeInTheDocument();
   });
 
-  it('xoá có bước xác nhận rồi mới gọi DELETE', async () => {
+  it('xóa có bước xác nhận rồi mới gọi DELETE', async () => {
     const user = userEvent.setup();
     const calls: Array<{ method?: string; url: string }> = [];
     renderPage(
@@ -259,12 +285,12 @@ describe('CarePage — tạo/sửa/xoá', () => {
     );
 
     await user.click(
-      await screen.findByRole('button', { name: 'Xoá lịch nhắc Uống thuốc huyết áp' }),
+      await screen.findByRole('button', { name: 'Xóa lịch nhắc Uống thuốc huyết áp' }),
     );
-    expect(screen.getByText(/Xoá lịch nhắc này\?/)).toBeInTheDocument();
+    expect(screen.getByText(/Xóa lịch nhắc này\?/)).toBeInTheDocument();
     expect(calls).toHaveLength(0);
 
-    await user.click(screen.getByRole('button', { name: 'Xác nhận xoá' }));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]?.method).toBe('DELETE');
   });
@@ -401,7 +427,7 @@ describe('CarePage — tổng hợp tuân thủ', () => {
     await waitFor(() => expect(adherenceCalls).toBeGreaterThan(before));
   });
 
-  it('lịch đã lưu trữ có pill, vẫn hiện số liệu và không có nút sửa/xoá', async () => {
+  it('lịch đã lưu trữ có pill, vẫn hiện số liệu và không có nút sửa/xóa', async () => {
     const archived = {
       ...CARE_ADHERENCE_7,
       reminders: [
@@ -426,7 +452,7 @@ describe('CarePage — tổng hợp tuân thủ', () => {
     const title = adherence.getByRole('heading', { level: 3, name: 'Lịch đã lưu trữ', hidden: true });
     const card = title.closest('li');
     expect(card).not.toBeNull();
-    expect(within(card!).getByText('Đã xoá')).toBeInTheDocument();
+    expect(within(card!).getByText('Đã xóa')).toBeInTheDocument();
     expect(within(card!).getByText('2/3 đã làm')).toBeInTheDocument();
     expect(within(card!).queryByRole('button')).not.toBeInTheDocument();
   });

@@ -167,11 +167,65 @@ describe('AlertsPage — nghi ngã, mất liên lạc', () => {
     });
 
     expect(await screen.findByText('Mất liên lạc')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Đang mở' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: 'Cần xử lý' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText(/mất liên lạc.*Hãy gọi kiểm tra ngay/)).toBeInTheDocument();
     expect(screen.getByText(/^Khoảng /)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Nghi ngã/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tôi đang hỗ trợ' })).toBeEnabled();
+  });
+});
+
+describe('AlertsPage — gọi ngay và ba tab một hàng', () => {
+  const CONTACT = {
+    id: '6f7d8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b',
+    subjectId: SUBJECT.id,
+    name: 'Anh Hai',
+    relationship: 'Con trai',
+    phone: '0900000000',
+    isPrimary: true,
+    createdAt: '2026-11-14T08:00:00.000Z',
+    updatedAt: '2026-11-14T08:00:00.000Z',
+  };
+
+  function handler(requested: string[]) {
+    return (url: string) => {
+      const u = String(url);
+      requested.push(u);
+      if (u.endsWith('/subjects')) return mockResponse({ items: [SUBJECT] });
+      if (u.endsWith('/notifications')) return mockResponse({ items: [], unreadCount: 0 });
+      if (u.endsWith('/emergency-contacts')) return mockResponse({ items: [CONTACT] });
+      if (u.includes('/alerts?')) {
+        return mockResponse({
+          items: u.includes('state=closed') ? [] : [INCIDENT],
+          nextCursor: null,
+        });
+      }
+      return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
+    };
+  }
+
+  it('nút Gọi nằm ngay trong thẻ cảnh báo, không lặp khung liên hệ', async () => {
+    renderPage(<AlertsPage />, handler([]));
+
+    const row = (await screen.findByRole('link', { name: 'Nghi ngã' })).closest('li')!;
+    expect(await within(row).findByRole('link', { name: 'Gọi Anh Hai' })).toHaveAttribute(
+      'href',
+      'tel:0900000000',
+    );
+    expect(screen.queryByRole('heading', { name: 'Liên hệ khẩn cấp' })).not.toBeInTheDocument();
+  });
+
+  it('bấm Đã xong → đổi URL, tải cảnh báo đã xong và hiện lại khung liên hệ', async () => {
+    const requested: string[] = [];
+    const user = userEvent.setup();
+    renderPage(<AlertsPage />, handler(requested));
+
+    await user.click(await screen.findByRole('link', { name: 'Đã xong' }));
+    expect(await screen.findByText('Chưa có cảnh báo nào đã xong')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Đã xong' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Cần xử lý' })).not.toHaveAttribute('aria-current');
+    expect(requested.some((url) => url.includes('state=closed'))).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Liên hệ khẩn cấp' })).toBeInTheDocument();
   });
 });
 
@@ -200,7 +254,7 @@ describe('AlertsPage — xác nhận thất bại', () => {
     expect(alert).toHaveTextContent('Máy chủ đang bận.');
     expect(within(alert).getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
     // Không im lặng và không tự đổi trạng thái: vẫn còn cảnh báo đang mở + nút xác nhận.
-    expect(screen.getByText(/chưa ai nhận hỗ trợ/)).toBeInTheDocument();
+    expect(screen.getByText('Chưa ai nhận')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tôi đang hỗ trợ' })).toBeEnabled();
   });
 

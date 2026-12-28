@@ -12,7 +12,7 @@ const ready: AssistantPlanContent = { schemaVersion: 1, status: 'ready', message
 const storageKey = `assistant-command-v1:${USER.id}:${SUBJECT.id}:${SUBJECT.timezone}`;
 function reply(status: AssistantCommandResponse['status'] = 'created', key = KEY): AssistantCommandResponse {
   return { schemaVersion: 1, requestKey: key, subjectId: SUBJECT.id, status, message: status === 'created' ? 'Đã tạo 1 lịch nhắc.' : status === 'undone' ? 'Đã gỡ 1 lịch vừa tạo.' : status === 'clarification' ? 'Bạn muốn được nhắc lúc mấy giờ?' : 'Đây là đề xuất, chưa tạo lịch.',
-    reminders: status === 'created' ? [{ ...reminder, id: KEY, subjectId: SUBJECT.id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] : [],
+    reminders: status === 'created' ? [{ ...reminder, overdueAfterMinutes: null, id: KEY, subjectId: SUBJECT.id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] : [],
     plan: { schemaVersion: 1, context: { today: '2026-11-26', timezone: SUBJECT.timezone }, model: 'fake', provider: 'openai-compatible', result: status === 'clarification' ? { schemaVersion: 1, status: 'clarification', message: 'Bạn muốn được nhắc lúc mấy giờ?', reminders: [] } : ready },
     createdAt: new Date().toISOString(), undoUntil: status === 'created' ? new Date(Date.now() + 900_000).toISOString() : null,
   };

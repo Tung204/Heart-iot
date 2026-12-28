@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
-import { TextField } from '../../components/Field';
+import { PasswordField, TextField } from '../../components/Field';
 import { PageLoader } from '../../components/PageLoader';
 import { getApiErrorMessage } from '../../lib/api';
 import { useSafeNext } from '../../lib/next';
@@ -110,10 +110,9 @@ export function LoginPage() {
           onChange={(event) => setEmail(event.target.value)}
           error={fieldErrors.email}
         />
-        <TextField
+        <PasswordField
           id="login-password"
           label="Mật khẩu"
-          type="password"
           autoComplete="current-password"
           required
           value={password}

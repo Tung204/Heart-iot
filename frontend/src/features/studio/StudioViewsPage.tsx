@@ -102,9 +102,9 @@ export function StudioViewsPage() {
 
   return (
     <div className="studio-page">
-      <nav className="studio-breadcrumb" aria-label="Đường dẫn">
-        <Link to="/app/overview">Sức khỏe</Link>
-      </nav>
+      <Link to="/app/overview" className="back-link">
+        ← Sức khỏe
+      </Link>
       <PageHeader
         title="Bảng theo dõi"
         actions={

@@ -1,7 +1,7 @@
 import { Card } from '../../components/Card';
 import { ButtonLink } from '../../components/Button';
 import { toTelHref } from './phone';
-import { useEmergencyContacts } from './useEmergencyContacts';
+import { primaryContactOf, useEmergencyContacts } from './useEmergencyContacts';
 import './contacts.css';
 
 interface EmergencyContactCardProps {
@@ -10,6 +10,8 @@ interface EmergencyContactCardProps {
   isOwner: boolean;
   /** Gọi API hay không — trang cảnh báo tắt khi người xem thiếu quyền nhận cảnh báo. */
   enabled?: boolean;
+  /** Trang đã nói rõ ứng dụng không tự gọi cấp cứu thì không lặp lại. */
+  hint?: boolean;
 }
 
 /**
@@ -22,6 +24,7 @@ export function EmergencyContactCard({
   subjectId,
   isOwner,
   enabled = true,
+  hint = true,
 }: EmergencyContactCardProps) {
   const contacts = useEmergencyContacts(subjectId, { enabled });
 
@@ -52,7 +55,7 @@ export function EmergencyContactCard({
     );
   }
 
-  const primary = items.find((item) => item.isPrimary) ?? items[0];
+  const primary = primaryContactOf(items);
   if (!primary) return null;
   const others = items.filter((item) => item.id !== primary.id);
 
@@ -101,9 +104,7 @@ export function EmergencyContactCard({
         </details>
       ) : null}
 
-      <p className="field__hint">
-        Bấm Gọi để mở ứng dụng điện thoại. Ứng dụng không tự gọi cấp cứu.
-      </p>
+      {hint ? <p className="field__hint">Ứng dụng không tự gọi cấp cứu.</p> : null}
     </Card>
   );
 }

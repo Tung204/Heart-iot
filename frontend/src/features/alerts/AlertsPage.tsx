@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { IncidentSummary } from '@heart-iot/contracts/incidents';
 import { Alert } from '../../components/Alert';
 import { Button, ButtonLink } from '../../components/Button';
@@ -15,8 +15,11 @@ import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
 import { AlertPolicyCard } from '../alert-policy/AlertPolicyCard';
 import { EmergencyContactCard } from '../contacts/EmergencyContactCard';
+import { toTelHref } from '../contacts/phone';
+import { primaryContactOf, useEmergencyContacts } from '../contacts/useEmergencyContacts';
 import { useUnreadNotifications } from '../notifications/useUnreadNotifications';
 import { NotificationsPage } from '../notifications/NotificationsPage';
+import { isPushSupported } from '../push/push';
 import { usePush } from '../push/usePush';
 import { RequestAccessLink } from '../share/RequestAccessLink';
 import { acknowledgeAlert, fetchAlerts } from './api';
@@ -59,7 +62,8 @@ function AttentionIcon() {
 
 /**
  * `/app/alerts` — cảnh báo của đúng hồ sơ đang theo dõi, và hộp thông báo
- * toàn tài khoản ở `?view=notifications` (cùng trang, cùng URL).
+ * toàn tài khoản ở `?view=notifications` (cùng trang, cùng URL). Ba tab cùng một hàng:
+ * Cần xử lý, Đã xong (`?view=closed`), Thông báo.
  *
  * Hành vi nghiệp vụ giữ nguyên:
  * - Đọc theo subject đang chọn; thiếu quyền nhận cảnh báo thì giải thích và
@@ -74,16 +78,13 @@ export function AlertsPage() {
   const subjects = useSubjects();
   const activeSubject = useActiveSubject(subjects.data);
   const [searchParams] = useSearchParams();
-  const location = useLocation();
-  const inbox = searchParams.get('view') === 'notifications';
+  const view = searchParams.get('view');
+  const inbox = view === 'notifications';
+  const stateFilter: StateFilter = view === 'closed' ? 'closed' : 'open';
   const push = usePush();
+  const canSetUpPush =
+    !isPushSupported() || ['on', 'off', 'blocked'].includes(push.state.data?.kind ?? '');
 
-  // Quay lại từ chi tiết giữ đúng nhóm đang xem (mở/đã đóng).
-  const initialFilter: StateFilter =
-    (location.state as { alertsFilter?: StateFilter } | null)?.alertsFilter === 'closed'
-      ? 'closed'
-      : 'open';
-  const [stateFilter, setStateFilter] = useState<StateFilter>(initialFilter);
   const queryClient = useQueryClient();
   const [conflictAlertId, setConflictAlertId] = useState<string | null>(null);
   const [ackFailure, setAckFailure] = useState<{ alertId: string; message: string } | null>(
@@ -116,6 +117,11 @@ export function AlertsPage() {
     staleTime: 15_000,
   });
 
+  const contacts = useEmergencyContacts(activeSubject?.id ?? '', {
+    enabled: canReceiveAlerts && !inbox,
+  });
+  const callFirst = primaryContactOf(contacts.data?.items);
+
   const acknowledge = useMutation({
     mutationFn: ({ alertId, version }: { alertId: string; version: number }) =>
       acknowledgeAlert(alertId, { expectedVersion: version }),
@@ -144,6 +150,8 @@ export function AlertsPage() {
 
   const items = alerts.data?.pages.flatMap((page) => page?.items ?? []) ?? [];
   const hasItems = items.length > 0;
+  // Số gọi đã nằm ngay trong thẻ cảnh báo thì không lặp lại khung liên hệ bên cạnh.
+  const callInList = callFirst !== null && items.some((item) => isAwaitingState(item.state));
   const updatedAt = alerts.dataUpdatedAt
     ? formatDateTime(new Date(alerts.dataUpdatedAt).toISOString())
     : null;
@@ -171,9 +179,16 @@ export function AlertsPage() {
         <Link
           className="segments__item alerts-tabs__link"
           to="/app/alerts"
-          aria-current={inbox ? undefined : 'page'}
+          aria-current={!inbox && stateFilter === 'open' ? 'page' : undefined}
         >
           Cần xử lý
+        </Link>
+        <Link
+          className="segments__item alerts-tabs__link"
+          to="/app/alerts?view=closed"
+          aria-current={!inbox && stateFilter === 'closed' ? 'page' : undefined}
+        >
+          Đã xong
         </Link>
         <Link
           className="segments__item alerts-tabs__link"
@@ -219,29 +234,9 @@ export function AlertsPage() {
       ) : (
         <div className="columns">
           <div className="alerts-main">
-          <div className="alerts-toolbar">
-            <div className="segments" role="group" aria-label="Lọc cảnh báo theo trạng thái">
-              <button
-                type="button"
-                className={`segments__item${stateFilter === 'open' ? ' is-active' : ''}`}
-                aria-pressed={stateFilter === 'open'}
-                onClick={() => setStateFilter('open')}
-              >
-                Đang mở
-              </button>
-              <button
-                type="button"
-                className={`segments__item${stateFilter === 'closed' ? ' is-active' : ''}`}
-                aria-pressed={stateFilter === 'closed'}
-                onClick={() => setStateFilter('closed')}
-              >
-                Đã xong
-              </button>
-            </div>
-            {updatedAt && hasItems ? (
-              <p className="alerts-updated">Cập nhật {updatedAt}</p>
-            ) : null}
-          </div>
+          {updatedAt && hasItems ? (
+            <p className="alerts-updated">Cập nhật {updatedAt}</p>
+          ) : null}
 
           {conflictAlertId ? (
             <Alert
@@ -362,8 +357,6 @@ export function AlertsPage() {
                               {' '}
                               · {item.acknowledgedBy.displayName} đã nhận hỗ trợ
                             </>
-                          ) : canAct ? (
-                            ' · chưa ai nhận hỗ trợ'
                           ) : null}
                         </p>
                         {item.state === 'unconfirmed' ? (
@@ -390,6 +383,15 @@ export function AlertsPage() {
                           {ALERT_STATE_LABELS[item.state]}
                         </StatusPill>
                         <div className="alerts-row__actions">
+                          {canAct && callFirst ? (
+                            <a
+                              className="button button--primary button--sm"
+                              href={toTelHref(callFirst.phone)}
+                              aria-label={`Gọi ${callFirst.name}`}
+                            >
+                              Gọi
+                            </a>
+                          ) : null}
                           {canAct && awaitingSomeone && canAcknowledge ? (
                             confirmingAlertId === item.id ? (
                               <div
@@ -420,7 +422,7 @@ export function AlertsPage() {
                               </div>
                             ) : (
                               <Button
-                                variant="primary"
+                                variant={callFirst ? 'secondary' : 'primary'}
                                 size="sm"
                                 disabled={acknowledge.isPending}
                                 onClick={() => setConfirmingAlertId(item.id)}
@@ -458,12 +460,21 @@ export function AlertsPage() {
           )}
 
           <p className="alerts-page__lead">
+            {push.state.data?.kind === 'on' ? '' : 'Cảnh báo chỉ hiện khi đang mở ứng dụng. '}
             Ứng dụng không gửi SMS và không tự gọi cấp cứu.
           </p>
           </div>
           <aside className="columns__side" aria-label="Khi có cảnh báo">
-            <EmergencyContactCard subjectId={activeSubject.id} isOwner={activeSubject.role === 'owner'} />
+            {callInList ? null : (
+              <EmergencyContactCard
+                subjectId={activeSubject.id}
+                isOwner={activeSubject.role === 'owner'}
+                hint={false}
+              />
+            )}
             {activeSubject.role === 'owner' ? <AlertPolicyCard subjectId={activeSubject.id} /> : null}
+            {/* Máy chủ chưa bật thông báo đẩy thì không có gì để bấm: bỏ khung, đã nói ở câu cuối trang. */}
+            {canSetUpPush ? (
             <section className="panel" aria-labelledby="alerts-device-heading">
               <h2 id="alerts-device-heading" className="panel__title">
                 Báo trên máy này
@@ -473,12 +484,13 @@ export function AlertsPage() {
                   ? 'Đang bật. Máy này nhận cảnh báo cả khi đóng ứng dụng.'
                   : 'Chỉ báo khi đang mở ứng dụng.'}
               </p>
-              {push.state.data?.kind === 'off' ? (
+              {push.state.data?.kind === 'on' ? null : (
                 <ButtonLink to="/app/settings" variant="secondary" size="sm">
                   Bật thông báo
                 </ButtonLink>
-              ) : null}
+              )}
             </section>
+            ) : null}
           </aside>
         </div>
       )}

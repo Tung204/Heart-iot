@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
-import { TextField } from '../../components/Field';
+import { PasswordField } from '../../components/Field';
 import { getApiErrorMessage } from '../../lib/api';
 import { apiValidationFieldErrors, zodFieldErrorMap } from '../../lib/validation';
 import { changePasswordSchema } from '../auth/api';
@@ -106,10 +106,9 @@ export function PasswordCard() {
               Các máy khác đã bị đăng xuất.
             </Alert>
           ) : null}
-          <TextField
+          <PasswordField
             id="settings-current-password"
             label="Mật khẩu hiện tại"
-            type="password"
             autoComplete="current-password"
             required
             value={currentPassword}
@@ -119,10 +118,9 @@ export function PasswordCard() {
             }}
             error={fieldErrors.currentPassword}
           />
-          <TextField
+          <PasswordField
             id="settings-new-password"
             label="Mật khẩu mới"
-            type="password"
             autoComplete="new-password"
             required
             hint={`Tối thiểu ${NEW_PASSWORD_MIN} ký tự và khác mật khẩu hiện tại.`}
@@ -133,10 +131,9 @@ export function PasswordCard() {
             }}
             error={fieldErrors.newPassword}
           />
-          <TextField
+          <PasswordField
             id="settings-confirm-password"
             label="Nhập lại mật khẩu mới"
-            type="password"
             autoComplete="new-password"
             required
             value={confirmPassword}

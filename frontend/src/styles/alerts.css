@@ -205,22 +205,6 @@
   min-width: 0;
 }
 
-.alert-detail__back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--target-min);
-  color: var(--action);
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
-}
-
-.alert-detail__back:hover {
-  color: var(--action-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .alert-detail__head {
   display: flex;
   flex-direction: column;
@@ -393,7 +377,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .alerts-row__link,
-  .alert-detail__back {
+  .back-link {
     transition: none;
   }
 }

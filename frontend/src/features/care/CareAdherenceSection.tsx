@@ -112,7 +112,7 @@ function ReminderCard({ reminder }: { reminder: CareAdherenceReminder }) {
       <div className="care-adherence__reminder-head">
         <h3 className="care-adherence__reminder-title">{reminder.title}</h3>
         {reminder.archived ? (
-          <StatusPill tone="neutral">Đã xoá</StatusPill>
+          <StatusPill tone="neutral">Đã xóa</StatusPill>
         ) : reminder.active ? null : (
           <StatusPill tone="neutral">Đang tắt</StatusPill>
         )}

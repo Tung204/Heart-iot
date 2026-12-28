@@ -27,7 +27,7 @@ import { apiRequest, parseResponse } from '../../lib/api';
 /**
  * API client lịch nhắc chăm sóc (FR-15 phần web).
  *
- * Quyền do server quyết định: chủ hồ sơ tạo/sửa/xoá; người có
+ * Quyền do server quyết định: chủ hồ sơ tạo/sửa/xóa; người có
  * `canViewMeasurements` xem danh sách + occurrence hôm nay và đánh dấu.
  * Client không tự suy ra quyền từ dữ liệu tải về.
  */

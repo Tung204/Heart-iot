@@ -127,6 +127,9 @@ function SelectedContextLine({ className }: { className?: string }) {
       <label className="subject-context__label" htmlFor="active-subject-select">
         Đang theo dõi
       </label>
+      {/* Tên hiện bằng chữ thường để xuống dòng được; ô chọn thật nằm đè lên, trong suốt. */}
+      <span className="subject-context__picker">
+      <span className="subject-context__name" aria-hidden="true">{selected?.displayName}</span>
       <select
         id="active-subject-select"
         className="subject-context__select"
@@ -141,6 +144,7 @@ function SelectedContextLine({ className }: { className?: string }) {
           </option>
         ))}
       </select>
+      </span>
       </span>
       <span className="visually-hidden" aria-live="polite">
         {announcement}

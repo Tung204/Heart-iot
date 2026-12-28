@@ -343,7 +343,7 @@ export function SubjectsPage() {
         actions={
           <div className="people-header__actions">
             <Button
-              variant="primary"
+              variant={createOpen ? 'secondary' : 'primary'}
               onClick={() => setCreateOpen((value) => !value)}
               aria-expanded={createOpen}
               aria-controls="subject-create-form"

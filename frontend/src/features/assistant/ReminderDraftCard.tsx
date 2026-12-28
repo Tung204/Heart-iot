@@ -8,6 +8,7 @@ import { StatusPill } from '../../components/StatusPill';
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { formatDayKey, timeZoneLabel } from '../../lib/format';
 import { queryKeys } from '../../lib/query';
+import { formatMinutes } from '../care/timing';
 import { ReminderForm } from '../care/ReminderForm';
 import { formatWeekdays, REMINDER_KIND_LABELS } from '../care/labels';
 import {
@@ -115,6 +116,7 @@ export function ReminderDraftCard({ initial, timezone, available }: {
         <div><dt>Bắt đầu</dt><dd>{formatDayKey(draft.preview.startsOn)}</dd></div>
         <div><dt>Kết thúc</dt><dd>{draft.preview.endsOn ? formatDayKey(draft.preview.endsOn) : 'Không đặt ngày kết thúc'}</dd></div>
         <div><dt>Giờ theo</dt><dd>{timeZoneLabel(timezone)}</dd></div>
+        {draft.preview.overdueAfterMinutes ? <div><dt>Báo quá giờ</dt><dd>Sau {formatMinutes(draft.preview.overdueAfterMinutes)}</dd></div> : null}
         <div><dt>Sau khi lưu</dt><dd>{draft.preview.active ? 'Bật lịch nhắc' : 'Tạm tắt lịch nhắc'}</dd></div>
       </dl>
       {draft.preview.note ? <p className="reminder-draft__note">{draft.preview.note}</p> : null}

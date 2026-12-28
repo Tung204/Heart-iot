@@ -34,7 +34,7 @@ describe('VisitReportPage — phiếu đi khám', () => {
     renderApp(REPORT_PATH, reportHandler());
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Phiếu theo dõi sức khỏe' }),
+      await screen.findByRole('heading', { level: 1, name: 'Phiếu đi khám' }),
     ).toBeInTheDocument();
     const sheet = within(await screen.findByRole('article'));
 
@@ -50,15 +50,16 @@ describe('VisitReportPage — phiếu đi khám', () => {
     expect(sheet.getByText('5.056')).toBeInTheDocument();
     expect(sheet.getByText('Trung bình 722 bước/ngày, tính trên 7 ngày có đo')).toBeInTheDocument();
 
-    expect(sheet.getByRole('heading', { name: 'Khoảng thiếu dữ liệu' })).toBeInTheDocument();
-    expect(sheet.getAllByText(/564 giờ/).length).toBeGreaterThan(0);
+    expect(sheet.getByRole('heading', { name: 'Lúc không có số đo' })).toBeInTheDocument();
+    // 564 giờ hiện thành ngày, ở cả danh sách và điểm chú ý.
+    expect(sheet.getAllByText(/23 ngày 12 giờ/)).toHaveLength(2);
     expect(sheet.getByRole('heading', { name: 'Cảnh báo ngã / SOS' })).toBeInTheDocument();
     expect(sheet.getByText(/Mốc gần nhất:/)).toBeInTheDocument();
 
     expect(sheet.getByRole('heading', { name: 'Điểm chú ý' })).toBeInTheDocument();
     expect(sheet.getByText('Chỉ nêu số liệu, không phải kết luận y khoa.')).toBeInTheDocument();
     expect(sheet.getByText('Sự kiện ngã')).toBeInTheDocument();
-    expect(sheet.getByText('Khoảng thiếu dữ liệu dài nhất')).toBeInTheDocument();
+    expect(sheet.getByText('Lúc mất số đo lâu nhất')).toBeInTheDocument();
     expect(sheet.getByText('Nhịp tim thấp nhất theo ngày')).toBeInTheDocument();
     expect(
       sheet.getByText(/từ 21\/10\/2026 00:00 đến 13\/11\/2026 12:01/),
@@ -81,7 +82,7 @@ describe('VisitReportPage — phiếu đi khám', () => {
     const user = userEvent.setup();
     renderApp(REPORT_PATH, reportHandler());
 
-    await screen.findByRole('heading', { level: 1, name: 'Phiếu theo dõi sức khỏe' });
+    await screen.findByRole('heading', { level: 1, name: 'Phiếu đi khám' });
     await user.click(await screen.findByRole('button', { name: 'In / Lưu PDF' }));
     expect(print).toHaveBeenCalledTimes(1);
   });

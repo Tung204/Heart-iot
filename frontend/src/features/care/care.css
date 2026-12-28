@@ -385,9 +385,32 @@
 }
 
 .care-today-card__name {
-  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
   min-width: 0;
   overflow-wrap: break-word;
+}
+.care-today-card__name p {
+  margin: 0;
+}
+.care-today-card__done {
+  color: var(--success);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* Nút Hoàn tác hiện đúng chỗ vừa bấm: chờ một nhịp mới nhận chạm để chạm đúp không tự hoàn tác.
+   Đây là chốt an toàn, không phải hiệu ứng, nên giữ cả khi máy tắt chuyển động. */
+@keyframes care-undo-arm {
+  from,
+  to {
+    pointer-events: none;
+  }
+}
+.button.care-undo {
+  animation: care-undo-arm 0.8s !important;
 }
 
 .care-today-card__item .button {

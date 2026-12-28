@@ -11,7 +11,7 @@ import { ALERT_TYPE_LABELS, alertGuidance, isAwaitingState } from '../alerts/lab
 import { useMe } from '../auth/useAuth';
 import { TodayRemindersCard } from '../care/TodayRemindersCard';
 import { toTelHref } from '../contacts/phone';
-import { useEmergencyContacts } from '../contacts/useEmergencyContacts';
+import { primaryContactOf, useEmergencyContacts } from '../contacts/useEmergencyContacts';
 import { fetchDailySummary, fetchOpenAlerts, fetchSubjectStatus } from '../dashboard/api';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
@@ -116,10 +116,7 @@ export function TodayPage() {
   const contacts = useEmergencyContacts(subjectId ?? '', {
     enabled: Boolean(subjectId) && canReceiveAlerts && openAlertItems.length > 0,
   });
-  const primaryContact =
-    contacts.data?.items.find((contact) => contact.isPrimary) ??
-    contacts.data?.items[0] ??
-    null;
+  const primaryContact = primaryContactOf(contacts.data?.items);
 
   // Admin không có hồ sơ: /app không có dữ liệu để hiển thị, về trang quản trị.
   if (me.data?.user.role === 'admin' && subjects.isSuccess && subjects.data.length === 0) {
