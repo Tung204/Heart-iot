@@ -66,9 +66,9 @@
 
 /* ---------- Card liên hệ chính trên chi tiết cảnh báo ---------- */
 
+/* Không xuống dòng: trên iPhone nút Gọi từng rơi xuống dưới thanh điều hướng. */
 .contact-primary {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
@@ -77,7 +77,7 @@
 
 .contact-primary__main {
   display: flex;
-  flex: 1 1 12rem;
+  flex: 1 1 0;
   flex-direction: column;
   gap: 2px;
   min-width: 0;

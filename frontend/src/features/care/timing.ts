@@ -16,11 +16,28 @@ export function occurrenceTiming(
 ): OccurrenceTiming {
   if (occurrence.status !== 'pending') return null;
   const at = new Date(now);
-  const today = todayInTimeZone(timezone, at);
-  if (date !== today) return date < today ? 'overdue' : null;
-  const late = minutesOfDay(at.toISOString(), timezone) - clockToMinutes(occurrence.time);
+  // Hai ngày lịch đều là nửa đêm UTC nên hiệu luôn chẵn ngày: việc 23:00 hôm qua lúc 00:30 mới trễ 90 phút.
+  const daysLate = (Date.parse(todayInTimeZone(timezone, at)) - Date.parse(date)) / 86_400_000;
+  const late =
+    daysLate * 1440 + minutesOfDay(at.toISOString(), timezone) - clockToMinutes(occurrence.time);
   if (late < 0) return null;
   return late >= overdueMinutesOf(occurrence.reminder) ? 'overdue' : 'due';
+}
+
+/** Việc từ giờ này trở đi được coi là việc buổi tối. */
+const EVENING_FROM = 18 * 60;
+/** Sáng hôm sau còn nhắc tới giờ này; sau đó chỉ còn trong tổng hợp 7/30 ngày. */
+const REMIND_UNTIL = 12 * 60;
+
+/** Ngày hôm qua (`YYYY-MM-DD`) khi còn trong lúc nên nhắc việc tối qua, ngoài ra `null`. */
+export function lastNightDate(timezone: string, now: number): string | null {
+  const at = new Date(now);
+  if (minutesOfDay(at.toISOString(), timezone) >= REMIND_UNTIL) return null;
+  return new Date(Date.parse(todayInTimeZone(timezone, at)) - 86_400_000).toISOString().slice(0, 10);
+}
+
+export function isEvening(time: string): boolean {
+  return clockToMinutes(time) >= EVENING_FROM;
 }
 
 /** 30 → “30 phút”, 120 → “2 giờ”, 90 → “1 giờ 30 phút”. */

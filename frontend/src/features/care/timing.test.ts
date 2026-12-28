@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { automaticOverdueMinutes, overdueMinutesOf } from '@heart-iot/contracts/reminders';
-import { formatMinutes, occurrenceTiming } from './timing';
+import { formatMinutes, isEvening, lastNightDate, occurrenceTiming } from './timing';
 
 const TZ = 'Asia/Ho_Chi_Minh';
 /** Giờ Việt Nam ngày 28/12/2026. */
@@ -62,8 +62,28 @@ describe('occurrenceTiming', () => {
     expect(occurrenceTiming(occurrence('11:00'), '2026-12-28', 'Asia/Tokyo', at('10:40'))).toBe('due');
   });
 
-  it('màn để mở qua nửa đêm: việc hôm qua chưa làm là quá giờ', () => {
-    expect(occurrenceTiming(occurrence('23:50'), '2026-12-27', TZ, at('00:05'))).toBe('overdue');
+  it('qua nửa đêm vẫn tính tiếp từ giờ nhắc hôm trước', () => {
+    const night = occurrence('23:00');
+    expect(occurrenceTiming(night, '2026-12-27', TZ, at('00:30'))).toBe('due');
+    expect(occurrenceTiming(night, '2026-12-27', TZ, at('01:00'))).toBe('overdue');
+    expect(occurrenceTiming(night, '2026-12-27', TZ, at('08:00'))).toBe('overdue');
+    expect(occurrenceTiming(night, '2026-12-29', TZ, at('23:30'))).toBeNull();
+  });
+});
+
+describe('việc tối qua', () => {
+  it('nhắc từ nửa đêm tới trước trưa, theo giờ nơi người được theo dõi', () => {
+    expect(lastNightDate(TZ, at('00:00'))).toBe('2026-12-27');
+    expect(lastNightDate(TZ, at('11:59'))).toBe('2026-12-27');
+    expect(lastNightDate(TZ, at('12:00'))).toBeNull();
+    // 10:30 ở Việt Nam đã là 12:30 ở Nhật.
+    expect(lastNightDate('Asia/Tokyo', at('10:30'))).toBeNull();
+    expect(lastNightDate(TZ, Date.parse('2027-01-01T07:00:00+07:00'))).toBe('2026-12-31');
+  });
+
+  it('buổi tối tính từ 18:00', () => {
+    expect(isEvening('17:59')).toBe(false);
+    expect(isEvening('18:00')).toBe(true);
   });
 });
 

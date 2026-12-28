@@ -246,12 +246,12 @@ test('chạm đúp “Đã làm” chỉ đánh dấu một việc và không t�
   await page.goto('/app');
   const card = page.getByRole('region', { name: 'Việc hôm nay' });
   const button = card.getByRole('button', { name: 'Đã làm Việc 1 lúc 08:00' });
+  // Biểu đồ báo lỗi xong thì bố cục mới đứng yên; đo sớm hơn là chạm trượt.
+  await expect(page.getByText('Chưa tải được biểu đồ ngày.')).toBeVisible();
   await button.scrollIntoViewIfNeeded();
   const box = (await button.boundingBox())!;
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-  await page.mouse.click(x, y);
-  await page.waitForTimeout(300);
-  await page.mouse.click(x, y);
+  // Một thao tác chạm đúp liền mạch: máy chậm cũng không kéo giãn khoảng cách giữa hai lần chạm.
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2, { delay: 120 });
 
   await expect(card.getByText('1/3 đã làm')).toBeVisible();
   const undo = card.getByRole('button', { name: 'Hoàn tác Việc 1 lúc 08:00' });
@@ -261,4 +261,35 @@ test('chạm đúp “Đã làm” chỉ đánh dấu một việc và không t�
   await undo.click();
   await expect(card.getByText('0/3 đã làm')).toBeVisible();
   expect(writes).toBe(2);
+});
+
+test('máy nhỏ: nút Gọi nằm trong màn đầu, không bị thanh dưới che', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 553 });
+  await mockApi(page);
+  await page.route(`**/api/v1/subjects/${SUBJECT.id}/emergency-contacts`, (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: '6f7d8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b',
+            subjectId: SUBJECT.id,
+            name: 'Anh Hai',
+            relationship: 'Con trai',
+            phone: '0900000000',
+            isPrimary: true,
+            createdAt: '2026-11-14T08:00:00.000Z',
+            updatedAt: '2026-11-14T08:00:00.000Z',
+          },
+        ],
+      },
+    }),
+  );
+  for (const path of ['/app', '/app/alerts', `/app/alerts/${INCIDENT.id}`]) {
+    await page.goto(path);
+    const call = page.getByRole('main').getByRole('link', { name: 'Gọi Anh Hai' }).first();
+    await expect(call).toHaveAttribute('href', 'tel:0900000000');
+    const nav = (await page.locator('.shell__bottomnav').boundingBox())!;
+    const box = (await call.boundingBox())!;
+    expect(box.y + box.height, path).toBeLessThanOrEqual(nav.y);
+  }
 });

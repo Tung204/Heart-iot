@@ -12,6 +12,8 @@ interface EmergencyContactCardProps {
   enabled?: boolean;
   /** Trang đã nói rõ ứng dụng không tự gọi cấp cứu thì không lặp lại. */
   hint?: boolean;
+  /** Trang đã đặt nút Gọi liên hệ chính ở chỗ dễ thấy hơn: chỉ còn tên và số. */
+  callElsewhere?: boolean;
 }
 
 /**
@@ -25,6 +27,7 @@ export function EmergencyContactCard({
   isOwner,
   enabled = true,
   hint = true,
+  callElsewhere = false,
 }: EmergencyContactCardProps) {
   const contacts = useEmergencyContacts(subjectId, { enabled });
 
@@ -68,13 +71,15 @@ export function EmergencyContactCard({
             {primary.relationship} · {primary.phone}
           </p>
         </div>
-        <a
-          className="button button--primary button--md"
-          href={toTelHref(primary.phone)}
-          aria-label={`Gọi ${primary.name}`}
-        >
-          Gọi
-        </a>
+        {callElsewhere ? null : (
+          <a
+            className="button button--primary button--md"
+            href={toTelHref(primary.phone)}
+            aria-label={`Gọi ${primary.name}`}
+          >
+            Gọi
+          </a>
+        )}
       </div>
 
       {others.length > 0 ? (

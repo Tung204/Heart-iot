@@ -74,7 +74,7 @@ export function TodayRemindersCard({ subject }: { subject: SubjectSummary }) {
       {preview.length === 0 ? null : (
         <ul className="care-today-card__list">
           {preview.map((occurrence) => {
-            const busy = completion.isPending(occurrence.reminder.id, occurrence.time);
+            const busy = completion.isPending(occurrence.reminder.id, day.data.date, occurrence.time);
             return (
               <li
                 key={`${occurrence.reminder.id}-${occurrence.time}`}

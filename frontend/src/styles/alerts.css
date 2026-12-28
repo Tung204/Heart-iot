@@ -381,3 +381,28 @@
     transition: none;
   }
 }
+
+.alert-detail__call {
+  align-self: flex-start;
+}
+
+/* Màn hẹp: bớt lề để nút Gọi nằm trong màn đầu, kể cả máy nhỏ bật chữ lớn. */
+@media (max-width: 480px) {
+  .alert-detail {
+    gap: var(--space-3);
+  }
+  .alert-detail__call {
+    align-self: stretch;
+  }
+  .alerts-page,
+  .alerts-main {
+    gap: var(--space-3);
+  }
+  .alerts-row__title {
+    padding: 0;
+  }
+  .alert-detail__action,
+  .alerts-row {
+    padding: var(--space-4);
+  }
+}

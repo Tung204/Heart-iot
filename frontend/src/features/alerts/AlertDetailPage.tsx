@@ -17,6 +17,8 @@ import { zodFieldErrorMap } from '../../lib/validation';
 import { SubjectContextLine } from '../subjects/SubjectSwitcher';
 import { useSubjects } from '../subjects/useSubjects';
 import { EmergencyContactCard } from '../contacts/EmergencyContactCard';
+import { toTelHref } from '../contacts/phone';
+import { primaryContactOf, useEmergencyContacts } from '../contacts/useEmergencyContacts';
 import { acknowledgeAlert, fetchAlert, resolveAlert } from './api';
 import {
   ALERT_STATE_LABELS,
@@ -96,6 +98,17 @@ export function AlertDetailPage() {
     ? (subjects.data?.find((item) => item.id === detail.data?.subjectId) ?? null)
     : null;
   const viewerPermissions = alertSubject?.permissions ?? null;
+
+  const contacts = useEmergencyContacts(alertSubject?.id ?? '', {
+    // Cảnh báo đã xong thì không cần số để gọi.
+    enabled: Boolean(
+      detail.data &&
+        isActionableState(detail.data.state) &&
+        alertSubject &&
+        (alertSubject.role === 'owner' || viewerPermissions?.canReceiveAlerts),
+    ),
+  });
+  const callFirst = primaryContactOf(contacts.data?.items);
 
   const acknowledge = useMutation({
     mutationFn: () => acknowledgeAlert(id, { expectedVersion: detail.data?.version ?? 0 }),
@@ -255,6 +268,12 @@ export function AlertDetailPage() {
             {ALERT_STATE_LABELS[alert.state]}
           </StatusPill>
         </div>
+        {/* Ngay dưới tiêu đề: máy nhỏ hoặc chữ lớn vẫn thấy nút Gọi mà không phải cuộn. */}
+        {isActionableState(alert.state) && callFirst ? (
+          <a className="button button--primary button--md alert-detail__call" href={toTelHref(callFirst.phone)}>
+            Gọi {callFirst.name}
+          </a>
+        ) : null}
         <p className="alert-detail__meta">
           {alert.timeEstimated ? 'Khoảng ' : ''}
           {formatDateTime(alert.detectedAt)} ({formatRelativeTime(alert.detectedAt) ?? 'chưa rõ lúc nào'})
@@ -326,15 +345,15 @@ export function AlertDetailPage() {
           )}
 
           {/*
-            Liên hệ khẩn cấp đứng TRƯỚC thao tác đổi trạng thái trong DOM để trong
-            viewport đầu (390/360) nút Gọi thấy được trước "Tôi đang hỗ trợ".
-            Card tự ẩn khi đang tải/lỗi nên không chặn xác nhận/đóng.
+            Nút Gọi nằm dưới tiêu đề nên luôn đứng TRƯỚC "Tôi đang hỗ trợ" trong DOM;
+            ở đây chỉ còn tên, số và các liên hệ khác. Card tự ẩn khi đang tải/lỗi nên không chặn xác nhận/đóng.
           */}
           {alertSubject && canReceiveAlerts ? (
             <EmergencyContactCard
               subjectId={alert.subjectId}
               isOwner={alertSubject.role === 'owner'}
               enabled={canReceiveAlerts}
+              callElsewhere
             />
           ) : null}
 

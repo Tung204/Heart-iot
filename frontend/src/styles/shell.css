@@ -371,8 +371,13 @@
     clip-path: inset(50%);
   }
   /* Nhường chỗ cho tên người đang theo dõi; Hôm nay đã có ở thanh dưới. */
-  html[data-text-size='large'] .shell__mobile-brand:has(.subject-context__picker) .brand {
+  html[data-text-size='large'] .shell__mobile-brand:has(.subject-context) .brand {
     display: none;
+  }
+  /* Ẩn chữ nhưng giữ tên cho trình đọc màn hình. */
+  html[data-text-size='large'] .shell__mobile-brand .brand > span {
+    position: absolute;
+    clip-path: inset(50%);
   }
 }
 

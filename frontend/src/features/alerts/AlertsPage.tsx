@@ -234,9 +234,6 @@ export function AlertsPage() {
       ) : (
         <div className="columns">
           <div className="alerts-main">
-          {updatedAt && hasItems ? (
-            <p className="alerts-updated">Cập nhật {updatedAt}</p>
-          ) : null}
 
           {conflictAlertId ? (
             <Alert
@@ -345,8 +342,10 @@ export function AlertsPage() {
                           >
                             {attention ? <AttentionIcon /> : null}
                             {ALERT_TYPE_LABELS[item.type]}
-
                           </Link>
+                          <StatusPill tone={alertStateTone(item.state)}>
+                            {ALERT_STATE_LABELS[item.state]}
+                          </StatusPill>
                         </p>
                         <p className="alerts-row__meta">
                           {item.timeEstimated ? 'Khoảng ' : ''}
@@ -377,11 +376,6 @@ export function AlertsPage() {
                         ) : null}
                       </div>
                       <div className="alerts-row__side">
-                        <StatusPill
-                          tone={alertStateTone(item.state)}
-                        >
-                          {ALERT_STATE_LABELS[item.state]}
-                        </StatusPill>
                         <div className="alerts-row__actions">
                           {canAct && callFirst ? (
                             <a
@@ -459,6 +453,9 @@ export function AlertsPage() {
             </>
           )}
 
+          {updatedAt && hasItems ? (
+            <p className="alerts-updated">Cập nhật {updatedAt}</p>
+          ) : null}
           <p className="alerts-page__lead">
             {push.state.data?.kind === 'on' ? '' : 'Cảnh báo chỉ hiện khi đang mở ứng dụng. '}
             Ứng dụng không gửi SMS và không tự gọi cấp cứu.

@@ -14,7 +14,7 @@ import { ErrorState } from '../../components/ErrorState';
 import { PageHeader } from '../../components/PageHeader';
 import { PageLoader } from '../../components/PageLoader';
 import { StatusPill } from '../../components/StatusPill';
-import { formatDateTime, formatDayKey } from '../../lib/format';
+import { formatDayKey } from '../../lib/format';
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { useMinuteTick } from '../../lib/useMinuteTick';
@@ -22,7 +22,6 @@ import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
 import { RequestAccessLink } from '../share/RequestAccessLink';
 import {
-  REMINDER_STATUS_LABELS,
   createReminder,
   deleteReminder,
   fetchReminders,
@@ -39,7 +38,8 @@ import {
 } from './ReminderForm';
 import { CareAdherenceSection } from './CareAdherenceSection';
 import { CareRulesSection } from './CareRulesSection';
-import { TimingPill } from './TimingPill';
+import { LastNight } from './LastNight';
+import { OccurrenceRow } from './OccurrenceRow';
 import { formatMinutes, occurrenceTiming } from './timing';
 import { useReminderCompletion } from './useReminderCompletion';
 import '../../styles/people.css';
@@ -77,13 +77,6 @@ function apiReminderErrors(error: unknown): ReminderFormErrors | null {
   return { fields, general };
 }
 
-function completionLine(occurrence: ReminderOccurrence): string {
-  const completion = occurrence.completion;
-  if (!completion) return '';
-  const who = completion.completedBy?.displayName ?? 'Không xác định tài khoản';
-  return `${REMINDER_STATUS_LABELS[completion.status]} lúc ${formatDateTime(completion.completedAt)} · ${who}`;
-}
-
 function TodayOccurrences({
   subjectId,
   timezone,
@@ -116,63 +109,14 @@ function TodayOccurrences({
       ) : (
         <ul className="care-today-list">
           {items.map((occurrence) => {
-            const pending = completion.isPending(occurrence.reminder.id, occurrence.time);
             return (
-              <li
+              <OccurrenceRow
                 key={`${occurrence.reminder.id}-${occurrence.time}`}
-                className="care-today-item"
-              >
-                <div className="care-today-item__main">
-                  <p className="care-today-item__time">{occurrence.time}</p>
-                  <div className="care-today-item__body">
-                    <p className="care-today-item__title">{occurrence.reminder.title}</p>
-                    <TimingPill timing={occurrenceTiming(occurrence, date, timezone, now)} />
-                    {occurrence.reminder.note ? (
-                      <p className="care-today-item__meta">{occurrence.reminder.note}</p>
-                    ) : null}
-                    {occurrence.completion ? (
-                      <p className="care-today-item__status">{completionLine(occurrence)}</p>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="care-today-item__actions">
-                  {occurrence.status === 'pending' ? (
-                    <>
-                      <Button
-                        size="sm"
-                        disabled={pending}
-                        onClick={() =>
-                          completion.complete(occurrence.reminder, date, occurrence.time)
-                        }
-                      >
-                        Đã làm
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() =>
-                          completion.skip(occurrence.reminder, date, occurrence.time)
-                        }
-                      >
-                        Bỏ qua
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className="care-undo"
-                      disabled={pending}
-                      onClick={() =>
-                        completion.undo(occurrence.reminder.id, date, occurrence.time)
-                      }
-                    >
-                      Hoàn tác
-                    </Button>
-                  )}
-                </div>
-              </li>
+                occurrence={occurrence}
+                date={date}
+                timing={occurrenceTiming(occurrence, date, timezone, now)}
+                completion={completion}
+              />
             );
           })}
         </ul>
@@ -450,12 +394,15 @@ export function CarePage() {
               headingLevel={2}
             />
           ) : today.data ? (
+            <>
+            <LastNight key={activeSubject.id} subject={activeSubject} />
             <TodayOccurrences
               subjectId={activeSubject.id}
               timezone={activeSubject.timezone}
               date={today.data.date}
               items={todayItems}
             />
+            </>
           ) : null}
 
           <section className="care-section care-schedules" aria-labelledby="care-list-heading">

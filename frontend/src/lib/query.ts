@@ -30,6 +30,8 @@ export const queryKeys = {
   reminders: (id: string) => ['subjects', id, 'reminders'] as const,
   /** Occurrence "hôm nay" theo timezone hồ sơ — cùng cache với thẻ trên Hôm nay. */
   remindersToday: (id: string) => ['subjects', id, 'reminders', 'today'] as const,
+  /** Occurrence của một ngày khác; nằm dưới `remindersToday` để làm mới cùng nhau. */
+  remindersOn: (id: string, date: string) => ['subjects', id, 'reminders', 'today', date] as const,
   /** Tổng hợp tuân thủ theo khoảng 7/30 ngày. */
   careAdherence: (id: string, days: 7 | 30) =>
     ['subjects', id, 'care', 'adherence', days] as const,

@@ -45,8 +45,11 @@ export async function fetchReminders(
 export async function fetchTodayReminders(
   subjectId: string,
   signal?: AbortSignal,
+  /** Bỏ trống là hôm nay theo giờ nơi người được theo dõi. */
+  date?: string,
 ): Promise<ReminderDay> {
-  const data = await apiRequest<unknown>(`/subjects/${subjectId}/reminders/today`, { signal });
+  const search = date ? `?date=${date}` : '';
+  const data = await apiRequest<unknown>(`/subjects/${subjectId}/reminders/today${search}`, { signal });
   return parseResponse(reminderDaySchema, data);
 }
 

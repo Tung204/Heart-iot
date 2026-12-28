@@ -9,6 +9,7 @@ import { isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { ALERT_TYPE_LABELS, alertGuidance, isAwaitingState } from '../alerts/labels';
 import { useMe } from '../auth/useAuth';
+import { LastNight } from '../care/LastNight';
 import { TodayRemindersCard } from '../care/TodayRemindersCard';
 import { toTelHref } from '../contacts/phone';
 import { primaryContactOf, useEmergencyContacts } from '../contacts/useEmergencyContacts';
@@ -335,6 +336,8 @@ export function TodayPage() {
             </div>
             {signal.action ? <div className="today-signal__action">{signal.action}</div> : null}
           </section>
+
+          <LastNight key={activeSubject.id} subject={activeSubject} />
 
           <div className="today-grid today-grid--main">
             {measurementsBlocked ? null : (
