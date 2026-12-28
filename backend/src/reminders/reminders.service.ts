@@ -111,6 +111,7 @@ export class RemindersService {
         startsOn: input.startsOn,
         endsOn: input.endsOn ?? null,
         active: input.active,
+        overdueAfterMinutes: input.overdueAfterMinutes ?? null,
       })
       .returning();
     const created = rows[0];
@@ -171,6 +172,7 @@ export class RemindersService {
       if (input.startsOn !== undefined) patch.startsOn = input.startsOn;
       if (input.endsOn !== undefined) patch.endsOn = input.endsOn;
       if (input.active !== undefined) patch.active = input.active;
+      if (input.overdueAfterMinutes !== undefined) patch.overdueAfterMinutes = input.overdueAfterMinutes;
 
       const today = localDateKey(new Date(), access.subject.timezone);
       const activeChanged = input.active !== undefined && input.active !== existing.active;
@@ -735,6 +737,7 @@ function toReminder(row: CareReminderRow): ReminderSummary {
     startsOn: row.startsOn,
     endsOn: row.endsOn,
     active: row.active,
+    overdueAfterMinutes: row.overdueAfterMinutes,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   });

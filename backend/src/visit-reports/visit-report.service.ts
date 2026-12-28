@@ -14,6 +14,7 @@ import {
   VISIT_REPORT_LOW_COVERAGE_PERCENT,
   VISIT_REPORT_MAX_ATTENTION_POINTS,
   VISIT_REPORT_MAX_DAYS,
+  formatHoursAsDays,
   visitReportSchema,
   type VisitReport,
   type VisitReportAttentionPoint,
@@ -396,7 +397,7 @@ function buildAttentionPoints(input: AttentionInput): VisitReportAttentionPoint[
     points.push({
       date,
       label: 'Nghi ngã',
-      detail: `Thiết bị ghi nhận ${falls.length} lần nghi ngã trong kỳ (không tính lần báo nhầm); lần gần nhất ngày ${formatDateVi(date)}.`,
+      detail: `Vòng đeo báo ${falls.length} lần nghi ngã, không tính lần báo nhầm. Gần nhất là ngày ${formatDateVi(date)}.`,
     });
   }
 
@@ -415,9 +416,9 @@ function buildAttentionPoints(input: AttentionInput): VisitReportAttentionPoint[
     const end = new Date(longestGap.to);
     points.push({
       date: localDateKey(start, input.timezone),
-      label: 'Khoảng thiếu dữ liệu dài nhất',
+      label: 'Lúc mất số đo lâu nhất',
       detail:
-        `Thiếu mẫu đo ${formatHours(longestGap.hours)} giờ, từ ` +
+        `Không có số đo trong ${formatHoursAsDays(longestGap.hours)}, từ ` +
         `${formatLocalDateTime(start, input.timezone)} đến ${formatLocalDateTime(end, input.timezone)}.`,
     });
   }
@@ -429,22 +430,22 @@ function buildAttentionPoints(input: AttentionInput): VisitReportAttentionPoint[
       date: low.date,
       label: 'Nhịp tim thấp nhất và cao nhất theo ngày',
       detail:
-        `Ngày ${formatDateVi(low.date)} ghi nhận nhịp tim thấp nhất ${low.value} bpm ` +
-        `và cao nhất ${high.value} bpm trong các mẫu hợp lệ.`,
+        `Ngày ${formatDateVi(low.date)} có nhịp tim thấp nhất ${low.value} ` +
+        `và cao nhất ${high.value} nhịp/phút.`,
     });
   } else {
     if (low) {
       points.push({
         date: low.date,
         label: 'Nhịp tim thấp nhất theo ngày',
-        detail: `Ngày ${formatDateVi(low.date)} ghi nhận nhịp tim thấp nhất ${low.value} bpm trong các mẫu hợp lệ.`,
+        detail: `Ngày ${formatDateVi(low.date)} có nhịp tim thấp nhất ${low.value} nhịp/phút.`,
       });
     }
     if (high) {
       points.push({
         date: high.date,
         label: 'Nhịp tim cao nhất theo ngày',
-        detail: `Ngày ${formatDateVi(high.date)} ghi nhận nhịp tim cao nhất ${high.value} bpm trong các mẫu hợp lệ.`,
+        detail: `Ngày ${formatDateVi(high.date)} có nhịp tim cao nhất ${high.value} nhịp/phút.`,
       });
     }
   }
@@ -474,8 +475,8 @@ function buildAttentionPoints(input: AttentionInput): VisitReportAttentionPoint[
       date: fewest.date,
       label: 'Ngày ít bước nhất',
       detail:
-        `Ngày ${formatDateVi(fewest.date)} ghi nhận ${fewest.total.toLocaleString('vi-VN')} bước — ` +
-        `thấp nhất trong ${stepDays.length} ngày đeo máy từ 8 giờ trở lên.`,
+        `Ngày ${formatDateVi(fewest.date)} đi ${fewest.total.toLocaleString('vi-VN')} bước, ` +
+        `ít nhất trong ${stepDays.length} ngày đeo vòng từ 8 giờ trở lên.`,
     });
   }
 
@@ -487,7 +488,7 @@ function buildAttentionPoints(input: AttentionInput): VisitReportAttentionPoint[
       label: 'Độ phủ dữ liệu',
       detail:
         `Dữ liệu có ở ${input.daysWithData}/${input.days} ngày ` +
-        `(${formatHours(input.coveragePercent)}%); ${missingDays} ngày không có mẫu đo.`,
+        `(${formatHours(input.coveragePercent)}%); ${missingDays} ngày không có số đo.`,
     });
   }
 

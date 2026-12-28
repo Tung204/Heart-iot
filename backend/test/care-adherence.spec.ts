@@ -274,6 +274,7 @@ function row(overrides: Partial<CareReminderRow> = {}): CareReminderRow {
     startsOn: '2026-01-01',
     endsOn: null,
     active: true,
+    overdueAfterMinutes: null,
     archivedAt: null,
     revision: 0,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),

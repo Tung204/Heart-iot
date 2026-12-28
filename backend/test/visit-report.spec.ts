@@ -381,7 +381,7 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
     expect(report.attentionPoints).toHaveLength(5);
     expect(report.attentionPoints.map((point) => point.label)).toEqual([
       'Nghi ngã',
-      'Khoảng thiếu dữ liệu dài nhất',
+      'Lúc mất số đo lâu nhất',
       'Nhịp tim thấp nhất theo ngày',
       'Nhịp tim cao nhất theo ngày',
       'Ngày ít bước nhất',
@@ -391,11 +391,11 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
     expect(falls).toMatchObject({ date: reportWindows[12]!.date });
     expect(falls!.detail).toContain('2 lần nghi ngã');
     expect(gap).toMatchObject({ date: reportWindows[19]!.date });
-    expect(gap!.detail).toContain('40 giờ');
+    expect(gap!.detail).toContain('1 ngày 16 giờ');
     expect(low).toMatchObject({ date: reportWindows[5]!.date });
-    expect(low!.detail).toContain('55 bpm');
+    expect(low!.detail).toContain('55 nhịp/phút');
     expect(high).toMatchObject({ date: reportWindows[15]!.date });
-    expect(high!.detail).toContain('132 bpm');
+    expect(high!.detail).toContain('132 nhịp/phút');
     expect(steps).toMatchObject({ date: reportWindows[7]!.date });
     expect(steps!.detail).toContain('25 bước');
 
@@ -439,7 +439,7 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
       {
         date: reportWindows[29]!.date,
         label: 'Độ phủ dữ liệu',
-        detail: 'Dữ liệu có ở 0/30 ngày (0%); 30 ngày không có mẫu đo.',
+        detail: 'Dữ liệu có ở 0/30 ngày (0%); 30 ngày không có số đo.',
       },
     ]);
   });
@@ -511,7 +511,7 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
     );
     expect(coveragePoint).toMatchObject({ date: reportWindows[29]!.date });
     expect(coveragePoint!.detail).toContain('1/30 ngày (3,3%)');
-    expect(coveragePoint!.detail).toContain('29 ngày không có mẫu đo');
+    expect(coveragePoint!.detail).toContain('29 ngày không có số đo');
   });
 
   // -------------------------------------------------------------------------

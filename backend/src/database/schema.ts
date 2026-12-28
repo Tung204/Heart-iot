@@ -825,6 +825,8 @@ export const careReminders = pgTable(
     startsOn: date('starts_on', { mode: 'string' }).notNull(),
     endsOn: date('ends_on', { mode: 'string' }),
     active: boolean('active').notNull().default(true),
+    /** Phút sau giờ nhắc thì gọi là quá giờ; null = tự động theo số lần trong ngày. */
+    overdueAfterMinutes: integer('overdue_after_minutes'),
     /** Lưu trữ mềm: ẩn khỏi danh sách/hôm nay nhưng giữ lịch sử đánh dấu. */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     /** Tăng ở mọi sửa/đánh dấu để undo không đè thay đổi sau khi tạo. */
@@ -835,6 +837,10 @@ export const careReminders = pgTable(
   (table) => [
     index('care_reminders_subject_idx').on(table.subjectId, table.startsOn),
     index('care_reminders_subject_archived_idx').on(table.subjectId, table.archivedAt),
+    check(
+      'care_reminders_overdue_chk',
+      sql`${table.overdueAfterMinutes} is null or ${table.overdueAfterMinutes} between 5 and 720`,
+    ),
   ],
 );
 

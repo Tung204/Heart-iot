@@ -673,6 +673,10 @@ function canonicalDraftPayload(
       startsOn: reminder.startsOn,
       endsOn: reminder.endsOn ?? null,
       active: reminder.active,
+      // Chỉ thêm khi có đặt riêng: nháp tạo trước khi có trường này giữ nguyên digest.
+      ...(reminder.overdueAfterMinutes == null
+        ? {}
+        : { overdueAfterMinutes: reminder.overdueAfterMinutes }),
     };
   }
   if (capability === TASK_CAPABILITY) {

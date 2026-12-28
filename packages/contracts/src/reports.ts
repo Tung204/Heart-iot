@@ -130,3 +130,12 @@ export const visitReportSchema = z.object({
   disclaimer: z.string().min(1).max(500),
 });
 export type VisitReport = z.infer<typeof visitReportSchema>;
+
+/** Khoảng thời gian dễ đọc: 562,9 giờ → “23 ngày 11 giờ”. Dùng chung cho máy chủ và web. */
+export function formatHoursAsDays(hours: number): string {
+  const total = Math.round(hours);
+  const days = Math.floor(total / 24);
+  const rest = total % 24;
+  if (days === 0) return `${rest} giờ`;
+  return rest === 0 ? `${days} ngày` : `${days} ngày ${rest} giờ`;
+}

@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { and, count, eq } from 'drizzle-orm';
 import { DEFAULT_CARE_PERMISSIONS, type CarePermissions } from '@heart-iot/contracts';
-import { reminderSchema, type ReminderSummary } from '@heart-iot/contracts/reminders';
+import { plannedReminderSchema, reminderSchema, type ReminderSummary } from '@heart-iot/contracts/reminders';
 import {
   createAdmin,
   createModuleTestApp,
@@ -246,6 +246,38 @@ describe('Nhắc chăm sóc — lịch nhắc + đánh dấu thực hiện (FR-1
       reminder.id,
     );
     expect((await deleteReminder(owner, subjectId, reminder.id)).status).toBe(404);
+  });
+
+  it('mốc quá giờ: mặc định tự động, đặt riêng, trả về tự động; ngoài khoảng bị từ chối', async () => {
+    const created = await postReminder(owner, subjectId, reminderBody());
+    expect(created.body.overdueAfterMinutes).toBeNull();
+    const id = created.body.id as string;
+
+    const custom = await patchReminder(owner, subjectId, id, { overdueAfterMinutes: 15 });
+    expect(custom.status).toBe(200);
+    expect(custom.body.overdueAfterMinutes).toBe(15);
+    // Sửa trường khác không làm mất mốc đã đặt.
+    const renamed = await patchReminder(owner, subjectId, id, { title: 'Thuốc sáng' });
+    expect(renamed.body.overdueAfterMinutes).toBe(15);
+    const today = await getToday(owner, subjectId, MONDAY);
+    expect(
+      today.body.items.find((item: { reminder: ReminderSummary }) => item.reminder.id === id).reminder
+        .overdueAfterMinutes,
+    ).toBe(15);
+    const reset = await patchReminder(owner, subjectId, id, { overdueAfterMinutes: null });
+    expect(reset.body.overdueAfterMinutes).toBeNull();
+
+    for (const value of [0, 4, 721, 30.5, '30']) {
+      expect(
+        (await patchReminder(owner, subjectId, id, { overdueAfterMinutes: value })).status,
+      ).toBe(422);
+    }
+    await deleteReminder(owner, subjectId, id);
+    // AI không được tự chọn mốc thay gia đình.
+    expect(plannedReminderSchema.safeParse(reminderBody()).success).toBe(true);
+    expect(
+      plannedReminderSchema.safeParse(reminderBody({ overdueAfterMinutes: 15 })).success,
+    ).toBe(false);
   });
 
   it('danh sách sắp theo createdAt tăng dần', async () => {

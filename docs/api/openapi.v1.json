@@ -10371,6 +10371,19 @@
                 "active": {
                   "type": "boolean"
                 },
+                "overdueAfterMinutes": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 720
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "createdAt": {
                   "type": "string",
                   "format": "date-time",
@@ -10393,6 +10406,7 @@
                 "startsOn",
                 "endsOn",
                 "active",
+                "overdueAfterMinutes",
                 "createdAt",
                 "updatedAt"
               ],
@@ -10600,6 +10614,18 @@
                   "active": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "overdueAfterMinutes": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 720
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -12844,6 +12870,18 @@
                   "active": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "overdueAfterMinutes": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 720
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -13121,6 +13159,18 @@
           "active": {
             "default": true,
             "type": "boolean"
+          },
+          "overdueAfterMinutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 720
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -19023,6 +19073,19 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "overdueAfterMinutes": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 5,
+                          "maximum": 720
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -19045,6 +19108,7 @@
                     "startsOn",
                     "endsOn",
                     "active",
+                    "overdueAfterMinutes",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -19218,6 +19282,19 @@
                 "active": {
                   "type": "boolean"
                 },
+                "overdueAfterMinutes": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 720
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "createdAt": {
                   "type": "string",
                   "format": "date-time",
@@ -19240,6 +19317,7 @@
                 "startsOn",
                 "endsOn",
                 "active",
+                "overdueAfterMinutes",
                 "createdAt",
                 "updatedAt"
               ],
@@ -19329,6 +19407,19 @@
           "active": {
             "type": "boolean"
           },
+          "overdueAfterMinutes": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 720
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -19351,6 +19442,7 @@
           "startsOn",
           "endsOn",
           "active",
+          "overdueAfterMinutes",
           "createdAt",
           "updatedAt"
         ],
@@ -20430,6 +20522,18 @@
                   "active": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "overdueAfterMinutes": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 720
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -20768,6 +20872,18 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "overdueAfterMinutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 720
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false

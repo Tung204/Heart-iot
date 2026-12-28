@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { idSchema, isoDateTimeSchema } from './core';
 import { measurementGapReasonSchema } from './measurements';
-import { createReminderSchema, reminderSchema } from './reminders';
+import { createReminderSchema, plannedReminderSchema, reminderSchema } from './reminders';
 import { createTaskSchema } from './tasks';
 
 /**
@@ -265,7 +265,7 @@ export const assistantPlanContentSchema = z.object({
   schemaVersion: z.literal(1),
   status: z.enum(['ready', 'clarification', 'unsupported']),
   message: z.string().trim().min(1).max(1000),
-  reminders: z.array(createReminderSchema).max(ASSISTANT_PLAN_MAX_REMINDERS),
+  reminders: z.array(plannedReminderSchema).max(ASSISTANT_PLAN_MAX_REMINDERS),
 }).strict().superRefine((value, ctx) => {
   if ((value.status === 'ready') !== (value.reminders.length > 0)) {
     ctx.addIssue({ code: 'custom', path: ['reminders'], message: 'Chỉ ready mới có lịch đề xuất; ready phải có ít nhất một lịch.' });
@@ -296,7 +296,7 @@ export const assistantPlanResponseSchema = z.object({
       status: z.literal('unavailable'),
       reason: z.enum(['not_configured', 'timeout', 'provider_error', 'invalid_output']),
       message: z.string().min(1).max(1000),
-      reminders: z.array(createReminderSchema).length(0),
+      reminders: z.array(plannedReminderSchema).length(0),
     }).strict(),
   ]),
 }).strict();
