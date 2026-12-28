@@ -1,0 +1,252 @@
+{
+  "startedAt": "2026-11-25T18:08:41.991Z",
+  "cases": [
+    {
+      "id": "execute-split-weekdays",
+      "passed": true,
+      "input": {
+        "schemaVersion": 1,
+        "requestKey": "67c609b9-afa9-445c-a0cd-9f8f5f9314c0",
+        "text": "Từ ngày mai, nhắc đi bộ ngày thường lúc 7h, cuối tuần 8h30 trong 2 tuần",
+        "history": []
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestKey": "67c609b9-afa9-445c-a0cd-9f8f5f9314c0",
+        "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "status": "created",
+        "message": "Đã tạo 2 lịch nhắc.",
+        "plan": {
+          "schemaVersion": 1,
+          "context": {
+            "today": "2026-11-26",
+            "timezone": "Asia/Ho_Chi_Minh"
+          },
+          "provider": "openai-compatible",
+          "model": "deepseek-v4.1-flash",
+          "result": {
+            "schemaVersion": 1,
+            "status": "ready",
+            "message": "Đề xuất 2 lịch nhắc đi bộ: ngày thường (Thứ Hai–Thứ Sáu) lúc 07:00 và cuối tuần (Thứ Bảy–Chủ nhật) lúc 08:30, bắt đầu từ 27/11/2026 đến hết 10/12/2026 (2 tuần).",
+            "reminders": [
+              {
+                "kind": "activity",
+                "title": "Đi bộ",
+                "note": null,
+                "times": [
+                  "07:00"
+                ],
+                "weekdays": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "startsOn": "2026-11-27",
+                "endsOn": "2026-12-10",
+                "active": true
+              },
+              {
+                "kind": "activity",
+                "title": "Đi bộ",
+                "note": null,
+                "times": [
+                  "08:30"
+                ],
+                "weekdays": [
+                  6,
+                  7
+                ],
+                "startsOn": "2026-11-27",
+                "endsOn": "2026-12-10",
+                "active": true
+              }
+            ]
+          }
+        },
+        "reminders": [
+          {
+            "id": "abf1b9f5-2340-4742-9810-ccb4be883763",
+            "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "kind": "activity",
+            "title": "Đi bộ",
+            "note": null,
+            "times": [
+              "07:00"
+            ],
+            "weekdays": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "startsOn": "2026-11-27",
+            "endsOn": "2026-12-10",
+            "active": true,
+            "createdAt": "2026-11-25T18:08:47.410Z",
+            "updatedAt": "2026-11-25T18:08:47.410Z"
+          },
+          {
+            "id": "e38cffce-1f18-47e6-bb45-165f693917b9",
+            "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "kind": "activity",
+            "title": "Đi bộ",
+            "note": null,
+            "times": [
+              "08:30"
+            ],
+            "weekdays": [
+              6,
+              7
+            ],
+            "startsOn": "2026-11-27",
+            "endsOn": "2026-12-10",
+            "active": true,
+            "createdAt": "2026-11-25T18:08:47.410Z",
+            "updatedAt": "2026-11-25T18:08:47.410Z"
+          }
+        ],
+        "createdAt": "2026-11-25T18:08:42.055Z",
+        "undoUntil": "2026-11-25T18:23:47.418Z"
+      },
+      "elapsedMs": 5373
+    },
+    {
+      "id": "replay-and-receipt",
+      "passed": true,
+      "elapsedMs": 13
+    },
+    {
+      "id": "suggest-without-write",
+      "passed": true,
+      "input": {
+        "schemaVersion": 1,
+        "requestKey": "a4afea58-3ff2-48c8-9802-1410908fcc29",
+        "text": "Chỉ gợi ý lịch đi bộ từ mai: ngày thường lúc 7h, cuối tuần 8h30 trong 2 tuần. Chưa tạo lịch.",
+        "history": []
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestKey": "a4afea58-3ff2-48c8-9802-1410908fcc29",
+        "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "status": "proposal",
+        "message": "Đây là lịch đề xuất, chưa được tạo. Bạn có thể nói tiếp để sửa hoặc yêu cầu tạo.",
+        "plan": {
+          "schemaVersion": 1,
+          "context": {
+            "today": "2026-11-26",
+            "timezone": "Asia/Ho_Chi_Minh"
+          },
+          "provider": "openai-compatible",
+          "model": "deepseek-v4.1-flash",
+          "result": {
+            "schemaVersion": 1,
+            "status": "ready",
+            "message": "Gợi ý 2 lịch nhắc đi bộ (chưa tạo lịch): (1) Thứ Hai–Thứ Sáu lúc 07:00; (2) Thứ Bảy–Chủ nhật lúc 08:30. Bắt đầu từ mai 27/11/2026 và kéo dài 2 tuần, tức đến hết 10/12/2026 (tính cả ngày bắt đầu). Nếu muốn, bạn có thể nói rõ ngày bắt đầu hoặc thời hạn khác.",
+            "reminders": [
+              {
+                "kind": "activity",
+                "title": "Đi bộ buổi sáng ngày thường",
+                "note": null,
+                "times": [
+                  "07:00"
+                ],
+                "weekdays": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "startsOn": "2026-11-27",
+                "endsOn": "2026-12-10",
+                "active": true
+              },
+              {
+                "kind": "activity",
+                "title": "Đi bộ buổi sáng cuối tuần",
+                "note": null,
+                "times": [
+                  "08:30"
+                ],
+                "weekdays": [
+                  6,
+                  7
+                ],
+                "startsOn": "2026-11-27",
+                "endsOn": "2026-12-10",
+                "active": true
+              }
+            ]
+          }
+        },
+        "reminders": [],
+        "createdAt": "2026-11-25T18:08:47.444Z",
+        "undoUntil": null
+      },
+      "elapsedMs": 4007
+    },
+    {
+      "id": "revise-proposal-without-write",
+      "passed": false,
+      "failure": "/subjects/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/assistant/commands: HTTP 429\n\n429 !== 200\n",
+      "elapsedMs": 7
+    },
+    {
+      "id": "clarify-missing-time",
+      "passed": false,
+      "failure": "/subjects/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/assistant/commands: HTTP 429\n\n429 !== 200\n",
+      "elapsedMs": 6
+    },
+    {
+      "id": "mixed-unsupported-no-partial-write",
+      "passed": false,
+      "failure": "/subjects/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/assistant/commands: HTTP 429\n\n429 !== 200\n",
+      "elapsedMs": 6
+    },
+    {
+      "id": "undo-and-replay-no-resurrection",
+      "passed": true,
+      "elapsedMs": 26
+    }
+  ],
+  "cleanup": [
+    {
+      "requestKey": "67c609b9-afa9-445c-a0cd-9f8f5f9314c0",
+      "status": "undone"
+    },
+    {
+      "requestKey": "a4afea58-3ff2-48c8-9802-1410908fcc29",
+      "status": "proposal"
+    },
+    {
+      "requestKey": "e5f0a117-3a31-4773-99cb-5467611c5487",
+      "status": "processing"
+    },
+    {
+      "requestKey": "e5f0a117-3a31-4773-99cb-5467611c5487",
+      "failure": "Receipt còn processing; chưa xác minh cleanup"
+    },
+    {
+      "requestKey": "7d21bad1-57d9-4682-bacd-c7b5f9c828a0",
+      "status": "processing"
+    },
+    {
+      "requestKey": "7d21bad1-57d9-4682-bacd-c7b5f9c828a0",
+      "failure": "Receipt còn processing; chưa xác minh cleanup"
+    },
+    {
+      "requestKey": "1ecf37bd-db6e-481f-bf08-da68e97e0c5b",
+      "status": "processing"
+    },
+    {
+      "requestKey": "1ecf37bd-db6e-481f-bf08-da68e97e0c5b",
+      "failure": "Receipt còn processing; chưa xác minh cleanup"
+    }
+  ],
+  "baselineUnchanged": true,
+  "failure": "Đủ 8 phép kiểm, 6 lượt model\n\n7 !== 8\n",
+  "finishedAt": "2026-11-25T18:08:51.521Z"
+}

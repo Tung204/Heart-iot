@@ -2,6 +2,8 @@
 
 **Trạng thái:** danh sách ứng viên và phương án thử. Chưa xác nhận đã sở hữu linh kiện, sơ đồ chân, giá mua, điện áp module hoặc độ chính xác.
 
+**Cập nhật 27/12/2026:** BOM bản 2 đề xuất XIAO ESP32C3, MAX30102 và BMI160. [Sơ đồ nối dây Fritzing](../hardware/schematics/README.md) vẽ theo bảng gán chân đó để lắp thử trên breadboard; vẫn chưa phải phương án đã kiểm trên phần cứng.
+
 ## Phương án khảo sát
 
 | Khối | Ứng viên | Cần kiểm trước khi chốt |

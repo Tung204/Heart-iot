@@ -2,6 +2,57 @@
 
 **Trạng thái 24/11/2026:** có thêm backend V10a (leo thang cảnh báo trong ứng dụng), nền tảng V10b (Web Push sau cờ), ingest MQTT sự kiện/ACK thử nghiệm, retention tùy chọn mặc định tắt, FR-21 backend cho nháp lịch nhắc và nháp việc bảo trì (parser chỉ cho lịch nhắc), quan sát job nền admin, tổng hợp outbox admin và OpenAPI cho quản trị, trợ lý, hồ sơ/số đo/phiếu đi khám/cảnh báo/thiết bị/chia sẻ chăm sóc/lịch nhắc/liên hệ khẩn cấp/bảo trì/cấu hình chính sách/thông báo/xác thực/studio/ingest telemetry/health/realtime; số API mới nhất **36 suite/331 test** ngày 24/11/2026, web **390 test** ngày 22/11/2026 và E2E **78/78** ngày 24/11/2026 (26 × Chromium/Firefox/WebKit, local + CI). Các lát cắt phần mềm v1–v7 đã có test tự động và kết quả chạy thật trên dữ liệu tổng hợp; **chưa** có kết quả cho firmware, độ chính xác té ngã, Web Push thật trên trình duyệt, MQTT thật/benchmark PostgreSQL, khả dụng người cao tuổi hoặc p95. Đã có smoke PostgreSQL 17 thật (local + CI) và CI GitHub pass ngày 24/11/2026. Ma trận T-01…T-15 dưới đây là thiết kế phép kiểm; chỉ dòng có bằng chứng trong bảng “Bằng chứng chạy” mới được coi là đã chạy một phần.
 
+## Bằng chứng ngày 28/12/2026 — giao diện v19
+
+API 559/559, web 449/449, E2E 81/81 trên ba trình duyệt. Phạm vi, số đo trước và sau, phần chưa kiểm nằm trong [báo cáo v19](../reports/qa/v19-giao-dien.md).
+
+## Bằng chứng ngày 27/12/2026 — hoàn thiện giao diện v18
+
+API 543/543, web 457/457, E2E 81/81 trên ba trình duyệt. Phạm vi, lỗi đã sửa và phần chưa kiểm nằm trong [báo cáo v18](../reports/qa/v18-design.md).
+
+## Bằng chứng ngày 27/12/2026 — đánh giá trợ lý tạo lịch (v17)
+
+Bộ 76 ca tổng hợp chạy qua app với model thật `glm-5.3-flash`: đúng **80,0% trước, 97,4% sau cải tiến** (hai lượt đo); riêng 40 ca giữ kín 89,7% và 96,3%, chưa đủ để kết luận riêng tập này. Vẫn còn lưu sai 1 ca mỗi lượt. Kết quả đo trước khi có bộ lọc đổi liều và ngưng thuốc, chưa đo lại. Cách đo, phương án bị loại và giới hạn ở [báo cáo v17](../reports/qa/v17-danh-gia-tro-ly-tao-lich.md).
+
+## Bằng chứng ngày 27/12/2026 — sửa quyền người thân (v16)
+
+Kết quả chạy và giới hạn nằm trong [báo cáo v16](../reports/qa/v16-sua-quyen-nguoi-than.md).
+
+## Bằng chứng ngày 27/12/2026 — thông báo đẩy, quyền cảnh báo, bản tin tuần (v15)
+
+Kết quả chạy, phạm vi và phần chưa kiểm nằm trong [báo cáo v15](../reports/qa/v15-push-quyen-ban-tin.md).
+
+## Bằng chứng ngày 27/12/2026 — rà soát lại logic (v14)
+
+Đối chiếu code với yêu cầu gốc và sửa các luật sai về cảnh báo, đếm bước, lịch nhắc, trợ lý, phiếu khám và biểu đồ. API **482/482**, web **424/424**, simulator **23/23**, E2E **81/81** trên ba trình duyệt; kịch bản đóng vai thiết bị đạt trên PGlite và PostgreSQL 17; smoke PostgreSQL đạt. Chưa thử lại với AI thật, chưa có firmware. Danh sách lỗi, số đo và giới hạn: [báo cáo v14](../reports/qa/v14-logic-audit.md).
+
+## Bằng chứng ngày 26/11/2026 — tự động tạo lịch từ hội thoại
+
+Đã triển khai command riêng cho yêu cầu rõ và đủ dữ kiện: tạo nguyên nhóm lịch, receipt/retry chống trùng, gỡ cả nhóm trong 15 phút. Xin gợi ý vẫn chỉ đề xuất; thiếu dữ kiện hỏi và giữ ngữ cảnh. Frontend là DEV preview chưa được duyệt áp dụng màn chính; endpoint planner chỉ đọc và luồng nháp confirm cũ giữ nguyên contract.
+
+Typecheck API/web trước test và build hai app đạt; không có lint script trong hai package app. Backend **57/57 trong 4 suite** (`assistant-commands`, `reminders`, `care-adherence`, `assistant-actions`), web **42/42 trong 5 file** (`AssistantAutomationPreview`, `AssistantPlannerPreview`, `AssistantConversation`, `AssistantReminders`, `routeScope`); OpenAPI route **1/1**, artifact **83 path**. Không chạy lại full suite.
+
+Provider DeepSeek thật **8/8 phép kiểm, 6 lượt model**, danh sách lịch trước/sau cleanup không đổi. Lần đầu harness đọc sai envelope danh sách lịch; đã sửa theo contract. Lần hai chạm rate limit do chạy sát nhau; đã giữ bằng chứng, chờ qua cửa sổ giới hạn rồi kiểm lại đủ 8 phép kiểm. Browser API thật/PGlite tổng hợp: baseline 3 → tạo 2 lịch thành 5 → reload vẫn 5 → gỡ bằng bàn phím thành đúng 3 lịch ban đầu; desktop/mobile không tràn ngang. Click mobile qua Orca chưa kích hoạt nút gỡ, chưa xác định nguyên nhân; không coi bàn phím là bằng chứng touch đạt.
+
+Chưa kiểm PostgreSQL thật cho command/row-lock race, nhiều instance, chất lượng model trên tập độc lập, Firefox/WebKit hoặc E2E tự động mới. Báo cáo có đầy đủ giới hạn, lệnh và artifacts: [tự động tạo lịch](../reports/qa/v11c-assistant-automation.md). Kết quả các ngày bên dưới là lịch sử riêng, không cộng dồn test trùng.
+
+## Bằng chứng chạy ngày 25/11/2026 — lịch nhắc trong hội thoại
+
+- Contracts build, typecheck và build API/web đạt; không có script lint trong hai package ứng dụng.
+- API parser/actions **56/56** (43 + 13), thêm kiểm digest client cũ và body confirm bắt buộc; test route OpenAPI **1/1**, `openapi:check` đạt.
+- Giai đoạn preview: web **61/61 trong 5 file**: `AssistantActionsPreview`, `AssistantPage`, `AssistantReminders`, `CarePage`, `routeScope`. Bao phủ tạo/sửa/xác nhận/hủy, retry không nhân nháp, hết hạn, 403, caregiver, xung đột/mất phản hồi PATCH, đổi hồ sơ A → B → A và màn chính chưa bật hành động.
+- Orca browser + API thật + PGlite riêng/dữ liệu tổng hợp: tạo và sửa nháp giữ 2 lịch; confirm thành 3 lịch với đúng một bản mới; tải lại khôi phục nháp thứ hai rồi hủy vẫn 3 lịch. Kiểm desktop 1440 × 1000 và mobile viewport 390 × 844, không tràn ngang. Đây là kiểm trực tiếp trên browser desktop mô phỏng viewport mobile, không phải điện thoại thật hoặc bộ E2E tự động.
+
+Sau khi người dùng duyệt “ok”, luồng đã được đưa vào `/app` và `/app/assistant`; route preview cũ redirect trong DEV. Typecheck/build web và **47/47 test trong 4 file** (`AssistantConversation`, `AssistantPage`, `AssistantReminders`, `routeScope`) đạt. Kiểm thêm việc giữ lỗi 403 và khóa retry khi đổi chế độ, gợi ý chỉ điền câu hỏi; browser kiểm màn chính tạo/hủy nháp giữ 3 lịch, hỏi theo mẫu, hai route chính/redirect và desktop/mobile. Lượt áp dụng không chạy lại API/CarePage; đây là kết quả cục bộ, chưa deploy hay nghiệm thu. Contract confirm bắt buộc `previewDigest` cho cả lịch nhắc và việc bảo trì; thiếu/sai body → 422, digest stale → 409, retry đúng digest vẫn idempotent. Không chạy lại full suite/PostgreSQL/provider/firmware trong lượt này. Báo cáo và ảnh: [FR-21](../reports/qa/v11a-assistant-actions.md).
+
+## Bằng chứng planner ngày 25/11/2026 — cập nhật tài liệu 26/11/2026
+
+Planner lịch nhắc nhiều lượt đang ở DEV preview chờ duyệt, dùng DeepSeek từ provider Pi trong CC Switch. Typecheck/build contracts/API/web đạt; backend **62/62** (planner 37 + adapter 2 + summary/ask 23), web **16/16** (planner 11 + routeScope 5), OpenAPI route **1/1**. Smoke thật **6/6**: tách nhóm ngày/giờ, sửa một phần, hỏi lại, trả lời hỏi lại, từ chối điều kiện và chỉ dẫn vượt phạm vi. Danh sách nháp/lịch không đổi sau smoke. Browser API thật + PGlite tổng hợp kiểm tạo/sửa nháp vẫn 2 lịch, confirm một nháp thành 3, hủy nháp kia vẫn 3; reload khôi phục 2 nháp. Không tràn ngang desktop/mobile viewport; touch mobile chưa được chứng minh. Chưa chạy full suite/PostgreSQL/E2E tự động mới hoặc đo chi phí/độ chính xác rộng. Chi tiết, thời gian từng request và ảnh tại [báo cáo planner](../reports/qa/v11b-assistant-planner.md). Các giới hạn có ngày bên dưới là lịch sử phiên bản lúc kiểm, không thay kết quả bổ sung này.
+
+## Bằng chứng chạy ngày 25/11/2026 — parser v3
+
+Typecheck API đạt; `assistant-draft-parser.spec.ts` **43/43** và `assistant-actions.spec.ts` **12/12**, chạy tuần tự. Đã kiểm thời hạn “trong N ngày/tuần”, thứ theo ISO, múi giờ/ngày nhuận/DST và preview → confirm → tổng hợp đúng thứ; retry không tạo thêm lịch. Báo cáo: [FR-21](../reports/qa/v11a-assistant-actions.md). Không chạy lại full suite/web/E2E/PostgreSQL/provider thật; số toàn bộ 331 test bên trên thuộc lượt 24/11/2026. Lịch/nháp cũ không được tự migrate. Các giới hạn trong phần lịch sử bên dưới mô tả phiên bản khi chạy.
+
 ## Chiến lược chạy
 
 1. Chạy lint và type-check liên quan khi đã có toolchain. Với thay đổi chỉ có tài liệu, kiểm Markdown/liên kết/JSON và sự nhất quán.
@@ -102,12 +153,12 @@ Môi trường: Windows, Node v24.22.2, pnpm 12.5.1, PGlite in-memory cho API, V
 | T-08 hai người ack | `incidents.spec.ts` T7–T9; UI 409 | Chưa race test đa tiến trình |
 | T-09 offline/clock/reboot | `devices.spec.ts`, `ingest.spec.ts`; UI offline/pin null | Chưa có thiết bị thật, buffer đầy hay mất nguồn |
 | T-10 SOS/hủy | `incidents.spec.ts` T11; simulator `sos` | Không có nút SOS/anti-mistap trên firmware |
-| T-11 AI thiếu dữ liệu/quyền | `assistant.spec.ts` (fallback, quyền, HR null, câu hỏi ngoài phạm vi), `dataQuality` test | Chưa test prompt injection; chưa provider thật; chưa RAG |
+| T-11 AI thiếu dữ liệu/quyền | `assistant.spec.ts` (fallback, quyền, HR null, câu hỏi ngoài phạm vi), `dataQuality` test | Summary/ask chưa test prompt injection/provider thật; planner có 6 smoke thật riêng, không suy rộng sang summary/ask; chưa RAG |
 | T-12 admin/export/xóa | `admin.spec.ts`, `subjects.spec.ts`, `measurements.spec.ts`, `retention.spec.ts`; UI archive/deletion-request | **Một phần**: retention env cho telemetry/outbox/realtime/AI summary/nháp trợ lý đã hết hạn; preview admin chỉ đọc; trạng thái job nền chỉ đọc `job_runs`; chưa xóa toàn bộ hồ sơ/backup, chưa có UI cấu hình/giám sát; đã smoke PostgreSQL 17, chưa benchmark/multi-instance |
-| T-13 Web Push | Backend push sau cờ; chưa có service worker/kiểm trình duyệt thật | **Một phần**: test transport giả + API subscription; chưa kiểm push service thật |
+| T-13 Web Push | Đăng ký, gửi thử, SOS khi app mở và khi đã rời app, đăng xuất | **Một phần**: đạt trên Chrome/Windows với dịch vụ đẩy thật và dữ liệu tổng hợp ([v15](../reports/qa/v15-push-quyen-ban-tin.md)); chưa kiểm Firefox, Safari, điện thoại, tắt hẳn trình duyệt |
 | T-10b MQTT sự kiện | `ingest.spec.ts` handler MQTT; chưa có broker thật | **Một phần**: `fall.candidate` → incident + ACK; chưa kiểm QoS/retry/ACL broker |
 | T-14 độ trễ p95 | Không có instrumentation p50/p95 | **Chưa đo**; NFR-07 vẫn là mục tiêu |
-| T-15 trợ lý hành động | `assistant-actions.spec.ts`, `assistant-draft-parser.spec.ts`: nháp không ghi, confirm một lần, lặp không nhân đôi, hết hạn/hủy/digest sai, quyền owner/caregiver/ngoài; parser câu đơn giản; sửa nháp trước confirm; danh sách nháp còn hạn; `requestKey` chống tạo trùng; retention nháp đã hết hạn | **Một phần backend**: đã hiểu ngày kết thúc dạng ngày/tháng/năm; chưa hiểu câu phức tạp/khoảng tương đối, chưa có UI; retention nháp có thể bật nhưng mặc định tắt |
+| T-15 trợ lý hành động | `assistant-actions.spec.ts`, `assistant-draft-parser.spec.ts`: nháp không ghi, confirm một lần, lặp không nhân đôi, hết hạn/hủy/digest sai, quyền owner/caregiver/ngoài; parser câu đơn giản; sửa nháp trước confirm; danh sách nháp còn hạn; `requestKey` chống tạo trùng; retention nháp đã hết hạn | **Một phần backend + web lịch nhắc, cập nhật 25/11/2026**: đã hiểu ngày kết thúc và “trong N ngày/tuần”, sửa thứ theo ISO; có test web + kiểm browser thật cho lịch nhắc trên màn chính sau khi người dùng duyệt; planner nhiều lượt có DEV preview, 62 backend/16 web/6 smoke DeepSeek và kiểm browser (xem báo cáo trên), chờ duyệt; command tự tạo nhóm lịch ngày 26/11 có 57 backend/42 web/8 phép kiểm DeepSeek và browser tạo/reload/gỡ theo báo cáo trên, UI chờ duyệt; chưa có E2E tự động riêng hoặc độ chính xác ngữ nghĩa rộng; retention nháp có thể bật nhưng mặc định tắt |
 
 ## Ma trận yêu cầu và bằng chứng
 
