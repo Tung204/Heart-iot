@@ -4,7 +4,7 @@
 
 ## Bằng chứng ngày 28/12/2026 — giao diện v19
 
-API 560/560, web 476/476, E2E 87/87 trên ba trình duyệt. Phạm vi, số đo trước và sau, phần chưa kiểm nằm trong [báo cáo v19](../reports/qa/v19-giao-dien.md).
+API 560/560, web 476/476, E2E 93/93 trên ba trình duyệt. Phạm vi, số đo trước và sau, phần chưa kiểm nằm trong [báo cáo v19](../reports/qa/v19-giao-dien.md).
 
 ## Bằng chứng ngày 27/12/2026 — hoàn thiện giao diện v18
 

@@ -152,6 +152,15 @@
     flex: 1 1 auto;
   }
 }
+/* Máy rất hẹp bật chữ lớn: biểu tượng nhường bề ngang cho chữ để nút Gọi không bị thanh dưới che. */
+@media (max-width: 360px) {
+  html[data-text-size='large'] .today-signal--alert .today-signal__icon {
+    display: none;
+  }
+  html[data-text-size='large'] .today-signal--alert .today-signal__body {
+    grid-column: 1 / -1;
+  }
+}
 
 /* ---------- Lưới ----------
    Hàng một: nhịp tim (chính) và việc cần làm. Hàng hai: các khung nhỏ bằng nhau.

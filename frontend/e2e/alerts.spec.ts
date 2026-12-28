@@ -263,9 +263,20 @@ test('chạm đúp “Đã làm” chỉ đánh dấu một việc và không t�
   expect(writes).toBe(2);
 });
 
-test('máy nhỏ: nút Gọi nằm trong màn đầu, không bị thanh dưới che', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 553 });
+for (const phone of [
+  { name: 'máy nhỏ', width: 375, height: 553, large: false },
+  { name: 'máy vừa bật chữ lớn', width: 390, height: 664, large: true },
+  { name: 'máy rất nhỏ bật chữ lớn', width: 320, height: 568, large: true },
+]) {
+test(`${phone.name}: nút Gọi nằm trong màn đầu, không bị thanh dưới che`, async ({ page }) => {
+  await page.setViewportSize({ width: phone.width, height: phone.height });
   await mockApi(page);
+  // Chữ lớn: đo lúc bình thường, không có dải "Mất kết nối" do luồng sự kiện giả bị đóng.
+  await page.addInitScript((large) => {
+    if (!large) return;
+    localStorage.setItem('an:text-size', 'large');
+    Reflect.deleteProperty(window, 'EventSource');
+  }, phone.large);
   await page.route(`**/api/v1/subjects/${SUBJECT.id}/emergency-contacts`, (route) =>
     route.fulfill({
       json: {
@@ -291,5 +302,10 @@ test('máy nhỏ: nút Gọi nằm trong màn đầu, không bị thanh dưới 
     const nav = (await page.locator('.shell__bottomnav').boundingBox())!;
     const box = (await call.boundingBox())!;
     expect(box.y + box.height, path).toBeLessThanOrEqual(nav.y);
+    const iconTops = await page
+      .locator('.shell__bottomnav .shell__nav-icon')
+      .evaluateAll((icons) => icons.map((icon) => Math.round(icon.getBoundingClientRect().top)));
+    expect(new Set(iconTops).size, `${path}: biểu tượng thanh dưới thẳng hàng`).toBe(1);
   }
 });
+}

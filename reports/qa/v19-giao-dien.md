@@ -68,7 +68,9 @@ Xem 22 màn ở 390 và 1366 px, thử thao tác trên trình duyệt thật v�
 | Vấn đề | Trước | Sau |
 |---|---|---|
 | Nút Gọi ở chi tiết cảnh báo | Bị thanh dưới che trên iPhone 13; trên iPhone SE chữ lớn khuất 394 px | Ngay dưới tiêu đề, thấy được trên cả 14 trường hợp |
-| Nút Gọi ở danh sách cảnh báo | Khuất trên máy nhỏ bật chữ lớn | Thấy được ở 13/14; iPhone SE 2016 chữ lớn còn khuất 39 px, phải cuộn nhẹ |
+| Nút Gọi ở danh sách cảnh báo | Khuất trên máy nhỏ bật chữ lớn | Thấy được, nút giãn đầy hàng; máy 320 px chữ lớn ẩn dòng tiêu đề “Cảnh báo” đã có ở thanh dưới |
+| Nút Gọi ở Hôm nay, ca từ hôm trước | Máy 320 px chữ lớn khuất 28 px vì câu có thêm ngày; lượt đo 14 trường hợp trước đó bỏ sót | Bỏ biểu tượng “!” trên máy 320 px chữ lớn, nút hiện trọn |
+| Biểu tượng thanh dưới | Bật chữ lớn thì “Gia đình” lệch thấp hơn các mục khác | Thẳng hàng |
 | Thuốc buổi tối bị quên | Biến mất lúc nửa đêm, chưa từng báo quá giờ | Khung “Tối qua chưa đánh dấu” tới trưa hôm sau |
 
 Lỗi nhỏ đã sửa: viền xanh quanh trang khi đổi trang, nút quay lại luôn ở đầu trang, “xoá/huỷ” thống nhất thành “xóa/hủy” trong Lịch nhắc, bỏ khung “Báo trên máy này” khi không có gì để bấm.
@@ -112,7 +114,7 @@ Máy chủ chặn trước khi gọi AI và kiểm lại lịch AI trả về, g
 
 ## Kiểm chứng
 
-- API **560/560**, web **476/476**, E2E **87/87** trên Chromium, Firefox, WebKit. Typecheck, build, đối chiếu OpenAPI đạt.
+- API **560/560**, web **476/476**, E2E **93/93** trên Chromium, Firefox, WebKit. Typecheck, build, đối chiếu OpenAPI đạt.
 - Bộ test đổi theo bố cục mới. Hai tệp test của màn đã bỏ được thay bằng test cho ô số, Từng ngày, Nếu chưa ai nhận và tình trạng hệ thống.
 - Chromium: 30 màn × 1366, 390, 320 px và 360 px chữ lớn (120 lượt) không có lỗi tràn ngang, tương phản, nút thấp hay chữ cắt trong phạm vi đo. Ở 1024 px chữ lớn, bảng từng lần đo, bảng người dùng và Nhật ký cuộn trong khung.
 - Firefox và WebKit: đợt một 120 lượt; đợt hai đo lại các màn vừa đổi, 42 lượt. Không có lỗi đo được.

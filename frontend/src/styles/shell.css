@@ -208,7 +208,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* Canh từ trên: nhãn một dòng và hai dòng vẫn thẳng hàng biểu tượng. */
+  justify-content: flex-start;
   gap: var(--space-1);
   min-width: 0;
   min-height: var(--shell-bottomnav-height);
