@@ -1,7 +1,9 @@
 import { eq } from 'drizzle-orm';
 import { ENV, type AppEnv } from '../src/config/env';
 import { DB, type AppDb } from '../src/database/database';
-import { notificationPreferences, pushSubscriptions } from '../src/database/schema';
+import { notificationPreferences, pushSubscriptions, sessions } from '../src/database/schema';
+import { listPushRecipientIds } from '../src/notifications/push-recipients';
+import { PUSH_TRANSPORT, PushTransportError, type PushTransport } from '../src/notifications/push-transport';
 import { NotificationsModule } from '../src/notifications/notifications.module';
 import {
   createModuleTestApp,
@@ -113,6 +115,60 @@ describe('Tuỳ chọn thông báo và subscription Web Push', () => {
       (await owner.agent.delete(`/api/v1/me/push-subscriptions/${added.body.id}`)).status,
     ).toBe(204);
     expect((await db.select().from(pushSubscriptions)).length).toBe(0);
+  });
+
+  it('đăng xuất là máy đó ngừng nhận; người khác đăng nhập cùng trình duyệt bật lại được', async () => {
+    const first = await registerUser(ctx.app, { displayName: 'Người dùng trước' });
+    const second = await registerUser(ctx.app, { displayName: 'Người dùng sau' });
+    const input = { ...SUBSCRIPTION, endpoint: 'https://push.example.test/send/shared-browser' };
+    const firstId = first.session.user.id;
+    await first.agent.put('/api/v1/me/notification-preferences').send({ webPush: true });
+    expect((await first.agent.post('/api/v1/me/push-subscriptions').send(input)).status).toBe(201);
+    expect([...(await listPushRecipientIds(db, [firstId]))]).toEqual([firstId]);
+    expect((await second.agent.post('/api/v1/me/push-subscriptions').send(input)).status).toBe(409);
+
+    // Phiên chỉ hết hạn vì lâu không mở ứng dụng: vẫn phải nhận cảnh báo.
+    await db.update(sessions).set({ expiresAt: new Date(0) }).where(eq(sessions.userId, firstId));
+    expect((await listPushRecipientIds(db, [firstId])).size).toBe(1);
+
+    // Phiên bị thu hồi (đăng xuất, mất máy): ngừng ngay.
+    await db.update(sessions).set({ revokedAt: new Date() }).where(eq(sessions.userId, firstId));
+    expect((await listPushRecipientIds(db, [firstId])).size).toBe(0);
+    expect((await second.agent.post('/api/v1/me/push-subscriptions').send(input)).status).toBe(201);
+    const rows = await db
+      .select()
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.endpoint, input.endpoint));
+    expect(rows.map((row) => row.userId)).toEqual([second.session.user.id]);
+  });
+
+  it('gửi thử: đúng máy của mình, máy đã gỡ quyền thì xóa, có giới hạn tần suất', async () => {
+    const user = await registerUser(ctx.app, { displayName: 'Người gửi thử' });
+    const push = ctx.app.get<PushTransport>(PUSH_TRANSPORT);
+    const send = jest.spyOn(push, 'send').mockResolvedValue(undefined);
+    const add = (name: string) =>
+      user.agent
+        .post('/api/v1/me/push-subscriptions')
+        .send({ ...SUBSCRIPTION, endpoint: `https://push.example.test/send/${name}` });
+    const kept = (await add('kept')).body.id as string;
+    const gone = (await add('gone')).body.id as string;
+    const test = (agent: TestUser['agent'], id: string) =>
+      agent.post(`/api/v1/me/push-subscriptions/${id}/test`);
+
+    expect((await test(other.agent, kept)).status).toBe(404);
+    expect(send).not.toHaveBeenCalled();
+    expect((await test(user.agent, kept)).body).toEqual({ status: 'sent' });
+    expect(send.mock.calls[0]![0].endpoint).toBe('https://push.example.test/send/kept');
+
+    send.mockRejectedValueOnce(new PushTransportError({ statusCode: 410 }));
+    expect((await test(user.agent, gone)).body).toEqual({ status: 'gone' });
+    expect((await test(user.agent, gone)).status).toBe(404);
+    send.mockRejectedValueOnce(new PushTransportError({ statusCode: 503 }));
+    expect((await test(user.agent, kept)).body).toEqual({ status: 'failed' });
+
+    for (let index = 0; index < 2; index += 1) await test(user.agent, kept);
+    expect((await test(user.agent, kept)).status).toBe(429);
+    send.mockRestore();
   });
 
   it('từ chối payload sai: inApp không tắt được, endpoint HTTP, khóa không phải base64url', async () => {

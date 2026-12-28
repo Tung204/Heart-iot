@@ -9,6 +9,7 @@ import { AuthController } from '../src/auth/auth.controller';
 import { StudioController } from '../src/studio/studio.controller';
 import { AssistantController } from '../src/assistant/assistant.controller';
 import { CareController } from '../src/care/care.controller';
+import { PermissionRequestsController } from '../src/care/permission-requests.controller';
 import { CareRulesController } from '../src/care-rules/care-rules.controller';
 import { AdminDevicesController, SubjectDevicesController } from '../src/devices/devices.controller';
 import { EmergencyContactsController } from '../src/emergency-contacts/emergency-contacts.controller';
@@ -82,7 +83,7 @@ for (const [path, item] of Object.entries(spec.paths)) {
 }
 
 describe('OpenAPI một phần — khớp route controller', () => {
-  it('phủ đúng toàn bộ route của hai mươi mốt controller đang phủ, không thừa/thiếu', () => {
+  it('phủ đúng toàn bộ route của hai mươi hai controller đang phủ, không thừa/thiếu', () => {
     const controllerRoutes = [
       ...routesOf(AdminController),
       ...routesOf(AdminDevicesController),
@@ -93,6 +94,7 @@ describe('OpenAPI một phần — khớp route controller', () => {
       ...routesOf(IncidentsController),
       ...routesOf(SubjectDevicesController),
       ...routesOf(CareController),
+      ...routesOf(PermissionRequestsController),
       ...routesOf(RemindersController),
       ...routesOf(EmergencyContactsController),
       ...routesOf(MaintenanceController),

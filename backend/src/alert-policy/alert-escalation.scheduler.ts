@@ -1,9 +1,10 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { and, asc, eq, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import {
   alertEscalationConfigSchema,
   type AlertEscalationConfig,
 } from '@heart-iot/contracts/alert-policy';
+import { INCIDENT_AWAITING_STATES, isAwaitingIncidentState } from '@heart-iot/contracts';
 import { DB, type AppDb } from '../database/database';
 import {
   auditLogs,
@@ -31,13 +32,17 @@ export type AlertEscalationResult = {
   failed: number;
 };
 
-/** Bậc cao nhất đã tới hạn; 0 nghĩa là chưa tới mốc nào. */
+/**
+ * Bậc cao nhất đã tới hạn; 0 nghĩa là chưa tới mốc nào. Tính từ lúc máy chủ biết
+ * (`since`), không từ giờ ngã: tin gửi muộn 2 giờ vì mất mạng thì người thân cũng
+ * chỉ vừa được báo, chưa phải "đã 2 giờ không ai xác nhận".
+ */
 export function escalationLevelAt(
-  detectedAt: Date,
+  since: Date,
   now: Date,
   steps: ReadonlyArray<{ afterMinutes: number }>,
 ): number {
-  const elapsedMinutes = Math.floor((now.getTime() - detectedAt.getTime()) / 60_000);
+  const elapsedMinutes = Math.floor((now.getTime() - since.getTime()) / 60_000);
   let level = 0;
   for (let index = 0; index < steps.length; index += 1) {
     if (elapsedMinutes >= steps[index]!.afterMinutes) level = index + 1;
@@ -53,7 +58,7 @@ type PolicyWithSubject = {
 /**
  * V10a — leo thang cảnh báo trong ứng dụng.
  *
- * Chỉ incident `open` (D8 đề xuất, chưa chốt cho `suspected`). Mỗi bậc ghi
+ * Chỉ incident chưa ai nhận (`open`, `unconfirmed`). Mỗi bậc ghi
  * outbox `escalation` với dedupeKey theo incident/bậc/người nhận; worker
  * thông báo kiểm lại quyền và bỏ qua nếu cảnh báo đã được xác nhận/đóng.
  * Chạy một tiến trình; `job_runs.run_key` chỉ chống lặp cùng phút.
@@ -192,22 +197,22 @@ export class AlertEscalationScheduler implements OnModuleInit, OnModuleDestroy {
     const openIncidents = await this.db
       .select({
         id: incidents.id,
-        detectedAt: incidents.detectedAt,
+        createdAt: incidents.createdAt,
         lastRevision: incidents.lastRevision,
       })
       .from(incidents)
       .where(
         and(
           eq(incidents.subjectId, subject.id),
-          eq(incidents.state, 'open'),
-          lte(incidents.detectedAt, cutoff),
+          inArray(incidents.state, [...INCIDENT_AWAITING_STATES]),
+          lte(incidents.createdAt, cutoff),
         ),
       )
-      .orderBy(asc(incidents.detectedAt))
+      .orderBy(asc(incidents.createdAt))
       .limit(100);
 
     for (const incident of openIncidents) {
-      const level = escalationLevelAt(incident.detectedAt, now, config.steps);
+      const level = escalationLevelAt(incident.createdAt, now, config.steps);
       if (level === 0) continue;
       result.incidents += 1;
       const created = await this.processIncident(
@@ -241,7 +246,7 @@ export class AlertEscalationScheduler implements OnModuleInit, OnModuleDestroy {
         .for('update')
         .limit(1);
       const incident = incidentRows[0];
-      if (!incident || incident.state !== 'open') return 0;
+      if (!incident || !isAwaitingIncidentState(incident.state)) return 0;
 
       const recipients = await listAlertRecipients(tx, subjectId);
       if (recipients.length === 0) {

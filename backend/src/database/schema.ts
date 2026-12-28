@@ -16,6 +16,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { CarePermissions } from '@heart-iot/contracts';
+import type { PermissionAsk } from '@heart-iot/contracts/care';
 import type { CareRuleConfig } from '@heart-iot/contracts/care-rules';
 import type { AlertEscalationConfig } from '@heart-iot/contracts/alert-policy';
 import type { DeviceStatus } from '@heart-iot/contracts/telemetry';
@@ -216,6 +217,32 @@ export const invitations = pgTable(
   (table) => [
     uniqueIndex('invitations_token_hash_uq').on(table.tokenHash),
     index('invitations_subject_idx').on(table.subjectId, table.expiresAt),
+  ],
+);
+
+/** Người thân xin thêm quyền; quyền thật nằm ở `care_links` và chỉ chủ hồ sơ đổi được. */
+export const permissionRequests = pgTable(
+  'permission_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    careLinkId: uuid('care_link_id')
+      .notNull()
+      .references(() => careLinks.id, { onDelete: 'cascade' }),
+    ask: jsonb('ask').$type<PermissionAsk>().notNull(),
+    note: text('note'),
+    status: text('status').notNull().default('pending'),
+    createdAt: createdAt(),
+    decidedAt: happenedAt('decided_at'),
+  },
+  (table) => [
+    uniqueIndex('permission_requests_pending_uq')
+      .on(table.careLinkId)
+      .where(sql`status = 'pending'`),
+    index('permission_requests_link_idx').on(table.careLinkId, table.createdAt),
+    check(
+      'permission_requests_status_chk',
+      sql`${table.status} in ('pending', 'approved', 'declined', 'withdrawn')`,
+    ),
   ],
 );
 
@@ -434,7 +461,7 @@ export const notificationOutbox = pgTable(
     index('notification_outbox_retention_idx').on(table.status, table.createdAt),
     check(
       'notification_outbox_kind_chk',
-      sql`${table.kind} in ('alert', 'update', 'escalation', 'care_digest', 'care_rule')`,
+      sql`${table.kind} in ('alert', 'update', 'escalation', 'care_digest', 'care_rule', 'sharing')`,
     ),
     check('notification_outbox_channel_chk', sql`${table.channel} in ('in_app', 'web_push')`),
   ],
@@ -461,6 +488,11 @@ export const pushSubscriptions = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    /**
+     * Phiên đăng nhập đã bật thông báo. Phiên bị thu hồi (đăng xuất, mất máy) thì máy
+     * đó ngừng nhận ngay; phiên chỉ hết hạn vì lâu không mở thì vẫn nhận cảnh báo.
+     */
+    sessionId: uuid('session_id').references(() => sessions.id, { onDelete: 'set null' }),
     endpoint: text('endpoint').notNull(),
     p256dh: text('p256dh').notNull(),
     auth: text('auth').notNull(),
@@ -667,6 +699,22 @@ export const assistantDrafts = pgTable(
   ],
 );
 
+/** Receipt giữ idempotency; không lưu raw hội thoại. Không purge riêng khỏi lịch. */
+export const assistantCommands = pgTable('assistant_commands', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  actorUserId: uuid('actor_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  subjectId: uuid('subject_id').notNull().references(() => subjects.id, { onDelete: 'cascade' }),
+  requestKey: uuid('request_key').notNull(),
+  fingerprint: text('fingerprint').notNull(),
+  leaseId: uuid('lease_id').notNull(),
+  leaseUntil: timestamp('lease_until', { withTimezone: true }).notNull(),
+  result: jsonb('result'),
+  createdAt: createdAt(),
+}, (table) => [
+  uniqueIndex('assistant_commands_actor_key_uq').on(table.actorUserId, table.requestKey),
+  index('assistant_commands_subject_idx').on(table.subjectId, table.createdAt),
+]);
+
 export const maintenanceTasks = pgTable(
   'maintenance_tasks',
   {
@@ -723,7 +771,7 @@ export const subjectRules = pgTable(
     index('subject_rules_kind_idx').on(table.kind, table.active),
     check(
       'subject_rules_kind_chk',
-      sql`${table.kind} in ('inactivity', 'care_digest', 'alert_escalation')`,
+      sql`${table.kind} in ('inactivity', 'care_digest', 'care_digest_weekly', 'alert_escalation')`,
     ),
   ],
 );
@@ -779,6 +827,8 @@ export const careReminders = pgTable(
     active: boolean('active').notNull().default(true),
     /** Lưu trữ mềm: ẩn khỏi danh sách/hôm nay nhưng giữ lịch sử đánh dấu. */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /** Tăng ở mọi sửa/đánh dấu để undo không đè thay đổi sau khi tạo. */
+    revision: integer('revision').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -805,6 +855,12 @@ export const careReminderPeriods = pgTable(
       .references(() => careReminders.id, { onDelete: 'cascade' }),
     activeFrom: date('active_from', { mode: 'string' }).notNull(),
     activeTo: date('active_to', { mode: 'string' }),
+    /**
+     * Giờ/thứ có hiệu lực trong khoảng này. Sửa lịch mở khoảng mới thay vì viết lại
+     * quá khứ. `null` chỉ còn ở dữ liệu cũ, khi đó dùng lịch hiện tại.
+     */
+    times: jsonb('times').$type<string[]>(),
+    weekdays: jsonb('weekdays').$type<number[]>(),
     createdAt: createdAt(),
   },
   (table) => [

@@ -1,6 +1,7 @@
 import { isSyntheticDataSource, type IncidentState } from '@heart-iot/contracts';
 import type { DailyInsight, InsightsResponse } from '@heart-iot/contracts/insights';
 import type { TelemetryRow } from '../database/schema';
+import { countSteps, type StepTotal } from './steps';
 import { isValidTimezone, zonedDayToUtcRange } from './time-utils';
 
 /**
@@ -26,20 +27,8 @@ export type InsightIncidentRow = { detectedAt: Date; state: IncidentState };
 /** Chỉ các cột cần cho tổng hợp — tránh kéo toàn bộ payload telemetry. */
 export type InsightTelemetryRow = Pick<
   TelemetryRow,
-  'measuredAt' | 'bootId' | 'metrics' | 'quality' | 'source'
+  'measuredAt' | 'assignmentId' | 'bootId' | 'uptimeMs' | 'metrics' | 'quality' | 'source'
 >;
-
-export type DailyStepsAggregate = DailyInsight['steps'] & {
-  /** Có mẫu bước dùng được trong ngày (motion quality không phải sensor_error). */
-  observed: boolean;
-  /** Counter giảm trong cùng boot — nghi reset. */
-  reset: boolean;
-  /** Khoảng mất mẫu dài hơn ngưỡng — không dồn toàn bộ chênh lệch vào ngày nhận. */
-  gap: boolean;
-};
-
-/** Số khoảng heartbeat liên tiếp tối đa còn coi là đủ tin cậy để cộng delta bước. */
-export const STEPS_GAP_INTERVALS = 4;
 
 const MAX_NOTES = 3;
 
@@ -147,77 +136,30 @@ export function insightHeartRate(rows: InsightTelemetryRow[]): DailyInsight['hea
   };
 }
 
-/**
- * Bước theo delta `steps_since_boot` trong từng boot, gán cho ngày địa phương
- * của mẫu mới hơn. Không đủ tin cậy thì `partial`:
- * - counter giảm trong cùng boot (reset),
- * - khoảng mất mẫu dài hơn `STEPS_GAP_INTERVALS` nhịp tim (không dồn cả đoạn),
- * - chỉ có một mốc của boot trong ngày (không suy ra delta dương).
- * Không có mẫu tin cậy (hoặc motion sensor_error) → `unavailable`.
- */
-export function aggregateStepsByWindow(
+/** Bước theo ngày, dùng quy tắc chung ở `steps.ts`. Khóa là ngày địa phương. */
+export function stepsByDay(
   windows: InsightDayWindow[],
   rows: InsightTelemetryRow[],
-  intervalSeconds: number,
-): Map<string, DailyStepsAggregate> {
-  type Accumulator = {
-    total: number;
-    observed: boolean;
-    reset: boolean;
-    gap: boolean;
-    positive: boolean;
-  };
-  const accumulators = new Map<string, Accumulator>();
-  const lastByBoot = new Map<string, { steps: number; measuredAt: Date }>();
-  const gapMs = intervalSeconds * STEPS_GAP_INTERVALS * 1000;
-
-  for (const row of rows) {
-    if (!row.measuredAt) continue;
-    // Lỗi cảm biến chuyển động không được hiểu thành "ít vận động".
-    if (row.quality.motion === 'sensor_error') continue;
-    const window = findInsightWindow(windows, row.measuredAt);
-    if (!window) continue;
-    const accumulator =
-      accumulators.get(window.date) ??
-      ({ total: 0, observed: false, reset: false, gap: false, positive: false } as Accumulator);
-    accumulator.observed = true;
-    accumulators.set(window.date, accumulator);
-
-    const previous = lastByBoot.get(row.bootId);
-    if (previous) {
-      const elapsedMs = row.measuredAt.getTime() - previous.measuredAt.getTime();
-      const delta = row.metrics.steps_since_boot - previous.steps;
-      if (elapsedMs > gapMs) {
-        // Mất mẫu dài: bỏ đoạn chênh lệch thay vì cộng toàn bộ vào ngày nhận mẫu.
-        accumulator.gap = true;
-      } else if (delta < 0) {
-        accumulator.reset = true;
-      } else if (delta > 0) {
-        accumulator.total += delta;
-        accumulator.positive = true;
-      }
-    }
-    lastByBoot.set(row.bootId, {
-      steps: row.metrics.steps_since_boot,
-      measuredAt: row.measuredAt,
-    });
-  }
-
-  const result = new Map<string, DailyStepsAggregate>();
-  for (const [date, accumulator] of accumulators) {
-    result.set(date, {
-      total: accumulator.total,
-      completeness:
-        accumulator.reset || accumulator.gap || !accumulator.positive ? 'partial' : 'complete',
-      observed: accumulator.observed,
-      reset: accumulator.reset,
-      gap: accumulator.gap,
-    });
-  }
-  return result;
+  options: {
+    from: Date;
+    now: Date;
+    intervalSeconds: number;
+    assignmentStartedAt: ReadonlyMap<string, Date>;
+  },
+): Map<string, StepTotal> {
+  // Kẹp theo quyền xem và hiện tại: ngày cắt giữa chừng không bị coi là "thiếu cả buổi".
+  const buckets = windows
+    .map((window) => ({
+      key: window.date,
+      from: new Date(Math.max(window.from.getTime(), options.from.getTime())),
+      to: new Date(Math.min(window.to.getTime(), options.now.getTime() + 1)),
+    }))
+    .filter((bucket) => bucket.from.getTime() < bucket.to.getTime());
+  const totals = countSteps(buckets, rows, options);
+  return new Map(buckets.map((bucket, index) => [bucket.key, totals[index]!]));
 }
 
-function emptyDay(date: string): DailyInsight {
+function emptyDay(date: string, alertsShared: boolean): DailyInsight {
   return {
     date,
     hasData: false,
@@ -225,7 +167,7 @@ function emptyDay(date: string): DailyInsight {
     heartRate: null,
     steps: { total: 0, completeness: 'unavailable' },
     coverage: { percent: 0, observedCount: 0, expectedCount: 0 },
-    incidents: { total: 0, resolved: 0 },
+    incidents: alertsShared ? { total: 0, resolved: 0 } : null,
   };
 }
 
@@ -233,11 +175,12 @@ export type InsightBuildInput = {
   windows: InsightDayWindow[];
   /** Mẫu đã lọc `measured_at` khác null, đã cắt theo quyền, sắp xếp cũ→mới. */
   telemetryRows: InsightTelemetryRow[];
-  /** Incident đã cắt theo quyền, bất kể trạng thái. */
-  incidentRows: InsightIncidentRow[];
+  /** Incident đã cắt theo mốc chia sẻ; null khi người xem không được chia sẻ cảnh báo. */
+  incidentRows: InsightIncidentRow[] | null;
   effectiveFrom: Date;
   now: Date;
   intervalSeconds: number;
+  assignmentStartedAt: ReadonlyMap<string, Date>;
 };
 
 /**
@@ -260,12 +203,19 @@ export function buildDailyInsights(input: InsightBuildInput): DailyInsight[] {
     list.push(row);
     rowsByDate.set(window.date, list);
   }
-  const stepsByDate = aggregateStepsByWindow(windows, boundedRows, intervalSeconds);
+  const stepsByDate = stepsByDay(windows, boundedRows, {
+    from: effectiveFrom,
+    now,
+    intervalSeconds,
+    assignmentStartedAt: input.assignmentStartedAt,
+  });
 
   return windows.map((window) => {
     const windowFrom = new Date(Math.max(window.from.getTime(), effectiveFrom.getTime()));
     const windowTo = new Date(Math.min(window.to.getTime(), now.getTime()));
-    if (windowTo.getTime() <= windowFrom.getTime()) return emptyDay(window.date);
+    if (windowTo.getTime() <= windowFrom.getTime()) {
+      return emptyDay(window.date, incidentRows !== null);
+    }
 
     const rows = (rowsByDate.get(window.date) ?? []).filter((row) => {
       const measuredAt = row.measuredAt;
@@ -276,10 +226,11 @@ export function buildDailyInsights(input: InsightBuildInput): DailyInsight[] {
       );
     });
     const steps = stepsByDate.get(window.date);
-    const dayIncidents = incidentRows.filter((incident) => {
-      const time = incident.detectedAt.getTime();
-      return time >= windowFrom.getTime() && time <= windowTo.getTime();
-    });
+    const dayIncidents =
+      incidentRows?.filter((incident) => {
+        const time = incident.detectedAt.getTime();
+        return time >= windowFrom.getTime() && time <= windowTo.getTime();
+      }) ?? null;
 
     return {
       date: window.date,
@@ -290,7 +241,7 @@ export function buildDailyInsights(input: InsightBuildInput): DailyInsight[] {
         ? { total: steps.total, completeness: steps.completeness }
         : { total: 0, completeness: 'unavailable' },
       coverage: coverageCounts(windowFrom, windowTo, intervalSeconds, rows.length),
-      incidents: {
+      incidents: dayIncidents && {
         total: dayIncidents.length,
         resolved: dayIncidents.filter((incident) => incident.state === 'resolved').length,
       },
@@ -305,6 +256,7 @@ export function summarizeInsights(days: DailyInsight[]): InsightsResponse['summa
   let totalSteps = 0;
   let coverageSum = 0;
   let coverageDays = 0;
+  const alertsShared = days.every((day) => day.incidents !== null);
   let incidentsTotal = 0;
   let incidentsResolved = 0;
   let syntheticDays = 0;
@@ -321,8 +273,8 @@ export function summarizeInsights(days: DailyInsight[]): InsightsResponse['summa
       coverageSum += day.coverage.percent;
       coverageDays += 1;
     }
-    incidentsTotal += day.incidents.total;
-    incidentsResolved += day.incidents.resolved;
+    incidentsTotal += day.incidents?.total ?? 0;
+    incidentsResolved += day.incidents?.resolved ?? 0;
   }
 
   return {
@@ -330,8 +282,8 @@ export function summarizeInsights(days: DailyInsight[]): InsightsResponse['summa
     avgHeartRate: validSamples > 0 ? round1(weightedHeartRate / validSamples) : null,
     totalSteps,
     avgCoveragePercent: coverageDays > 0 ? round1(coverageSum / coverageDays) : 0,
-    incidentsTotal,
-    incidentsResolved,
+    incidentsTotal: alertsShared ? incidentsTotal : null,
+    incidentsResolved: alertsShared ? incidentsResolved : null,
     syntheticDays,
   };
 }
@@ -345,23 +297,23 @@ export function buildInsightNotes(
   const missingDays = days.length - summary.dataDays;
   if (missingDays > 0) {
     notes.push(
-      `Có ${missingDays}/${days.length} ngày không có mẫu đo; các ngày đó hiển thị "—" thay vì số 0.`,
+      `${missingDays}/${days.length} ngày không có số đo.`,
     );
   }
   if (summary.syntheticDays > 0) {
-    notes.push(`Có ${summary.syntheticDays} ngày chứa dữ liệu mô phỏng; chỉ dùng để kiểm thử.`);
+    notes.push(`${summary.syntheticDays} ngày là dữ liệu mô phỏng.`);
   }
   const partialStepDays = days.filter((day) => day.steps.completeness === 'partial').length;
   if (partialStepDays > 0 && notes.length < MAX_NOTES) {
     notes.push(
-      `Số bước của ${partialStepDays} ngày là ước tính một phần do thiếu mốc thời gian hoặc counter bị đặt lại.`,
+      `${partialStepDays} ngày đếm thiếu bước vì vòng đeo tắt hoặc mất kết nối.`,
     );
   }
   const daysWithoutValidHeartRate = days.filter(
     (day) => day.hasData && day.heartRate === null,
   ).length;
   if (daysWithoutValidHeartRate > 0 && notes.length < MAX_NOTES) {
-    notes.push(`Có ${daysWithoutValidHeartRate} ngày có mẫu đo nhưng không có nhịp tim hợp lệ.`);
+    notes.push(`${daysWithoutValidHeartRate} ngày có đeo nhưng không đo được nhịp tim.`);
   }
   return notes.slice(0, MAX_NOTES);
 }

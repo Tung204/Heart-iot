@@ -1,7 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, gte, inArray, isNotNull, lte } from 'drizzle-orm';
 import {
-  INCIDENT_OPEN_STATES,
+  INCIDENT_ACTIVE_STATES,
+  REPORTED_INCIDENT_STATES,
+  isFalseAlarmOutcome,
   isSyntheticDataSource,
   type UserSummary,
 } from '@heart-iot/contracts';
@@ -28,15 +30,15 @@ import { AppError } from '../common/app-error';
 import { addDays, daysBetweenInclusive, formatDateVi } from '../common/local-date';
 import { PolicyService } from '../policy/policy.service';
 import {
-  aggregateStepsByWindow,
   findInsightWindow,
   insightHeartRate,
   localDateKey,
-  type DailyStepsAggregate,
+  stepsByDay,
   type InsightDayWindow,
   type InsightTelemetryRow,
 } from '../measurements/insights';
 import { isValidTimezone, zonedDayToUtcRange } from '../measurements/time-utils';
+import type { StepTotal } from '../measurements/steps';
 
 /**
  * Phiếu đi khám 1 trang (FR-16) + điểm chú ý (FR-22).
@@ -74,6 +76,7 @@ export class VisitReportService {
       subjectId,
       null,
     );
+    const canReceiveAlerts = this.access.canReceiveAlerts(access);
     const timezone = access.subject.timezone;
     const today = localDateKey(now, timezone);
 
@@ -90,7 +93,10 @@ export class VisitReportService {
     const queryStart = new Date(Math.max(firstWindow.from.getTime(), effectiveFrom.getTime()));
     const queryEnd = new Date(Math.min(lastWindow.to.getTime(), now.getTime()));
     const hasWindow = queryStart.getTime() < queryEnd.getTime();
-    const assignmentIds = hasWindow ? await this.assignmentIdsForSubject(subjectId) : [];
+    const assignmentStartedAt = hasWindow
+      ? await this.assignmentsForSubject(subjectId)
+      : new Map<string, Date>();
+    const assignmentIds = [...assignmentStartedAt.keys()];
 
     const [telemetryRows, incidentRows] = await Promise.all([
       assignmentIds.length === 0
@@ -98,7 +104,9 @@ export class VisitReportService {
         : this.db
             .select({
               measuredAt: telemetry.measuredAt,
+              assignmentId: telemetry.assignmentId,
               bootId: telemetry.bootId,
+              uptimeMs: telemetry.uptimeMs,
               metrics: telemetry.metrics,
               quality: telemetry.quality,
               source: telemetry.source,
@@ -114,7 +122,7 @@ export class VisitReportService {
               ),
             )
             .orderBy(asc(telemetry.measuredAt), asc(telemetry.id)),
-      !hasWindow
+      !hasWindow || !canReceiveAlerts
         ? Promise.resolve([])
         : this.db
             .select()
@@ -124,6 +132,8 @@ export class VisitReportService {
                 eq(incidents.subjectId, subjectId),
                 gte(incidents.detectedAt, queryStart),
                 lte(incidents.detectedAt, queryEnd),
+                // Lần người đeo tự hủy không phải là sự cố để đưa bác sĩ đọc.
+                inArray(incidents.state, [...REPORTED_INCIDENT_STATES]),
               ),
             )
             .orderBy(asc(incidents.detectedAt), asc(incidents.id)),
@@ -134,7 +144,12 @@ export class VisitReportService {
       (row): row is InsightTelemetryRow & { measuredAt: Date } => row.measuredAt !== null,
     );
     const policy = await this.policy.getActive();
-    const stepsByDate = aggregateStepsByWindow(windows, rows, policy.value.heartbeatIntervalSeconds);
+    const stepsByDate = stepsByDay(windows, rows, {
+      from: queryStart,
+      now: queryEnd,
+      intervalSeconds: policy.value.heartbeatIntervalSeconds,
+      assignmentStartedAt,
+    });
 
     const rowsByDate = groupByDay(windows, rows);
     const daysWithData = rowsByDate.size;
@@ -144,6 +159,11 @@ export class VisitReportService {
       queryStart,
       queryEnd,
       rows.map((row) => row.measuredAt),
+    );
+    const fallIds = new Set(
+      incidentRows
+        .filter((row) => row.type === 'fall' && !isFalseAlarmOutcome(row.resolutionOutcome))
+        .map((row) => row.id),
     );
     const incidentItems = incidentRows
       .map((row) => ({
@@ -159,15 +179,15 @@ export class VisitReportService {
       daysWithData,
       coveragePercent,
       heartRate: heartRate ? { avg: heartRate.avg, min: heartRate.min, max: heartRate.max } : null,
-      steps: stepsSummary(stepsByDate, days),
+      steps: stepsSummary(stepsByDate),
       gaps,
     };
 
     const incidentsSummary: VisitReportIncidents = {
       total: incidentItems.length,
-      falls: incidentItems.filter((item) => item.type === 'fall').length,
+      falls: fallIds.size,
       sos: incidentItems.filter((item) => item.type === 'sos').length,
-      open: incidentItems.filter((item) => INCIDENT_OPEN_STATES.includes(item.state)).length,
+      open: incidentItems.filter((item) => INCIDENT_ACTIVE_STATES.includes(item.state)).length,
       items: incidentItems,
     };
 
@@ -180,7 +200,8 @@ export class VisitReportService {
       period: { from: period.from, to: period.to, days },
       generatedAt: now.toISOString(),
       summary,
-      incidents: incidentsSummary,
+      // Không được chia sẻ thì nói là không được chia sẻ: "0 lần ngã" là thông tin sai.
+      incidents: canReceiveAlerts ? incidentsSummary : null,
       attentionPoints: buildAttentionPoints({
         timezone,
         periodTo: period.to,
@@ -188,7 +209,7 @@ export class VisitReportService {
         daysWithData,
         coveragePercent,
         gaps,
-        incidents: incidentItems,
+        falls: incidentItems.filter((item) => fallIds.has(item.id)),
         rowsByDate,
         stepsByDate,
       }),
@@ -197,12 +218,12 @@ export class VisitReportService {
     });
   }
 
-  private async assignmentIdsForSubject(subjectId: string): Promise<string[]> {
+  private async assignmentsForSubject(subjectId: string): Promise<Map<string, Date>> {
     const rows = await this.db
-      .select({ id: deviceAssignments.id })
+      .select({ id: deviceAssignments.id, startedAt: deviceAssignments.startedAt })
       .from(deviceAssignments)
       .where(eq(deviceAssignments.subjectId, subjectId));
-    return rows.map((row) => row.id);
+    return new Map(rows.map((row) => [row.id, row.startedAt]));
   }
 }
 
@@ -258,7 +279,17 @@ function buildDayWindows(from: string, to: string, timezone: string): InsightDay
 // Tổng hợp số liệu
 // ---------------------------------------------------------------------------
 
-type DayAggregate = { count: number; min: number | null; max: number | null };
+type DayAggregate = {
+  count: number;
+  min: number | null;
+  max: number | null;
+  /** Từ lần đo đầu tới lần đo cuối trong ngày. */
+  firstAt: number;
+  lastAt: number;
+};
+
+/** Ngày đeo máy ngắn hơn mức này không đem so số bước với ngày khác (chính sách demo). */
+const COMPARABLE_DAY_MS = 8 * 3_600_000;
 
 function groupByDay(
   windows: InsightDayWindow[],
@@ -268,8 +299,17 @@ function groupByDay(
   for (const row of rows) {
     const window = findInsightWindow(windows, row.measuredAt);
     if (!window) continue;
-    const aggregate = result.get(window.date) ?? { count: 0, min: null, max: null };
+    const at = row.measuredAt.getTime();
+    const aggregate = result.get(window.date) ?? {
+      count: 0,
+      min: null,
+      max: null,
+      firstAt: at,
+      lastAt: at,
+    };
     aggregate.count += 1;
+    aggregate.firstAt = Math.min(aggregate.firstAt, at);
+    aggregate.lastAt = Math.max(aggregate.lastAt, at);
     if (row.quality.heart_rate === 'valid' && row.metrics.heart_rate_bpm !== null) {
       const value = row.metrics.heart_rate_bpm;
       aggregate.min = aggregate.min === null ? value : Math.min(aggregate.min, value);
@@ -281,14 +321,12 @@ function groupByDay(
 }
 
 /** `null` khi không có ngày nào có bước dùng được (kể cả cảm biến chuyển động lỗi). */
-function stepsSummary(
-  stepsByDate: Map<string, DailyStepsAggregate>,
-  days: number,
-): VisitReportSummary['steps'] {
+function stepsSummary(stepsByDate: Map<string, StepTotal>): VisitReportSummary['steps'] {
   const observed = [...stepsByDate.values()].filter((day) => day.observed);
   if (observed.length === 0) return null;
   const total = observed.reduce((sum, day) => sum + day.total, 0);
-  return { total, avgPerDay: round1(total / days) };
+  // Chia cho ngày có đo: ngày không đeo máy không phải là ngày đi 0 bước.
+  return { total, avgPerDay: round1(total / observed.length), daysObserved: observed.length };
 }
 
 /**
@@ -336,9 +374,10 @@ type AttentionInput = {
   daysWithData: number;
   coveragePercent: number;
   gaps: VisitReportGap[];
-  incidents: VisitReportIncidentItem[];
+  /** Mới → cũ, đã bỏ các lần được xác nhận là báo nhầm. */
+  falls: VisitReportIncidentItem[];
   rowsByDate: Map<string, DayAggregate>;
-  stepsByDate: Map<string, DailyStepsAggregate>;
+  stepsByDate: Map<string, StepTotal>;
 };
 
 /**
@@ -349,15 +388,15 @@ type AttentionInput = {
 function buildAttentionPoints(input: AttentionInput): VisitReportAttentionPoint[] {
   const points: VisitReportAttentionPoint[] = [];
 
-  // 1. Số lần ngã (ngày gần nhất) — items đã sắp mới → cũ.
-  const falls = input.incidents.filter((item) => item.type === 'fall');
+  // 1. Số lần thiết bị ghi nhận ngã (ngày gần nhất).
+  const { falls } = input;
   const latestFall = falls[0];
   if (latestFall) {
     const date = localDateKey(new Date(latestFall.detectedAt), input.timezone);
     points.push({
       date,
-      label: 'Sự kiện ngã',
-      detail: `Ghi nhận ${falls.length} lần ngã trong kỳ; lần gần nhất ngày ${formatDateVi(date)}.`,
+      label: 'Nghi ngã',
+      detail: `Thiết bị ghi nhận ${falls.length} lần nghi ngã trong kỳ (không tính lần báo nhầm); lần gần nhất ngày ${formatDateVi(date)}.`,
     });
   }
 
@@ -410,8 +449,16 @@ function buildAttentionPoints(input: AttentionInput): VisitReportAttentionPoint[
     }
   }
 
-  // 4. Ngày ít bước nhất trong các ngày có dữ liệu bước.
-  const stepDays = [...input.stepsByDate.entries()].filter(([, day]) => day.observed);
+  // 4. Ngày ít bước nhất, chỉ so các ngày đeo máy đủ lâu: ngày mới đeo lúc tối có 60
+  //    bước không phải là ngày đi ít.
+  const stepDays = [...input.stepsByDate.entries()].filter(([date, day]) => {
+    const measured = input.rowsByDate.get(date);
+    return (
+      day.observed &&
+      measured !== undefined &&
+      measured.lastAt - measured.firstAt >= COMPARABLE_DAY_MS
+    );
+  });
   let fewest: { date: string; total: number } | null = null;
   for (const [date, day] of stepDays) {
     if (
@@ -422,13 +469,13 @@ function buildAttentionPoints(input: AttentionInput): VisitReportAttentionPoint[
       fewest = { date, total: day.total };
     }
   }
-  if (fewest) {
+  if (fewest && stepDays.length > 1) {
     points.push({
       date: fewest.date,
       label: 'Ngày ít bước nhất',
       detail:
-        `Ngày ${formatDateVi(fewest.date)} ghi nhận ${fewest.total} bước — ` +
-        `thấp nhất trong ${stepDays.length} ngày có dữ liệu bước.`,
+        `Ngày ${formatDateVi(fewest.date)} ghi nhận ${fewest.total.toLocaleString('vi-VN')} bước — ` +
+        `thấp nhất trong ${stepDays.length} ngày đeo máy từ 8 giờ trở lên.`,
     });
   }
 

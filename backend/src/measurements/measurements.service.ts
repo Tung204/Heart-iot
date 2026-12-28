@@ -1,11 +1,18 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, gte, gt, inArray, isNotNull, isNull, lte, lt, or, sql } from 'drizzle-orm';
-import { idSchema, isoDateTimeSchema, isSyntheticDataSource } from '@heart-iot/contracts';
+import { and, asc, count, desc, eq, gte, gt, inArray, isNotNull, isNull, lte, lt, max, min, or, sql } from 'drizzle-orm';
+import {
+  REPORTED_INCIDENT_STATES,
+  idSchema,
+  isoDateTimeSchema,
+  isSyntheticDataSource,
+} from '@heart-iot/contracts';
 import type {
   Coverage,
   DailySummary,
   MeasurementGap,
   MeasurementPoint,
+  MeasurementSeriesQuery,
+  MeasurementSeriesResponse,
   MeasurementsResponse,
 } from '@heart-iot/contracts/measurements';
 import type { InsightsQuery, InsightsResponse } from '@heart-iot/contracts/insights';
@@ -27,10 +34,11 @@ import {
   buildInsightNotes,
   coverageCounts,
   summarizeInsights,
-  STEPS_GAP_INTERVALS,
   type InsightIncidentRow,
   type InsightTelemetryRow,
 } from './insights';
+import { computeGaps, gapThresholdMs } from './gaps';
+import { countSteps, stepNotes } from './steps';
 import { zonedDayToUtcRange } from './time-utils';
 
 /**
@@ -49,6 +57,8 @@ import { zonedDayToUtcRange } from './time-utils';
 
 const MAX_WINDOW_MS = 31 * 24 * 3600 * 1000;
 const DEFAULT_WINDOW_MS = 24 * 3600 * 1000;
+
+type SubjectAssignments = { ids: string[]; startedAt: Map<string, Date> };
 
 export const CSV_HEADER = [
   'measured_at',
@@ -81,7 +91,7 @@ export class MeasurementsService {
   async list(
     userId: string,
     subjectId: string,
-    query: { from?: string; to?: string; limit: number; cursor?: string },
+    query: { from?: string; to?: string; limit: number; cursor?: string; order?: 'asc' | 'desc' },
   ): Promise<MeasurementsResponse> {
     const requestedFrom = query.from ? new Date(query.from) : null;
     // Thiếu quyền xem số đo → 403 nghiệp vụ; cửa sổ mặc định kẹp theo mốc chia sẻ
@@ -100,62 +110,126 @@ export class MeasurementsService {
     );
     const policy = await this.policy.getActive();
     const intervalSeconds = policy.value.heartbeatIntervalSeconds;
-    const assignmentIds = await this.assignmentIdsForSubject(subjectId);
+    const { ids: assignmentIds } = await this.assignmentsForSubject(subjectId);
+    const syncedBase = timelineFilter(assignmentIds, windowFrom, coverageTo);
 
-    const syncedBase = and(
-      inArray(telemetry.assignmentId, assignmentIds),
-      eq(telemetry.isQuarantined, false),
-      isNotNull(telemetry.measuredAt),
-      gte(telemetry.measuredAt, windowFrom),
-      lte(telemetry.measuredAt, coverageTo),
-    );
-
+    const newestFirst = query.order === 'desc';
+    const after = newestFirst ? lt : gt;
+    const direction = newestFirst ? desc : asc;
     let pageWhere: ReturnType<typeof and> | undefined = syncedBase;
     if (query.cursor) {
       const cursor = decodeMeasurementCursor(query.cursor);
       pageWhere = and(
         syncedBase,
         or(
-          gt(telemetry.measuredAt, cursor.measuredAt),
-          and(eq(telemetry.measuredAt, cursor.measuredAt), gt(telemetry.id, cursor.id)),
+          after(telemetry.measuredAt, cursor.measuredAt),
+          and(eq(telemetry.measuredAt, cursor.measuredAt), after(telemetry.id, cursor.id)),
         ),
       );
     }
 
-    const [pageRows, windowRows, unsyncedCount] = await Promise.all([
+    const [pageRows, coverage] = await Promise.all([
       this.db
         .select()
         .from(telemetry)
         .where(pageWhere)
-        .orderBy(asc(telemetry.measuredAt), asc(telemetry.id))
+        .orderBy(direction(telemetry.measuredAt), direction(telemetry.id))
         .limit(query.limit + 1),
-      this.db
-        .select({ measuredAt: telemetry.measuredAt })
-        .from(telemetry)
-        .where(syncedBase)
-        .orderBy(asc(telemetry.measuredAt)),
-      this.countUnsyncedInWindow(assignmentIds, windowFrom, coverageTo),
+      this.windowCoverage(assignmentIds, windowFrom, coverageTo, intervalSeconds),
     ]);
 
     const hasMore = pageRows.length > query.limit;
     const items = pageRows.slice(0, query.limit);
     const lastItem = items[items.length - 1];
-    const measuredAts = windowRows
-      .map((row) => row.measuredAt)
-      .filter((value): value is Date => value !== null);
 
     return {
       items: items.map(toMeasurementPoint),
       nextCursor: hasMore && lastItem?.measuredAt
         ? encodeMeasurementCursor(lastItem.measuredAt, lastItem.id)
         : null,
-      coverage: computeCoverage(windowFrom, coverageTo, intervalSeconds, measuredAts.length),
-      gaps: computeGaps(windowFrom, coverageTo, intervalSeconds, measuredAts, unsyncedCount),
-      excludedUnsyncedCount: unsyncedCount,
+      ...coverage,
       nextCursorMeta:
         hasMore && lastItem?.measuredAt
           ? { measuredAt: lastItem.measuredAt.toISOString(), id: lastItem.id }
           : undefined,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // GET /subjects/:id/measurements/series
+  // ---------------------------------------------------------------------------
+
+  /** Gộp ngay trong DB để biểu đồ một ngày hay 30 ngày đều chỉ tải vài trăm điểm. */
+  async series(
+    userId: string,
+    subjectId: string,
+    query: MeasurementSeriesQuery,
+  ): Promise<MeasurementSeriesResponse> {
+    const { effectiveFrom } = await this.access.requireMeasurementsHistory(
+      userId,
+      subjectId,
+      query.from ? new Date(query.from) : undefined,
+    );
+    const { from, to } = resolveWindow(query.from, query.to);
+    const windowFrom = from < effectiveFrom ? effectiveFrom : from;
+    const windowTo = new Date(Math.max(windowFrom.getTime(), Math.min(to.getTime(), Date.now())));
+    const policy = await this.policy.getActive();
+    const intervalSeconds = policy.value.heartbeatIntervalSeconds;
+    // Ô tính trên khoảng người dùng xin, không co theo "bây giờ": trục đứng yên khi tải lại.
+    const bucketSeconds = Math.max(
+      intervalSeconds,
+      Math.ceil((to.getTime() - windowFrom.getTime()) / 1000 / query.points),
+    );
+    const { ids: assignmentIds } = await this.assignmentsForSubject(subjectId);
+    const bucket = sql<number>`floor(extract(epoch from (${telemetry.measuredAt} - ${windowFrom.toISOString()}::timestamptz)) / ${bucketSeconds}::int)::int`;
+    const bpm = sql`(${telemetry.metrics}->>'heart_rate_bpm')::float`;
+
+    const [rows, coverage, simulated] = await Promise.all([
+      this.db
+        .select({
+          bucket,
+          avg: sql<number>`avg(${bpm})::float`,
+          min: sql<number>`min(${bpm})::float`,
+          max: sql<number>`max(${bpm})::float`,
+          samples: sql<number>`count(*)::int`,
+        })
+        .from(telemetry)
+        .where(
+          and(
+            timelineFilter(assignmentIds, windowFrom, windowTo),
+            sql`${telemetry.quality}->>'heart_rate' = 'valid'`,
+            sql`${telemetry.metrics}->>'heart_rate_bpm' is not null`,
+          ),
+        )
+        .groupBy(sql`1`)
+        .orderBy(sql`1`),
+      this.windowCoverage(assignmentIds, windowFrom, windowTo, intervalSeconds),
+      this.db
+        .select({ id: telemetry.id })
+        .from(telemetry)
+        .where(
+          and(
+            timelineFilter(assignmentIds, windowFrom, windowTo),
+            inArray(telemetry.source, ['simulator', 'synthetic']),
+          ),
+        )
+        .limit(1),
+    ]);
+
+    const at = (index: number) =>
+      new Date(Math.min(windowFrom.getTime() + index * bucketSeconds * 1000, to.getTime()));
+    return {
+      bucketSeconds,
+      points: rows.map((row) => ({
+        from: at(row.bucket).toISOString(),
+        to: at(row.bucket + 1).toISOString(),
+        avgBpm: Math.round(row.avg * 10) / 10,
+        minBpm: row.min,
+        maxBpm: row.max,
+        validSamples: row.samples,
+      })),
+      ...coverage,
+      source: simulated.length > 0 ? 'synthetic' : 'device',
     };
   }
 
@@ -174,7 +248,9 @@ export class MeasurementsService {
       userId,
       subjectId,
       undefined,
+      now,
     );
+    const canReceiveAlerts = this.access.canReceiveAlerts(access);
     const { from, to } = zonedDayToUtcRange(date, access.subject.timezone);
     if (from.getTime() > now.getTime()) {
       throw AppError.validation('Ngày yêu cầu nằm trong tương lai.');
@@ -192,7 +268,8 @@ export class MeasurementsService {
 
     const policy = await this.policy.getActive();
     const intervalSeconds = policy.value.heartbeatIntervalSeconds;
-    const assignmentIds = await this.assignmentIdsForSubject(subjectId);
+    const assignments = await this.assignmentsForSubject(subjectId);
+    const assignmentIds = assignments.ids;
 
     const dayRows = await this.db
       .select()
@@ -210,16 +287,20 @@ export class MeasurementsService {
 
     const [unsyncedCount, incidentRows] = await Promise.all([
       this.countUnsyncedInWindow(assignmentIds, windowFrom, coverageTo),
-      this.db
-        .select({ state: incidents.state })
-        .from(incidents)
-        .where(
-          and(
-            eq(incidents.subjectId, subjectId),
-            gte(incidents.detectedAt, from),
-            lt(incidents.detectedAt, to),
-          ),
-        ),
+      canReceiveAlerts
+        ? this.db
+            .select({ state: incidents.state })
+            .from(incidents)
+            .where(
+              and(
+                eq(incidents.subjectId, subjectId),
+                // Cùng cửa sổ với số đo: người thân không đếm được cảnh báo trước mốc chia sẻ.
+                gte(incidents.detectedAt, windowFrom),
+                lt(incidents.detectedAt, to),
+                inArray(incidents.state, [...REPORTED_INCIDENT_STATES]),
+              ),
+            )
+        : Promise.resolve(null),
     ]);
 
     const measuredAts = dayRows
@@ -227,15 +308,19 @@ export class MeasurementsService {
       .filter((value): value is Date => value !== null);
     const lastMeasured = measuredAts.length > 0 ? measuredAts[measuredAts.length - 1] : null;
     const synthetic = dayRows.some((row) => isSyntheticDataSource(row.source));
+    const steps = countSteps([{ key: date, from: windowFrom, to: coverageTo }], dayRows, {
+      intervalSeconds,
+      assignmentStartedAt: assignments.startedAt,
+    })[0]!;
 
     return {
       date,
       timezone: access.subject.timezone,
       heartRate: computeHeartRate(dayRows),
-      steps: computeSteps(dayRows, intervalSeconds),
+      steps: { total: steps.total, completeness: steps.completeness, notes: stepNotes(steps) },
       coverage: computeCoverage(windowFrom, coverageTo, intervalSeconds, measuredAts.length),
       gaps: computeGaps(windowFrom, coverageTo, intervalSeconds, measuredAts, unsyncedCount),
-      incidents: {
+      incidents: incidentRows && {
         total: incidentRows.length,
         resolved: incidentRows.filter((row) => row.state === 'resolved').length,
       },
@@ -262,12 +347,14 @@ export class MeasurementsService {
     userId: string,
     subjectId: string,
     query: InsightsQuery,
+    /** Cho scheduler/test: mốc "hiện tại" cố định thay vì đồng hồ hệ thống. */
+    now: Date = new Date(),
   ): Promise<InsightsResponse> {
-    const now = new Date();
     const { access, effectiveFrom } = await this.access.requireMeasurementsHistory(
       userId,
       subjectId,
       null,
+      now,
     );
     const timezone = access.subject.timezone;
     const windows = buildInsightDayWindows(query.days, now, timezone);
@@ -276,7 +363,8 @@ export class MeasurementsService {
 
     // Cắt cả truy vấn theo mốc chia sẻ: dữ liệu trước đó không rời khỏi DB.
     const queryFrom = new Date(Math.max(firstWindow.from.getTime(), effectiveFrom.getTime()));
-    const assignmentIds = await this.assignmentIdsForSubject(subjectId);
+    const assignments = await this.assignmentsForSubject(subjectId);
+    const assignmentIds = assignments.ids;
     const policy = await this.policy.getActive();
     const intervalSeconds = policy.value.heartbeatIntervalSeconds;
     const hasWindow = queryFrom.getTime() <= now.getTime();
@@ -287,7 +375,9 @@ export class MeasurementsService {
         : this.db
             .select({
               measuredAt: telemetry.measuredAt,
+              assignmentId: telemetry.assignmentId,
               bootId: telemetry.bootId,
+              uptimeMs: telemetry.uptimeMs,
               metrics: telemetry.metrics,
               quality: telemetry.quality,
               source: telemetry.source,
@@ -303,7 +393,9 @@ export class MeasurementsService {
               ),
             )
             .orderBy(asc(telemetry.measuredAt), asc(telemetry.id)),
-      !hasWindow
+      !this.access.canReceiveAlerts(access)
+        ? Promise.resolve(null)
+        : !hasWindow
         ? Promise.resolve([] as InsightIncidentRow[])
         : this.db
             .select({ detectedAt: incidents.detectedAt, state: incidents.state })
@@ -313,6 +405,7 @@ export class MeasurementsService {
                 eq(incidents.subjectId, subjectId),
                 gte(incidents.detectedAt, queryFrom),
                 lte(incidents.detectedAt, now),
+                inArray(incidents.state, [...REPORTED_INCIDENT_STATES]),
               ),
             )
             .orderBy(asc(incidents.detectedAt)),
@@ -325,6 +418,7 @@ export class MeasurementsService {
       effectiveFrom,
       now,
       intervalSeconds,
+      assignmentStartedAt: assignments.startedAt,
     });
     const summary = summarizeInsights(days);
 
@@ -350,7 +444,7 @@ export class MeasurementsService {
   ): Promise<{ csv: string; filename: string }> {
     const { from, to } = resolveWindow(query.from, query.to);
     await this.access.requireMeasurementsHistory(userId, subjectId, from);
-    const assignmentIds = await this.assignmentIdsForSubject(subjectId);
+    const { ids: assignmentIds } = await this.assignmentsForSubject(subjectId);
     // CSV cũng là đường đọc: không xuất mẫu cách ly hoặc mẫu tương lai.
     const windowTo = to.getTime() > Date.now() ? new Date() : to;
 
@@ -420,12 +514,71 @@ export class MeasurementsService {
   // Nội bộ
   // ---------------------------------------------------------------------------
 
-  private async assignmentIdsForSubject(subjectId: string): Promise<string[]> {
+  private async assignmentsForSubject(subjectId: string): Promise<SubjectAssignments> {
     const rows = await this.db
-      .select({ id: deviceAssignments.id })
+      .select({ id: deviceAssignments.id, startedAt: deviceAssignments.startedAt })
       .from(deviceAssignments)
       .where(eq(deviceAssignments.subjectId, subjectId));
-    return rows.map((row) => row.id);
+    return {
+      ids: rows.map((row) => row.id),
+      startedAt: new Map(rows.map((row) => [row.id, row.startedAt])),
+    };
+  }
+
+  /** Độ phủ + khoảng thiếu tính trong DB, không kéo mọi mốc thời gian về Node. */
+  private async windowCoverage(
+    assignmentIds: string[],
+    from: Date,
+    to: Date,
+    intervalSeconds: number,
+  ): Promise<{ coverage: Coverage; gaps: MeasurementGap[]; excludedUnsyncedCount: number }> {
+    const thresholdSeconds = gapThresholdMs(intervalSeconds) / 1000;
+    const ordered = this.db
+      .select({
+        measuredAt: telemetry.measuredAt,
+        previousAt: sql<Date | null>`lag(${telemetry.measuredAt}) over (order by ${telemetry.measuredAt})`
+          .mapWith(telemetry.measuredAt)
+          .as('previous_at'),
+      })
+      .from(telemetry)
+      .where(timelineFilter(assignmentIds, from, to))
+      .as('ordered');
+
+    const [bounds, breaks, excludedUnsyncedCount] = await Promise.all([
+      this.db
+        .select({ observed: count(), first: min(telemetry.measuredAt), last: max(telemetry.measuredAt) })
+        .from(telemetry)
+        .where(timelineFilter(assignmentIds, from, to)),
+      this.db
+        .select({ from: ordered.previousAt, to: ordered.measuredAt })
+        .from(ordered)
+        .where(
+          sql`${ordered.measuredAt} - ${ordered.previousAt} > ${thresholdSeconds}::int * interval '1 second'`,
+        )
+        .orderBy(asc(ordered.measuredAt)),
+      this.countUnsyncedInWindow(assignmentIds, from, to),
+    ]);
+
+    const observed = bounds[0]?.observed ?? 0;
+    const first = bounds[0]?.first;
+    const last = bounds[0]?.last;
+    const gaps =
+      first && last
+        ? [
+            ...computeGaps(from, first, intervalSeconds, [first], 0),
+            ...breaks.flatMap((row) =>
+              row.from && row.to
+                ? [{ from: row.from.toISOString(), to: row.to.toISOString(), reason: 'no_data' as const }]
+                : [],
+            ),
+            ...computeGaps(last, to, intervalSeconds, [last], 0),
+          ]
+        : computeGaps(from, to, intervalSeconds, [], excludedUnsyncedCount);
+    return {
+      coverage: computeCoverage(from, to, intervalSeconds, observed),
+      gaps,
+      excludedUnsyncedCount,
+    };
   }
 
   private async countUnsyncedInWindow(
@@ -453,6 +606,17 @@ export class MeasurementsService {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/** Mẫu lên được trục thời gian: đúng hồ sơ, có giờ đo, không cách ly, trong khoảng. */
+function timelineFilter(assignmentIds: string[], from: Date, to: Date) {
+  return and(
+    inArray(telemetry.assignmentId, assignmentIds),
+    eq(telemetry.isQuarantined, false),
+    isNotNull(telemetry.measuredAt),
+    gte(telemetry.measuredAt, from),
+    lte(telemetry.measuredAt, to),
+  );
+}
 
 function resolveWindow(fromRaw?: string, toRaw?: string): { from: Date; to: Date } {
   const now = new Date();
@@ -519,50 +683,6 @@ function computeCoverage(
   };
 }
 
-function computeGaps(
-  from: Date,
-  to: Date,
-  intervalSeconds: number,
-  measuredAts: Date[],
-  excludedUnsyncedCount: number,
-): MeasurementGap[] {
-  const gaps: MeasurementGap[] = [];
-  if (to.getTime() <= from.getTime()) return gaps;
-  const thresholdMs = intervalSeconds * 1.5 * 1000;
-  if (measuredAts.length === 0) {
-    gaps.push({
-      from: from.toISOString(),
-      to: to.toISOString(),
-      reason: excludedUnsyncedCount > 0 ? 'clock_unsynced' : 'no_data',
-    });
-    return gaps;
-  }
-  const first = measuredAts[0];
-  if (!first) return gaps;
-  if (first.getTime() - from.getTime() > thresholdMs) {
-    gaps.push({ from: from.toISOString(), to: first.toISOString(), reason: 'no_data' });
-  }
-  for (let i = 1; i < measuredAts.length; i += 1) {
-    const current = measuredAts[i];
-    const previous = measuredAts[i - 1];
-    if (!current || !previous) continue;
-    const delta = current.getTime() - previous.getTime();
-    if (delta > thresholdMs) {
-      gaps.push({
-        from: previous.toISOString(),
-        to: current.toISOString(),
-        reason: 'no_data',
-      });
-    }
-  }
-  const last = measuredAts[measuredAts.length - 1];
-  if (!last) return gaps;
-  if (to.getTime() - last.getTime() > thresholdMs) {
-    gaps.push({ from: last.toISOString(), to: to.toISOString(), reason: 'no_data' });
-  }
-  return gaps;
-}
-
 function computeHeartRate(rows: TelemetryRow[]): DailySummary['heartRate'] {
   const values: number[] = [];
   for (const row of rows) {
@@ -574,62 +694,11 @@ function computeHeartRate(rows: TelemetryRow[]): DailySummary['heartRate'] {
   const sum = values.reduce((acc, value) => acc + value, 0);
   return {
     avg: Math.round((sum / values.length) * 10) / 10,
-    min: Math.min(...values),
-    max: Math.max(...values),
+    min: values.reduce((low, value) => Math.min(low, value), Infinity),
+    max: values.reduce((high, value) => Math.max(high, value), -Infinity),
     validSamples: values.length,
     invalidSamples: rows.length - values.length,
   };
-}
-
-function computeSteps(
-  rows: TelemetryRow[],
-  intervalSeconds: number,
-): DailySummary['steps'] {
-  if (rows.length === 0) {
-    return {
-      total: 0,
-      completeness: 'unavailable',
-      notes: ['Không có dữ liệu đo trong ngày.'],
-    };
-  }
-  let total = 0;
-  let completeness: 'complete' | 'partial' = 'complete';
-  let positiveDelta = false;
-  const notes: string[] = [];
-  const gapMs = intervalSeconds * STEPS_GAP_INTERVALS * 1000;
-  const lastByBoot = new Map<string, { steps: number; measuredAt: Date }>();
-  for (const row of rows) {
-    if (!row.measuredAt) continue;
-    // Cảm biến chuyển động lỗi không có nghĩa là người ít vận động.
-    if (row.quality.motion === 'sensor_error') continue;
-    const previous = lastByBoot.get(row.bootId);
-    if (previous) {
-      const delta = row.metrics.steps_since_boot - previous.steps;
-      const elapsedMs = row.measuredAt.getTime() - previous.measuredAt.getTime();
-      if (elapsedMs > gapMs) {
-        // Mất mẫu dài: bỏ đoạn chênh lệch thay vì cộng toàn bộ vào ngày nhận mẫu.
-        completeness = 'partial';
-        notes.push(
-          `Có khoảng mất dữ liệu dài hơn ${STEPS_GAP_INTERVALS} nhịp tim; bỏ bước bắc qua khoảng này.`,
-        );
-      } else if (delta < 0) {
-        completeness = 'partial';
-        notes.push(
-          `Counter steps giảm trong boot ${row.bootId.slice(0, 8)} (${previous.steps} → ${row.metrics.steps_since_boot}); bỏ delta âm, có thể đã reset.`,
-        );
-      } else if (delta > 0) {
-        total += delta;
-        positiveDelta = true;
-      }
-    }
-    lastByBoot.set(row.bootId, {
-      steps: row.metrics.steps_since_boot,
-      measuredAt: row.measuredAt,
-    });
-  }
-  // Chỉ một mốc của boot hoặc toàn delta 0: không đủ căn cứ để nói "đủ dữ liệu".
-  if (!positiveDelta) completeness = 'partial';
-  return { total, completeness, notes: [...new Set(notes)] };
 }
 
 function csvCell(value: string): string {

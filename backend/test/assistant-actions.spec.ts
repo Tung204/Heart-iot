@@ -1,6 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { DEFAULT_CARE_PERMISSIONS } from '@heart-iot/contracts';
 import { AssistantModule } from '../src/assistant/assistant.module';
+import { buildCareAdherence } from '../src/reminders/care-adherence';
+import { addDays } from '../src/common/local-date';
 import {
   assistantDrafts,
   auditLogs,
@@ -206,7 +208,8 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
 
     const confirmed = await owner.agent
       .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
-      .set('Origin', TEST_ORIGIN);
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: created.body.previewDigest });
     expect(confirmed.status).toBe(200);
     expect(confirmed.body.status).toBe('confirmed');
     expect(confirmed.body.result.type).toBe('care_reminder');
@@ -232,12 +235,27 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
 
     const repeated = await owner.agent
       .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
-      .set('Origin', TEST_ORIGIN);
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: created.body.previewDigest });
     expect(repeated.status).toBe(200);
     expect(repeated.body.result.id).toBe(confirmed.body.result.id);
     expect(
       await ctx.db.select().from(careReminders).where(eq(careReminders.subjectId, subject.id)),
     ).toHaveLength(1);
+  });
+
+  it('confirm yêu cầu digest đã xem; thiếu/sai định dạng không ghi lịch', async () => {
+    const subject = await createSubject(ctx, owner.session.user.id);
+    const created = await owner.agent
+      .post(`/api/v1/subjects/${subject.id}/assistant/drafts`)
+      .set('Origin', TEST_ORIGIN).send(draftBody());
+    for (const body of [{}, { previewDigest: 'invalid' }]) {
+      const response = await owner.agent
+        .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
+        .set('Origin', TEST_ORIGIN).send(body);
+      expect(response.status).toBe(422);
+    }
+    expect(await ctx.db.select().from(careReminders).where(eq(careReminders.subjectId, subject.id))).toHaveLength(0);
   });
 
   it('caregiver không được tạo nháp; người ngoài không thấy hồ sơ', async () => {
@@ -275,7 +293,8 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
 
     const response = await owner.agent
       .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
-      .set('Origin', TEST_ORIGIN);
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: created.body.previewDigest });
     expect(response.status).toBe(409);
     expect(response.body.code).toBe('CONFLICT');
 
@@ -308,7 +327,8 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
     expect(cancelled.body.status).toBe('cancelled');
     const afterCancel = await owner.agent
       .post(`/api/v1/assistant/drafts/${cancelledDraft.body.id}/confirm`)
-      .set('Origin', TEST_ORIGIN);
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: cancelledDraft.body.previewDigest });
     expect(afterCancel.status).toBe(409);
 
     const tamperedDraft = await owner.agent
@@ -326,7 +346,8 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
       .where(eq(assistantDrafts.id, tamperedDraft.body.id));
     const afterTamper = await owner.agent
       .post(`/api/v1/assistant/drafts/${tamperedDraft.body.id}/confirm`)
-      .set('Origin', TEST_ORIGIN);
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: tamperedDraft.body.previewDigest });
     expect(afterTamper.status).toBe(409);
 
     expect(
@@ -363,7 +384,7 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
         .from(auditLogs)
         .where(eq(auditLogs.action, 'assistant.draft.create'))
     ).find((row) => row.targetId === created.body.id);
-    expect(audit?.metadata).toMatchObject({ source: 'text_parser', parserVersion: 2 });
+    expect(audit?.metadata).toMatchObject({ source: 'text_parser', parserVersion: 3 });
     expect(JSON.stringify(audit?.metadata)).not.toContain('uống thuốc');
 
     const caregiverResponse = await caregiver.agent
@@ -386,11 +407,57 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
 
     const confirmed = await owner.agent
       .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
-      .set('Origin', TEST_ORIGIN);
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: created.body.previewDigest });
     expect(confirmed.status).toBe(200);
     expect(
       await ctx.db.select().from(careReminders).where(eq(careReminders.subjectId, subject.id)),
     ).toHaveLength(1);
+  });
+
+  it('câu có thời hạn → preview → confirm lưu một lịch và sinh occurrence đúng thứ', async () => {
+    const subject = await createSubject(ctx, owner.session.user.id);
+    const body = {
+      text: 'nhắc tôi đi bộ lúc 8h thứ 2 đến thứ 6 trong 1 tuần',
+      requestKey: crypto.randomUUID(),
+    };
+    const endpoint = `/api/v1/subjects/${subject.id}/assistant/drafts/from-text`;
+    const created = await owner.agent.post(endpoint).set('Origin', TEST_ORIGIN).send(body);
+    expect(created.status).toBe(201);
+    const { startsOn, endsOn } = created.body.preview;
+    expect(endsOn).toBe(addDays(startsOn, 6));
+    expect(created.body.preview).toMatchObject({ title: 'đi bộ', weekdays: [1, 2, 3, 4, 5] });
+    expect(await ctx.db.select().from(careReminders).where(eq(careReminders.subjectId, subject.id))).toHaveLength(0);
+
+    const retry = await owner.agent.post(endpoint).set('Origin', TEST_ORIGIN).send(body);
+    expect(retry.status).toBe(201);
+    expect(retry.body.id).toBe(created.body.id);
+    const confirmEndpoint = `/api/v1/assistant/drafts/${created.body.id}/confirm`;
+    const confirmed = await owner.agent.post(confirmEndpoint).set('Origin', TEST_ORIGIN).send({ previewDigest: created.body.previewDigest });
+    expect(confirmed.status).toBe(200);
+    const repeated = await owner.agent.post(confirmEndpoint).set('Origin', TEST_ORIGIN).send({ previewDigest: created.body.previewDigest });
+    expect(repeated.status).toBe(200);
+    expect(repeated.body.result.id).toBe(confirmed.body.result.id);
+
+    const reminders = await ctx.db.select().from(careReminders).where(eq(careReminders.subjectId, subject.id));
+    expect(reminders).toHaveLength(1);
+    expect(reminders[0]).toMatchObject({ startsOn, endsOn, weekdays: [1, 2, 3, 4, 5] });
+    const adherence = buildCareAdherence({
+      subjectId: subject.id, timezone: subject.timezone,
+      days: 7, now: new Date(`${endsOn}T16:59:00.000Z`),
+      reminders, periods: [], completions: [],
+    });
+    expect(adherence.totals.scheduled).toBe(5);
+    for (const day of adherence.series) {
+      const weekday = new Date(`${day.date}T00:00:00Z`).getUTCDay();
+      expect(day.scheduled).toBe(weekday === 0 || weekday === 6 ? 0 : 1);
+    }
+
+    const invalid = await owner.agent.post(endpoint).set('Origin', TEST_ORIGIN)
+      .send({ text: 'nhắc tôi đi bộ lúc 8h trong 7 ngày đến 31/12/2099' });
+    expect(invalid.status).toBe(422);
+    expect(invalid.body.details).toMatchObject({ reason: 'ambiguous_end_date' });
+    expect(await ctx.db.select().from(assistantDrafts).where(eq(assistantDrafts.subjectId, subject.id))).toHaveLength(1);
   });
 
   it('sửa nháp trước khi xác nhận dùng nội dung mới; caregiver/ngoài bị chặn', async () => {
@@ -448,10 +515,28 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
       .send({ input: base.input });
     expect(outsiderResponse.status).toBe(404);
 
+    const stale = await owner.agent
+      .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: created.body.previewDigest });
+    expect(stale.status).toBe(409);
+
     const confirmed = await owner.agent
       .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
-      .set('Origin', TEST_ORIGIN);
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: updated.body.previewDigest });
     expect(confirmed.status).toBe(200);
+    const staleAfterConfirm = await owner.agent
+      .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: created.body.previewDigest });
+    expect(staleAfterConfirm.status).toBe(409);
+    const repeated = await owner.agent
+      .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: updated.body.previewDigest });
+    expect(repeated.status).toBe(200);
+    expect(repeated.body.result.id).toBe(confirmed.body.result.id);
     const reminders = await ctx.db
       .select()
       .from(careReminders)
@@ -490,6 +575,7 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
         await owner.agent
           .post(`/api/v1/assistant/drafts/${confirmed.body.id}/confirm`)
           .set('Origin', TEST_ORIGIN)
+          .send({ previewDigest: confirmed.body.previewDigest })
       ).status,
     ).toBe(200);
 
@@ -628,9 +714,16 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
       await ctx.db.select().from(maintenanceTasks).where(eq(maintenanceTasks.subjectId, subject.id)),
     ).toHaveLength(0);
 
+    const stale = await owner.agent
+      .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: created.body.previewDigest });
+    expect(stale.status).toBe(409);
+
     const confirmed = await owner.agent
       .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
-      .set('Origin', TEST_ORIGIN);
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: updated.body.previewDigest });
     expect(confirmed.status).toBe(200);
     expect(confirmed.body.status).toBe('confirmed');
     expect(confirmed.body.result.type).toBe('maintenance_task');
@@ -666,7 +759,8 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
 
     const repeated = await owner.agent
       .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
-      .set('Origin', TEST_ORIGIN);
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: updated.body.previewDigest });
     expect(repeated.status).toBe(200);
     expect(repeated.body.result.id).toBe(confirmed.body.result.id);
     expect(
@@ -690,7 +784,8 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
 
     const confirmed = await owner.agent
       .post(`/api/v1/assistant/drafts/${created.body.id}/confirm`)
-      .set('Origin', TEST_ORIGIN);
+      .set('Origin', TEST_ORIGIN)
+      .send({ previewDigest: created.body.previewDigest });
     expect(confirmed.status).toBe(400);
     expect(confirmed.body.code).toBe('VALIDATION_FAILED');
     expect(

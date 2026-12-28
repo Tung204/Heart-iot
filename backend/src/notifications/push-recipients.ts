@@ -1,6 +1,6 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { AppDb } from '../database/database';
-import { notificationPreferences, pushSubscriptions } from '../database/schema';
+import { notificationPreferences, pushSubscriptions, sessions } from '../database/schema';
 
 type Executor = Pick<AppDb, 'select'>;
 
@@ -21,8 +21,11 @@ export async function listPushRecipientIds(
       notificationPreferences,
       eq(notificationPreferences.userId, pushSubscriptions.userId),
     )
+    // Phiên đã bị dọn (null) hoặc chỉ hết hạn vẫn nhận; phiên bị thu hồi thì không.
+    .leftJoin(sessions, eq(sessions.id, pushSubscriptions.sessionId))
     .where(
       and(
+        isNull(sessions.revokedAt),
         inArray(pushSubscriptions.userId, recipientIds),
         eq(notificationPreferences.webPushEnabled, true),
       ),

@@ -33,7 +33,7 @@ API dùng `ZodValidationPipe` để parse request; response quan trọng cũng n
 - Chỉ số không hợp lệ là `null`, không dùng `0` giả; `heart_rate_bpm` đi cùng quality. `clock_status=synced` bắt buộc có `measured_at`; chỉ `unsynced` được null.
 - `incident_id` do thiết bị sinh chỉ duy nhất trong namespace thiết bị; server khóa theo `(device_id, incident_id)`.
 - Quyền chia sẻ gồm `canViewMeasurements`; bản ghi cũ thiếu trường được đọc là `true`, chỉ `false` tường minh mới chặn dữ liệu sức khỏe.
-- Enum mới/thay đổi enum là thay đổi hợp đồng; phải xem xét version, migration và phía firmware/simulator. `incidentStateSchema` có thêm `unconfirmed` cho ứng viên quá hạn không có kết quả cuối.
+- Enum mới/thay đổi enum là thay đổi hợp đồng; phải xem xét version, migration và phía firmware/simulator. `incidentStateSchema` có thêm `unconfirmed` cho ứng viên quá hạn (cảnh báo đang hoạt động, xem `INCIDENT_ACTIVE_STATES`) không có kết quả cuối.
 - Không đưa credential, token hay dữ liệu sức khỏe người thật vào file mẫu/test.
 - Mỗi file trong `examples/` phải khai báo schema kiểm trong `tools/docs/check-examples.mjs`; giữ mẫu parse được thay vì mô tả một hợp đồng cũ.
 

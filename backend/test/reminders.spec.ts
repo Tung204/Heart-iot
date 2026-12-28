@@ -12,6 +12,7 @@ import {
 } from './test-app';
 import { RemindersModule } from '../src/reminders/reminders.module';
 import { MEASUREMENTS_NOT_SHARED_MESSAGE } from '../src/access/access.service';
+import { addDays } from '../src/common/local-date';
 import { localDateKey } from '../src/measurements/insights';
 import { careLinks, careReminderCompletions, careReminders, subjects } from '../src/database/schema';
 
@@ -62,6 +63,7 @@ describe('Nhắc chăm sóc — lịch nhắc + đánh dấu thực hiện (FR-1
     subjectId = await newSubject(owner.session.user.id, 'Bà An', 'Asia/Ho_Chi_Minh');
     await linkCaregiver(subjectId, caregiver.session.user.id, owner.session.user.id, {
       ...DEFAULT_CARE_PERMISSIONS,
+      historyDays: 3650,
     });
     await linkCaregiver(subjectId, limitedCaregiver.session.user.id, owner.session.user.id, {
       ...DEFAULT_CARE_PERMISSIONS,
@@ -103,7 +105,8 @@ describe('Nhắc chăm sóc — lịch nhắc + đánh dấu thực hiện (FR-1
       invitedByUserId: ownerUserId,
       permissions,
       status: 'active',
-      sharedFrom: new Date(Date.now() - 20 * 24 * 3600 * 1000),
+      // MONDAY là ngày cố định: chia sẻ từ trước đó để test không mục theo thời gian.
+      sharedFrom: new Date('2026-01-01T00:00:00.000Z'),
     });
   }
 
@@ -345,6 +348,74 @@ describe('Nhắc chăm sóc — lịch nhắc + đánh dấu thực hiện (FR-1
     );
 
     await deleteReminder(owner, subjectId, reminder.id);
+  });
+
+  it('đổi giờ/thứ chỉ có hiệu lực từ hôm nay: lịch sử tuân thủ các ngày trước giữ nguyên', async () => {
+    const subject = await newSubject(owner.session.user.id, 'Bà Đổi Giờ', 'Asia/Ho_Chi_Minh');
+    const today = localDateKey(new Date(), 'Asia/Ho_Chi_Minh');
+    const day = (offset: number) => addDays(today, offset);
+    const created = await postReminder(
+      owner,
+      subject,
+      reminderBody({ times: ['00:01'], weekdays: [1, 2, 3, 4, 5, 6, 7], startsOn: day(-3) }),
+    );
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+    for (const offset of [-3, -2, -1, 0]) {
+      const marked = await postCompletion(owner, subject, id, {
+        date: day(offset),
+        time: '00:01',
+        status: 'done',
+      });
+      expect(marked.status).toBe(200);
+    }
+
+    const patched = await patchReminder(owner, subject, id, { times: ['00:02'], weekdays: [1, 2, 3, 4, 5, 6, 7] });
+    expect(patched.status).toBe(200);
+
+    const adherence = await owner.agent.get(`/api/v1/subjects/${subject}/care/adherence?days=7`);
+    expect(adherence.status).toBe(200);
+    const series = new Map(
+      (adherence.body.series as Array<{ date: string; scheduled: number; done: number }>).map(
+        (row) => [row.date, [row.scheduled, row.done]],
+      ),
+    );
+    for (const offset of [-3, -2, -1]) expect(series.get(day(offset))).toEqual([1, 1]);
+
+    // Ngày cũ vẫn xem theo giờ cũ; hôm nay theo giờ mới nhưng việc đã làm không biến mất.
+    const past = await getToday(owner, subject, day(-1));
+    expect(past.body.items.map((item: { time: string }) => item.time)).toEqual(['00:01']);
+    const current = await getToday(owner, subject);
+    expect(
+      current.body.items.map((item: { time: string; status: string }) => [item.time, item.status]),
+    ).toEqual([
+      ['00:01', 'done'],
+      ['00:02', 'pending'],
+    ]);
+    // Không đánh dấu được giờ mới cho ngày mà khi đó lịch chưa có giờ ấy.
+    const wrong = await postCompletion(owner, subject, id, { date: day(-1), time: '00:02', status: 'done' });
+    expect(wrong.status).toBe(422);
+  });
+
+  it('người thân không xem được lịch nhắc và tuân thủ trước mốc chia sẻ', async () => {
+    const subject = await newSubject(owner.session.user.id, 'Bà Mới Chia Sẻ', 'Asia/Ho_Chi_Minh');
+    const today = localDateKey(new Date(), 'Asia/Ho_Chi_Minh');
+    await linkCaregiver(subject, caregiver.session.user.id, owner.session.user.id, {
+      ...DEFAULT_CARE_PERMISSIONS,
+      historyDays: 1,
+    });
+    await postReminder(
+      owner,
+      subject,
+      reminderBody({ times: ['00:01'], weekdays: [1, 2, 3, 4, 5, 6, 7], startsOn: addDays(today, -5) }),
+    );
+    expect((await getToday(caregiver, subject, addDays(today, -4))).status).toBe(403);
+    expect((await getToday(caregiver, subject)).status).toBe(200);
+    const adherence = await caregiver.agent.get(`/api/v1/subjects/${subject}/care/adherence?days=7`);
+    const counts = (adherence.body.series as Array<{ scheduled: number }>).map((row) => row.scheduled);
+    expect(counts.slice(0, 5)).toEqual([0, 0, 0, 0, 0]);
+    const full = await owner.agent.get(`/api/v1/subjects/${subject}/care/adherence?days=7`);
+    expect(full.body.totals.scheduled).toBeGreaterThan(adherence.body.totals.scheduled);
   });
 
   it('caregiver thiếu quyền xem số đo bị 403 với thông điệp nghiệp vụ', async () => {

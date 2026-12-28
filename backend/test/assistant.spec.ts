@@ -233,6 +233,8 @@ class FakeAdapter implements AssistantAiAdapter {
   mode: FakeMode;
   readonly model: string;
   readonly answerSamples: number;
+  /** Mô phỏng việc xảy ra trong lúc chờ model trả lời. */
+  whileWaiting: (() => Promise<unknown>) | null = null;
 
   constructor(opts: { configured?: boolean; mode?: FakeMode; model?: string; answerSamples?: number } = {}) {
     this.configured = opts.configured ?? true;
@@ -247,6 +249,7 @@ class FakeAdapter implements AssistantAiAdapter {
 
   async complete(messages: AssistantChatMessage[]): Promise<AssistantCompletion> {
     this.calls.push(messages);
+    await this.whileWaiting?.();
     if (this.mode === 'error') throw new Error('provider exploded');
     if (this.mode === 'timeout') throw new AssistantAdapterError('timeout', 'Hết thời gian chờ.');
     if (this.mode === 'badJson') {
@@ -259,7 +262,7 @@ class FakeAdapter implements AssistantAiAdapter {
     if (userText.includes('Câu hỏi:')) {
       return {
         content: JSON.stringify({
-          answer: `Trong khoảng có ${this.answerSamples} mẫu đo, tình trạng bình thường.`,
+          answer: `Trong khoảng có ${this.answerSamples} mẫu đo. Tình trạng bình thường.`,
         }),
         provider: 'openai-compatible',
         model: this.model,
@@ -920,7 +923,8 @@ describe('Trợ lý AI — không cấu hình AI (template fallback)', () => {
     expect(response.body.status).toBe('degraded');
     expect(response.body.provider).toBe('template');
     expect(response.body.answer).toContain('Chưa có dữ liệu');
-    expect(response.body.answer).toMatch(/Chỉ từ 0 mẫu, độ phủ 0%/);
+    expect(response.body.answer).toMatch(/chỉ nhận được 0% số lần đo/);
+    expect(response.body.period).toMatchObject({ label: '7 ngày gần nhất' });
     expect(response.body.dataQuality).toMatchObject({
       observedCount: 0,
       coveragePercent: 0,
@@ -1080,6 +1084,7 @@ describe('Trợ lý AI — fake adapter (không gọi mạng thật)', () => {
   beforeEach(async () => {
     fake.calls.length = 0;
     fake.mode = 'ok';
+    fake.whileWaiting = null;
     await ctx.db.delete(aiSummaries).where(eq(aiSummaries.subjectId, subjectId));
   });
 
@@ -1093,17 +1098,21 @@ describe('Trợ lý AI — fake adapter (không gọi mạng thật)', () => {
       disclaimer: ASSISTANT_DISCLAIMER,
       degradedReason: null,
     });
-    expect(response.body.headline).toContain('Tóm tắt');
     // Dữ liệu thiếu → câu chất lượng xác định được thêm vào trước câu của model.
     expect(response.body.headline).toMatch(/^Chỉ từ 1 mẫu, độ phủ 0%, /);
-    expect(response.body.headline).toContain('chưa đủ dữ liệu để kết luận');
-    expect(response.body.headline).not.toMatch(/bình thường/i);
+    // Câu "ở mức bình thường" của model bị bỏ hẳn, không vá chữ giữa câu.
+    expect(response.body.headline).not.toMatch(/ở mức bình thường/i);
+    expect(response.body.headline).toContain('không đủ để kết luận');
     expect(response.body.dataQuality).toMatchObject({
       observedCount: 1,
       synthetic: false,
     });
     expect(response.body.dataQuality.gaps.count).toBeGreaterThan(0);
     expect(response.body.sections).toHaveLength(2);
+    // Bảng số là số gốc của máy chủ, không phải số model chép lại (model giả ghi 3 mẫu).
+    const measured = response.body.sections[0].facts as Array<{ label: string; value: unknown }>;
+    expect(measured.find((fact) => fact.label === 'Số mẫu đo')?.value).toBe(1);
+    expect(measured.find((fact) => fact.label === 'Nhịp tim trung bình')?.value).toBe(75);
 
     expect(fake.calls).toHaveLength(1);
     const sentToModel = JSON.stringify(fake.calls[0]);
@@ -1125,7 +1134,7 @@ describe('Trợ lý AI — fake adapter (không gọi mạng thật)', () => {
     expect(stored).toHaveLength(1);
     expect(stored[0]).toMatchObject({ provider: 'openai-compatible', model: 'fake-model-1', status: 'ready' });
     const content = stored[0]!.content as { headline: string };
-    expect(content.headline).toContain('Tóm tắt');
+    expect(content.headline).toBe(response.body.headline);
   });
 
   it('ask qua adapter: trả lời dựa trên facts, provider/model đúng', async () => {
@@ -1143,14 +1152,16 @@ describe('Trợ lý AI — fake adapter (không gọi mạng thật)', () => {
     expect(response.body.answer).toContain('mẫu đo');
     // Câu trả lời cũng mang khối chất lượng dữ liệu; dữ liệu thiếu → câu cảnh báo đứng trước.
     expect(response.body.dataQuality).toMatchObject({ observedCount: 1, synthetic: false });
-    expect(response.body.answer).toMatch(/^Chỉ từ 1 mẫu, độ phủ 0%, /);
-    expect(response.body.answer).toContain('chưa đủ dữ liệu để kết luận');
-    expect(response.body.answer).not.toMatch(/bình thường/i);
+    // Đáp án đứng trước, giới hạn dữ liệu theo sau; bỏ câu kết luận "bình thường".
+    expect(response.body.answer).toMatch(/^Trong khoảng có 4 mẫu đo\./);
+    expect(response.body.answer).toContain('Dữ liệu trong khoảng này chưa đủ');
+    expect(response.body.answer).not.toMatch(/tình trạng bình thường/i);
     expect(fake.calls.length).toBe(before + 1);
     const askSentToModel = JSON.stringify(fake.calls[fake.calls.length - 1]);
     expect(askSentToModel).toContain('dataQuality');
     expect(askSentToModel).toContain('coveragePercent');
-    expect(askSentToModel).toContain('chỉ từ X mẫu, độ phủ Y%, Z khoảng thiếu');
+    expect(askSentToModel).toContain('7 ngày gần nhất');
+    expect(askSentToModel).toContain('Không bao giờ nhận xét chỉ số là');
   });
 
   it('summary nguồn mô phỏng qua adapter: headline/dataQuality ghi rõ dữ liệu mô phỏng', async () => {
@@ -1175,6 +1186,129 @@ describe('Trợ lý AI — fake adapter (không gọi mạng thật)', () => {
       (section: { kind: string }) => section.kind === 'measurements',
     );
     expect(measurements.body).toContain('Dữ liệu mô phỏng');
+  });
+
+  it('người thân chưa được chia sẻ cảnh báo: không gửi cảnh báo và việc bảo trì cho model, không trả về', async () => {
+    const caregiver = await registerUser(ctx.app, { displayName: 'Người thân không nhận cảnh báo' });
+    await insertCareLink(
+      ctx,
+      subjectId,
+      caregiver.session.user.id,
+      owner.session.user.id,
+      { ...DEFAULT_CARE_PERMISSIONS, canViewAi: true, canReceiveAlerts: false },
+      new Date(Date.now() - 6 * 24 * 3600 * 1000),
+    );
+    const { deviceId, assignmentId } = await createAssignment(ctx, subjectId, owner.session.user.id);
+    await insertIncident(ctx, subjectId, assignmentId, deviceId, {
+      type: 'fall',
+      state: 'open',
+      detectedAt: new Date(Date.now() - 1800 * 1000),
+    });
+    await insertTask(ctx, subjectId, deviceId, 'Việc riêng của chủ hồ sơ');
+
+    const asked = await caregiver.agent
+      .post(`/api/v1/subjects/${subjectId}/assistant/ask`)
+      .set('Origin', TEST_ORIGIN)
+      .send({ question: 'Nhịp tim tuần này thế nào, có lần ngã nào không?' });
+    const summary = await caregiver.agent.get(`/api/v1/subjects/${subjectId}/assistant/summary`);
+    expect([asked.status, summary.status]).toEqual([200, 200]);
+
+    const factsSent = fake.calls.map((messages) => messages.find((m) => m.role === 'user')!.content);
+    expect(factsSent).toHaveLength(2);
+    for (const facts of factsSent) {
+      expect(facts).toContain('"alerts": null');
+      expect(facts).toContain('"tasks": null');
+      expect(facts).not.toMatch(/Té ngã|"fall"|Việc riêng/);
+    }
+    for (const body of [asked.body, summary.body]) {
+      const types = body.sources.map((source: { type: string }) => source.type);
+      expect(types).not.toContain('incidents');
+      expect(types).not.toContain('maintenance_tasks');
+    }
+    // Câu ghép: máy chủ tự thêm phần chưa được chia sẻ, không trông vào model.
+    expect(asked.body).toMatchObject({ provider: 'openai-compatible', status: 'ready' });
+    expect(asked.body.answer).toContain('chưa chia sẻ cảnh báo với bạn');
+    // Chỉ hỏi về phần chưa được chia sẻ: trả lời cố định, không gọi model.
+    const onlyAlerts = await caregiver.agent
+      .post(`/api/v1/subjects/${subjectId}/assistant/ask`)
+      .set('Origin', TEST_ORIGIN)
+      .send({ question: 'Tuần này bà có bị ngã lần nào không?' });
+    expect(onlyAlerts.body.answer).toBe(
+      'Chủ hồ sơ chưa chia sẻ cảnh báo với bạn nên trợ lý không trả lời được phần này.',
+    );
+    expect(fake.calls).toHaveLength(2);
+
+    // Model vẫn viết mục cảnh báo thì mục đó bị bỏ vì không có số liệu nào làm căn cứ.
+    expect(summary.body.sections.map((section: { kind: string }) => section.kind)).not.toContain('alerts');
+
+    // Mất AI: bản mẫu cũng nói đúng là chưa được chia sẻ.
+    fake.mode = 'error';
+    const fallback = await caregiver.agent.get(`/api/v1/subjects/${subjectId}/assistant/summary`);
+    const alerts = fallback.body.sections.find((s: { kind: string }) => s.kind === 'alerts');
+    expect(alerts).toMatchObject({ body: 'Chủ hồ sơ chưa chia sẻ cảnh báo với bạn.', facts: [] });
+    expect(JSON.stringify(fallback.body)).not.toMatch(/Té ngã|Việc riêng|Không có cảnh báo/);
+  });
+
+  it('quyền bị thu hẹp trong lúc chờ model → 403, không trả kết quả kể cả khi model lỗi', async () => {
+    const caregiver = await registerUser(ctx.app, { displayName: 'Người thân bị đổi quyền' });
+    const full = { ...DEFAULT_CARE_PERMISSIONS, canViewAi: true };
+    await insertCareLink(
+      ctx,
+      subjectId,
+      caregiver.session.user.id,
+      owner.session.user.id,
+      full,
+      new Date(Date.now() - 20 * 24 * 3600 * 1000),
+    );
+    const setPermissions = (permissions: CarePermissions) =>
+      ctx.db
+        .update(careLinks)
+        .set({ permissions })
+        .where(eq(careLinks.caregiverUserId, caregiver.session.user.id));
+    const ask = () =>
+      caregiver.agent
+        .post(`/api/v1/subjects/${subjectId}/assistant/ask`)
+        .set('Origin', TEST_ORIGIN)
+        .send({ question: 'Nhịp tim tuần này thế nào?' });
+    expect((await ask()).status).toBe(200);
+
+    for (const narrowed of [
+      { ...full, canReceiveAlerts: false },
+      { ...full, canViewAi: false },
+      { ...full, canViewMeasurements: false },
+      { ...full, historyDays: 1 },
+    ]) {
+      for (const mode of ['ok', 'error'] as const) {
+        await setPermissions(full);
+        fake.mode = mode;
+        fake.whileWaiting = () => setPermissions(narrowed);
+        const response = await ask();
+        expect(response.status).toBe(403);
+        expect(response.body.answer).toBeUndefined();
+      }
+    }
+    fake.mode = 'ok';
+    await setPermissions(full);
+    fake.whileWaiting = () => setPermissions({ ...full, canReceiveAlerts: false });
+    const summary = await caregiver.agent.get(`/api/v1/subjects/${subjectId}/assistant/summary`);
+    expect(summary.status).toBe(403);
+    expect(await ctx.db.select().from(aiSummaries).where(eq(aiSummaries.subjectId, subjectId))).toEqual([]);
+  });
+
+  it('cảnh báo cũ còn mở được tính dù xảy ra trước khoảng hỏi', async () => {
+    const { deviceId, assignmentId } = await createAssignment(ctx, subjectId, owner.session.user.id);
+    await insertIncident(ctx, subjectId, assignmentId, deviceId, {
+      type: 'sos',
+      state: 'open',
+      detectedAt: new Date(Date.now() - 20 * 24 * 3600 * 1000),
+    });
+    fake.mode = 'error';
+    const response = await owner.agent
+      .post(`/api/v1/subjects/${subjectId}/assistant/ask`)
+      .set('Origin', TEST_ORIGIN)
+      .send({ question: 'Có cảnh báo nào chưa ai xử lý không?' });
+    expect(response.status).toBe(200);
+    expect(response.body.answer).toMatch(/Ngoài khoảng này còn 1 cảnh báo chưa xử lý xong, gần nhất: SOS lúc/);
   });
 
   it('câu hỏi chẩn đoán với AI sẵn sàng vẫn bị từ chối trước khi gọi adapter', async () => {
@@ -1295,7 +1429,7 @@ describe('Trợ lý AI — fake adapter (không gọi mạng thật)', () => {
     expect(askAggregate.samples).toBe(2);
     expect(askAggregate.heartRate).toMatchObject({ validSamples: 2, avg: 62, min: 60, max: 64 });
     expect(askAggregate.batteryPercent).toBe(54);
-    expect(askAggregate.steps).toBe(5);
+    expect(askAggregate.steps).toEqual({ total: 5, complete: false });
   });
 
   it('ask khi mọi mẫu đều bị loại → trả lời không có dữ liệu, không gọi model', async () => {

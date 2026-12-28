@@ -3,8 +3,10 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { UserSummary } from '@heart-iot/contracts';
 import {
   careDigestRuleConfigSchema,
+  careDigestWeeklyRuleConfigSchema,
   careRuleKindSchema,
   DEFAULT_CARE_DIGEST_RULE_CONFIG,
+  DEFAULT_CARE_DIGEST_WEEKLY_RULE_CONFIG,
   DEFAULT_INACTIVITY_RULE_CONFIG,
   inactivityRuleConfigSchema,
   type CareRuleKind,
@@ -17,29 +19,37 @@ import { subjects, subjectRules } from '../database/schema';
 import { AccessService } from '../access/access.service';
 import { AuditService } from '../access/audit.service';
 import { AppError } from '../common/app-error';
-import { buildDigestPreview, buildInactivityPreview } from './care-rule-schedule';
+import {
+  buildDigestPreview,
+  buildInactivityPreview,
+  buildWeeklyDigestPreview,
+} from './care-rule-schedule';
 
 type RuleRow = typeof subjectRules.$inferSelect;
 
+const CONFIG_SCHEMAS = {
+  inactivity: inactivityRuleConfigSchema,
+  care_digest: careDigestRuleConfigSchema,
+  care_digest_weekly: careDigestWeeklyRuleConfigSchema,
+} as const;
+
 function defaultView(subjectId: string, kind: CareRuleKind): CareRuleView {
-  if (kind === 'inactivity') {
-    return {
-      kind,
-      subjectId,
-      version: 0,
-      source: 'default',
-      updatedAt: null,
-      config: { ...DEFAULT_INACTIVITY_RULE_CONFIG, weekdays: [...DEFAULT_INACTIVITY_RULE_CONFIG.weekdays] },
-    };
+  const base = { subjectId, version: 0, source: 'default' as const, updatedAt: null };
+  switch (kind) {
+    case 'inactivity':
+      return {
+        ...base,
+        kind,
+        config: {
+          ...DEFAULT_INACTIVITY_RULE_CONFIG,
+          weekdays: [...DEFAULT_INACTIVITY_RULE_CONFIG.weekdays],
+        },
+      };
+    case 'care_digest':
+      return { ...base, kind, config: { ...DEFAULT_CARE_DIGEST_RULE_CONFIG } };
+    case 'care_digest_weekly':
+      return { ...base, kind, config: { ...DEFAULT_CARE_DIGEST_WEEKLY_RULE_CONFIG } };
   }
-  return {
-    kind,
-    subjectId,
-    version: 0,
-    source: 'default',
-    updatedAt: null,
-    config: { ...DEFAULT_CARE_DIGEST_RULE_CONFIG },
-  };
 }
 
 @Injectable()
@@ -129,10 +139,15 @@ export class CareRulesService {
     const row = await this.activeRow(subjectId, kind);
     const view = row ? this.toView(subjectId, kind, row) : defaultView(subjectId, kind);
     const now = new Date();
-    if (view.kind === 'inactivity') {
-      return buildInactivityPreview(view.config, now, access.subject.timezone);
+    const { timezone } = access.subject;
+    switch (view.kind) {
+      case 'inactivity':
+        return buildInactivityPreview(view.config, now, timezone);
+      case 'care_digest':
+        return buildDigestPreview(view.config, now, timezone);
+      case 'care_digest_weekly':
+        return buildWeeklyDigestPreview(view.config, now, timezone);
     }
-    return buildDigestPreview(view.config, now, access.subject.timezone);
   }
 
   /** Cho scheduler: đọc bản active, không kiểm quyền người dùng. */
@@ -158,10 +173,7 @@ export class CareRulesService {
   }
 
   private toView(subjectId: string, kind: CareRuleKind, row: RuleRow): CareRuleView {
-    const parsed =
-      kind === 'inactivity'
-        ? inactivityRuleConfigSchema.safeParse(row.config)
-        : careDigestRuleConfigSchema.safeParse(row.config);
+    const parsed = CONFIG_SCHEMAS[kind].safeParse(row.config);
     if (!parsed.success) {
       // Dữ liệu cũ/hỏng không được làm sập trang; fallback về mặc định tắt.
       this.logger.warn(`Quy tắc ${kind} của hồ sơ ${subjectId} không hợp lệ, dùng mặc định tắt.`);
@@ -178,10 +190,7 @@ export class CareRulesService {
   }
 
   private parseConfig(kind: CareRuleKind, input: unknown): CareRuleConfig {
-    const parsed =
-      kind === 'inactivity'
-        ? inactivityRuleConfigSchema.safeParse(input)
-        : careDigestRuleConfigSchema.safeParse(input);
+    const parsed = CONFIG_SCHEMAS[kind].safeParse(input);
     if (!parsed.success) {
       throw AppError.validation('Cấu hình quy tắc chăm sóc không hợp lệ.', {
         issues: parsed.error.issues.map((issue) => ({

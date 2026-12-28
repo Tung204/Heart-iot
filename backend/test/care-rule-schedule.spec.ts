@@ -5,15 +5,18 @@ import {
 } from '@heart-iot/contracts/care-rules';
 import {
   buildDigestPreview,
+  buildWeeklyDigestPreview,
+  isWeeklyDigestDue,
   buildInactivityPreview,
   inactivityWindowUtc,
   isDigestDue,
   isInactivityDue,
   localDateTimeToUtc,
   localTimeKey,
-  sumStepsInRows,
+  assessInactivity,
   timeOfDayMinutes,
 } from '../src/care-rules/care-rule-schedule';
+import type { StepSample } from '../src/measurements/steps';
 
 const TZ = 'Asia/Ho_Chi_Minh';
 const NOW = new Date('2026-11-20T11:10:00.000Z'); // 18:10 thứ Sáu
@@ -27,18 +30,34 @@ function config(overrides: Partial<InactivityRuleConfig> = {}): InactivityRuleCo
   };
 }
 
-function sample(
-  measuredAt: string,
-  steps: number,
-  bootId = 'boot-1',
-  motion: 'valid' | 'sensor_error' = 'valid',
-) {
-  return {
-    bootId,
-    measuredAt: new Date(measuredAt),
-    metrics: { heart_rate_bpm: 70, steps_since_boot: steps },
-    quality: { heart_rate: 'valid' as const, motion },
-  };
+const WINDOW = { from: new Date('2026-11-20T02:00:00.000Z'), to: new Date('2026-11-20T11:00:00.000Z') };
+const OPTIONS = {
+  minSteps: 50,
+  intervalSeconds: 15,
+  assignmentStartedAt: new Map([['a', new Date('2026-11-01T00:00:00.000Z')]]),
+};
+
+/** Mẫu mỗi 5 phút trong khung 09:00–18:00; `minute` tính từ 09:00. */
+function samples(
+  steps: (minute: number) => number,
+  options: { worn?: (minute: number) => boolean; include?: (minute: number) => boolean } = {},
+): StepSample[] {
+  const rows: StepSample[] = [];
+  for (let minute = 0; minute <= 540; minute += 5) {
+    if (options.include && !options.include(minute)) continue;
+    rows.push({
+      assignmentId: 'a',
+      bootId: 'boot-1',
+      measuredAt: new Date(WINDOW.from.getTime() + minute * 60_000),
+      uptimeMs: 30 * 3_600_000 + minute * 60_000,
+      metrics: { heart_rate_bpm: 70, steps_since_boot: 1000 + steps(minute) },
+      quality: {
+        heart_rate: options.worn && !options.worn(minute) ? 'not_worn' : 'valid',
+        motion: 'valid',
+      },
+    });
+  }
+  return rows;
 }
 
 describe('Lịch quy tắc chăm sóc — hàm thuần', () => {
@@ -78,20 +97,42 @@ describe('Lịch quy tắc chăm sóc — hàm thuần', () => {
     ).toBe(true);
   });
 
-  it('cộng bước theo delta, bỏ reset và khoảng mất mẫu', () => {
-    const rows = [
-      sample('2026-11-20T09:58:00Z', 0),
-      sample('2026-11-20T09:59:00Z', 20),
-      sample('2026-11-20T10:00:00Z', 15), // reset → bỏ
-      sample('2026-11-20T10:01:00Z', 40), // +25
-    ];
-    expect(sumStepsInRows(rows, 60_000)).toBe(45);
-    const gap = [
-      sample('2026-11-20T09:00:00Z', 0),
-      sample('2026-11-20T10:00:00Z', 100),
-    ];
-    expect(sumStepsInRows(gap, 60_000)).toBe(0);
-    expect(sumStepsInRows([sample('2026-11-20T09:00:00Z', 10, 'b', 'sensor_error')], 60_000)).toBe(0);
+  it('bản tin tuần chỉ tới giờ vào đúng thứ đã chọn, theo giờ hồ sơ', () => {
+    const weekly = { enabled: true, weekday: 7, time: '20:00' };
+    // 22/11/2026 là Chủ nhật; 13:00Z = 20:00 giờ Việt Nam.
+    expect(isWeeklyDigestDue(weekly, new Date('2026-11-22T12:59:00Z'), TZ)).toBe(false);
+    expect(isWeeklyDigestDue(weekly, new Date('2026-11-22T13:00:00Z'), TZ)).toBe(true);
+    // 17:00Z Chủ nhật đã là thứ Hai ở Việt Nam.
+    expect(isWeeklyDigestDue(weekly, new Date('2026-11-22T17:00:00Z'), TZ)).toBe(false);
+    expect(isWeeklyDigestDue({ ...weekly, enabled: false }, new Date('2026-11-22T13:00:00Z'), TZ)).toBe(false);
+
+    const preview = buildWeeklyDigestPreview(weekly, NOW, TZ);
+    expect(preview.days.filter((day) => day.applies).map((day) => day.date)).toEqual(['2026-11-22']);
+  });
+
+  it('nhắc khi đeo máy đủ mà đi ít; không nhắc khi đã đi đủ', () => {
+    expect(assessInactivity(samples(() => 0), WINDOW, OPTIONS)).toEqual({ kind: 'inactive', steps: 0 });
+    expect(assessInactivity(samples((minute) => minute), WINDOW, OPTIONS)).toEqual({ kind: 'enough_steps' });
+  });
+
+  it('tháo máy cả buổi rồi đeo lại trước giờ kiểm: không phải là ngồi yên (FR-17)', () => {
+    const rows = samples(() => 0, { worn: (minute) => minute < 60 || minute > 500 });
+    expect(assessInactivity(rows, WINDOW, OPTIONS)).toEqual({ kind: 'not_worn' });
+    const nowOff = samples(() => 0, { worn: (minute) => minute < 530 });
+    expect(assessInactivity(nowOff, WINDOW, OPTIONS)).toEqual({ kind: 'not_worn' });
+  });
+
+  it('mất mạng 2 giờ trong lúc đi bộ: bộ đếm vẫn cho thấy đã đi đủ, không nhắc nhầm', () => {
+    const rows = samples((minute) => (minute > 250 ? 400 : 0), {
+      include: (minute) => minute < 200 || minute > 320,
+    });
+    expect(assessInactivity(rows, WINDOW, OPTIONS)).toEqual({ kind: 'enough_steps' });
+  });
+
+  it('gần như không có dữ liệu thì không kết luận gì', () => {
+    expect(assessInactivity([], WINDOW, OPTIONS)).toEqual({ kind: 'no_data' });
+    const few = samples(() => 0, { include: (minute) => minute > 520 });
+    expect(assessInactivity(few, WINDOW, OPTIONS)).toEqual({ kind: 'no_data' });
   });
 
   it('preview đủ 7 ngày và phản ánh trạng thái tắt/bật, không dự đoán dữ liệu', () => {

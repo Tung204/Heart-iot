@@ -417,6 +417,11 @@ export class AuthService {
   }
 
   async deleteExpiredSessions(): Promise<void> {
+    // Phiên bị thu hồi thì gỡ hẳn đăng ký nhận thông báo; nếu chỉ xóa phiên, cột
+    // session_id thành null và máy đã đăng xuất sẽ nhận lại cảnh báo.
+    await this.db.execute(
+      sql`delete from push_subscriptions p using sessions s where s.id = p.session_id and s.revoked_at is not null`,
+    );
     await this.db.delete(sessions).where(sql`expires_at < now() - interval '7 days'`);
   }
 

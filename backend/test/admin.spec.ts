@@ -925,13 +925,14 @@ describe('Admin (wave 3 be-admin)', () => {
       superseded: 0,
     });
 
-    expect(res.body.byKind).toHaveLength(5);
+    expect(res.body.byKind).toHaveLength(6);
     expect(res.body.byKind.map((item: { kind: string }) => item.kind)).toEqual([
       'alert',
       'update',
       'escalation',
       'care_digest',
       'care_rule',
+      'sharing',
     ]);
     expect(res.body.byKind[0].counts).toMatchObject({ pending: 1, failed: 1 });
 

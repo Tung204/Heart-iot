@@ -79,7 +79,9 @@ export const visitReportSummarySchema = z.object({
   steps: z
     .object({
       total: z.number().int().min(0),
+      /** Trung bình trên các ngày có đo bước, không chia cho ngày không đeo máy. */
       avgPerDay: z.number().min(0),
+      daysObserved: z.number().int().positive(),
     })
     .nullable(),
   gaps: z.array(visitReportGapSchema),
@@ -98,7 +100,7 @@ export const visitReportIncidentsSchema = z.object({
   total: z.number().int().min(0),
   falls: z.number().int().min(0),
   sos: z.number().int().min(0),
-  /** Số sự cố còn mở theo `INCIDENT_OPEN_STATES` (suspected/open/acknowledged). */
+  /** Số sự cố còn mở theo `INCIDENT_ACTIVE_STATES` (open/unconfirmed/acknowledged). */
   open: z.number().int().min(0),
   items: z.array(visitReportIncidentItemSchema),
 });
@@ -120,7 +122,8 @@ export const visitReportSchema = z.object({
   period: visitReportPeriodSchema,
   generatedAt: isoDateTimeSchema,
   summary: visitReportSummarySchema,
-  incidents: visitReportIncidentsSchema,
+  /** null: người xem không được chia sẻ cảnh báo, phiếu phải nói rõ thay vì ghi 0. */
+  incidents: visitReportIncidentsSchema.nullable(),
   attentionPoints: z.array(visitReportAttentionPointSchema).max(VISIT_REPORT_MAX_ATTENTION_POINTS),
   /** Có ít nhất một mẫu từ nguồn mô phỏng (`simulator`/`synthetic`) trong kỳ. */
   simulated: z.boolean(),

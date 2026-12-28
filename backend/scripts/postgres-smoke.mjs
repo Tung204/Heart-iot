@@ -85,6 +85,8 @@ const child = spawn(process.execPath, [apiEntry], {
     PORT: String(port),
     WEB_ORIGIN: 'http://localhost:5173',
     DATABASE_URL: databaseUrl,
+    // Smoke kiểm cơ sở dữ liệu: trỏ AI vào cổng không có dịch vụ để không gọi AI thật qua .env.
+    AI_BASE_URL: 'http://127.0.0.1:9',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -156,7 +158,8 @@ try {
     method: 'POST',
     cookie: ownerCookie,
     body: {
-      text: 'nhắc tôi uống nước kiểm tra lúc 8h30 và 20h30 hằng ngày đến 30/11',
+      // Thời hạn tương đối: ngày viết cứng từng làm smoke tự hỏng khi qua ngày đó.
+      text: 'nhắc tôi uống nước kiểm tra lúc 8h30 và 20h30 hằng ngày trong 2 tuần',
     },
   });
   assert.equal(draft.status, 201, `tạo nháp phải 201, nhận ${draft.status}: ${draft.text}`);
@@ -166,6 +169,7 @@ try {
   const confirm = await request(`/assistant/drafts/${draftId}/confirm`, {
     method: 'POST',
     cookie: ownerCookie,
+    body: { previewDigest: draft.json.previewDigest },
   });
   assert.equal(confirm.status, 200);
   assert.equal(confirm.json?.status, 'confirmed');
@@ -175,6 +179,7 @@ try {
   const confirmAgain = await request(`/assistant/drafts/${draftId}/confirm`, {
     method: 'POST',
     cookie: ownerCookie,
+    body: { previewDigest: draft.json.previewDigest },
   });
   assert.equal(confirmAgain.status, 200);
   assert.equal(confirmAgain.json?.result?.id, reminderId, 'confirm lặp phải trả cùng lịch');

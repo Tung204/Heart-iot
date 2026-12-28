@@ -5,7 +5,12 @@ import {
   type NotificationKind,
   type NotificationList,
 } from '@heart-iot/contracts/notifications';
-import { canViewMeasurements as permissionAllowsMeasurements } from '@heart-iot/contracts';
+import {
+  OWNER_PERMISSIONS,
+  canViewMeasurements as permissionAllowsMeasurements,
+  isAwaitingIncidentState,
+  type CarePermissions,
+} from '@heart-iot/contracts';
 import { DB, type AppDb } from '../database/database';
 import {
   careLinks,
@@ -14,6 +19,7 @@ import {
   notificationPreferences,
   pushSubscriptions,
   realtimeEvents,
+  sessions,
   subjects,
   users,
 } from '../database/schema';
@@ -43,9 +49,18 @@ function requiresAlertPermission(kind: NotificationKind): boolean {
 
 type SubjectVisibility = {
   window: Date | null;
-  canReceiveAlerts: boolean;
-  canViewMeasurements: boolean;
+  permissions: CarePermissions;
 };
+
+/** Một luật quyền cho cả lúc gửi lẫn lúc đọc lại hộp thông báo. */
+function permissionsAllowKind(permissions: CarePermissions, kind: NotificationKind): boolean {
+  if (requiresAlertPermission(kind)) return permissions.canReceiveAlerts;
+  // Trả lời yêu cầu xin quyền phải tới được cả người chưa có quyền nào khác.
+  if (kind === 'sharing') return true;
+  // FR-20: bản tin cuối ngày cần cả quyền xem số đo và quyền xem phần trợ lý.
+  if (kind === 'care_digest' && !permissions.canViewAi) return false;
+  return permissionAllowsMeasurements(permissions);
+}
 
 /** Backoff demo: 1s → 5s → 30s (từ lần thử thứ 3), tối đa 5 lần rồi failed. */
 function backoffMs(attempts: number): number {
@@ -153,11 +168,12 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
 
           const terminal =
             incident?.state === 'resolved' || incident?.state === 'cancelled';
-          const escalationStale = kind === 'escalation' && incident?.state !== 'open';
+          const awaiting = incident !== null && isAwaitingIncidentState(incident.state);
+          const escalationStale = kind === 'escalation' && !awaiting;
           // Push cảnh báo ban đầu không được gửi sau khi đã ack/đóng; in-app giữ
           // hành vi cũ để thông báo cập nhật vẫn đến người nhận.
           const pushAlertStale =
-            row.channel === 'web_push' && kind === 'alert' && incident?.state !== 'open';
+            row.channel === 'web_push' && kind === 'alert' && !awaiting;
           const allowed = await this.recipientAllowed(
             tx,
             row.recipientUserId,
@@ -265,10 +281,7 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       )
       .limit(1);
     const permissions = linkRows[0]?.permissions;
-    if (!permissions) return false;
-    return requiresAlertPermission(kind)
-      ? permissions.canReceiveAlerts
-      : permissionAllowsMeasurements(permissions);
+    return permissions !== undefined && permissionsAllowKind(permissions, kind);
   }
 
   /**
@@ -299,15 +312,23 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
     if (!preferenceRows[0]?.enabled) return 'superseded';
 
     const subscriptions = await tx
-      .select()
+      .select({
+        id: pushSubscriptions.id,
+        endpoint: pushSubscriptions.endpoint,
+        p256dh: pushSubscriptions.p256dh,
+        auth: pushSubscriptions.auth,
+      })
       .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.userId, row.recipientUserId));
+      .leftJoin(sessions, eq(sessions.id, pushSubscriptions.sessionId))
+      .where(
+        and(eq(pushSubscriptions.userId, row.recipientUserId), isNull(sessions.revokedAt)),
+      );
     if (subscriptions.length === 0) return 'superseded';
 
     const payload: PushPayload = {
       title: row.title ?? 'Cảnh báo mới',
       body: row.body ?? 'Mở ứng dụng để xem và xác nhận cảnh báo.',
-      url: row.incidentId ? `/app/alerts/${row.incidentId}` : '/app/alerts',
+      url: row.incidentId ? `/app/alerts/${row.incidentId}` : '/app/care',
       tag: row.incidentId ? `alert:${row.incidentId}` : `notification:${row.id}`,
     };
 
@@ -394,13 +415,9 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       try {
         const { access, effectiveFrom } = await this.access.requireHistory(userId, subjectId, null);
         const owner = access.role === 'owner';
-        const canReceiveAlerts = owner || access.permissions.canReceiveAlerts;
-        const canViewMeasurements = owner || permissionAllowsMeasurements(access.permissions);
-        if (!canReceiveAlerts && !canViewMeasurements) continue;
         result.set(subjectId, {
           window: owner ? null : effectiveFrom,
-          canReceiveAlerts,
-          canViewMeasurements,
+          permissions: owner ? OWNER_PERMISSIONS : access.permissions,
         });
       } catch (error) {
         // Không có link active / hồ sơ đã lưu trữ: coi như không thấy, không lộ sự tồn tại.
@@ -409,12 +426,6 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       }
     }
     return result;
-  }
-
-  private kindAllowed(visibility: SubjectVisibility, kind: NotificationKind): boolean {
-    return requiresAlertPermission(kind)
-      ? visibility.canReceiveAlerts
-      : visibility.canViewMeasurements;
   }
 
   /** Sự kiện xảy ra trước mốc chia sẻ hoặc ngoài historyDays thì không được trả/đánh dấu đọc. */
@@ -461,7 +472,7 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       if (!subject) return false;
       const kind = row.outbox.kind as NotificationKind;
       return (
-        this.kindAllowed(subject, kind) &&
+        permissionsAllowKind(subject.permissions, kind) &&
         this.isVisibleInWindow(
           subject.window,
           row.incidentDetectedAt ?? row.outbox.createdAt,
@@ -520,7 +531,7 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
     const kind = row.kind as NotificationKind;
     if (
       !subject ||
-      !this.kindAllowed(subject, kind) ||
+      !permissionsAllowKind(subject.permissions, kind) ||
       !this.isVisibleInWindow(subject.window, row.incidentDetectedAt ?? row.createdAt)
     ) {
       throw AppError.notFound('Không tìm thấy thông báo.');

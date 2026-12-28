@@ -6,6 +6,7 @@ import { realtimeEvents } from '../database/schema';
 import { AccessService } from '../access/access.service';
 import { AuthService } from '../auth/auth.service';
 import { AppError } from '../common/app-error';
+import { PERMISSIONS_CHANGED_EVENT } from './realtime-events';
 
 export type SseOptions = {
   pollMs?: number;
@@ -21,6 +22,8 @@ const MAX_EVENTS_PER_POLL = 500;
  * sessionId hay dữ liệu sức khỏe qua frame này.
  */
 const SSE_REVOKED_FRAME = 'event: revoked\ndata: {}\n\n';
+/** Vẫn còn quyền với hồ sơ, chỉ không được nhận cảnh báo nữa: không phải "mất hồ sơ". */
+const SSE_PERMISSIONS_FRAME = `event: ${PERMISSIONS_CHANGED_EVENT}\ndata: {}\n\n`;
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -34,6 +37,7 @@ function delay(ms: number): Promise<void> {
  *   quyền hồ sơ; mất bất kỳ điều kiện nào → gửi `event: revoked` rồi đóng
  *   stream (thu hồi/khóa có hiệu lực ngay với stream đang mở, không chỉ với
  *   request mới). Phiên được kiểm theo nhịp poll, không theo từng event.
+ * - Chỉ bị tắt nhận cảnh báo → `care.permissions_changed` rồi đóng; hồ sơ vẫn xem được.
  * - Heartbeat `: ping` mỗi 15s; đóng sau tối đa 5 phút để client reconnect.
  * - `pollMs` là field công khai của service để test rút ngắn vòng lặp.
  */
@@ -77,7 +81,11 @@ export class RealtimeService {
         // Kiểm lại quyền mỗi vòng: thu hồi care link ngắt stream ngay.
         let subjectIdLocked: string;
         try {
-          const access = await this.access.requireAction(userId, subjectId, 'receive_alerts');
+          const access = await this.access.requireSubject(userId, subjectId);
+          if (!this.access.canReceiveAlerts(access)) {
+            if (!res.writableEnded && !res.destroyed) res.write(SSE_PERMISSIONS_FRAME);
+            return;
+          }
           subjectIdLocked = access.subject.id;
         } catch (error) {
           if (error instanceof AppError) {

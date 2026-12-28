@@ -40,10 +40,13 @@ export const dailyInsightSchema = z.object({
   heartRate: insightHeartRateSchema.nullable(),
   steps: insightStepsSchema,
   coverage: insightCoverageSchema,
-  incidents: z.object({
-    total: z.number().int().min(0),
-    resolved: z.number().int().min(0),
-  }),
+  /** null: người xem không được chia sẻ cảnh báo; không trả 0 vì sẽ bị hiểu là "không có". */
+  incidents: z
+    .object({
+      total: z.number().int().min(0),
+      resolved: z.number().int().min(0),
+    })
+    .nullable(),
 });
 export type DailyInsight = z.infer<typeof dailyInsightSchema>;
 
@@ -52,8 +55,9 @@ export const insightsSummarySchema = z.object({
   avgHeartRate: z.number().min(0).max(300).nullable(),
   totalSteps: z.number().int().min(0),
   avgCoveragePercent: z.number().min(0).max(100),
-  incidentsTotal: z.number().int().min(0),
-  incidentsResolved: z.number().int().min(0),
+  /** null khi người xem không được chia sẻ cảnh báo. */
+  incidentsTotal: z.number().int().min(0).nullable(),
+  incidentsResolved: z.number().int().min(0).nullable(),
   syntheticDays: z.number().int().min(0),
 });
 

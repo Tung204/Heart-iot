@@ -114,6 +114,22 @@ export const OWNER_PERMISSIONS: ResolvedCarePermissions = {
   canViewMeasurements: true,
 };
 
+/**
+ * Bỏ các quyền không dùng được một mình: trợ lý đọc từ số đo, còn xác nhận/đóng cảnh báo
+ * cần thấy cảnh báo trước (API trả 403 nếu thiếu). Gọi trước khi lưu để quyền hiển thị
+ * cho chủ hồ sơ khớp với quyền thật sự có tác dụng.
+ */
+export function dropUnusablePermissions(
+  permissions: ResolvedCarePermissions,
+): ResolvedCarePermissions {
+  return {
+    ...permissions,
+    canViewAi: permissions.canViewAi && permissions.canViewMeasurements,
+    canAcknowledge: permissions.canAcknowledge && permissions.canReceiveAlerts,
+    canResolve: permissions.canResolve && permissions.canReceiveAlerts,
+  };
+}
+
 export function hasCarePermission(
   permissions: CarePermissions,
   action: 'receive_alerts' | 'acknowledge' | 'resolve' | 'view_ai',
@@ -146,7 +162,39 @@ export const incidentStateSchema = z.enum([
   'unconfirmed',
 ]);
 export type IncidentState = z.infer<typeof incidentStateSchema>;
-export const INCIDENT_OPEN_STATES: readonly IncidentState[] = ['suspected', 'open', 'acknowledged'];
+/**
+ * Cảnh báo đang cần người để ý. `unconfirmed` nằm ở đây: thiết bị nghi có ngã rồi
+ * không báo kết quả nữa (hết pin, mất mạng, hỏng vì va đập) nên phải có người gọi
+ * kiểm tra. `suspected` không nằm ở đây vì người đeo còn trong thời gian tự hủy.
+ */
+export const INCIDENT_ACTIVE_STATES: readonly IncidentState[] = ['open', 'unconfirmed', 'acknowledged'];
+/** Chưa ai nhận: được phép xác nhận hỗ trợ và được nhắc lại theo chính sách leo thang. */
+export const INCIDENT_AWAITING_STATES: readonly IncidentState[] = ['open', 'unconfirmed'];
+
+/**
+ * Sự cố được tính vào thống kê. Bỏ `suspected` (chưa có kết quả) và `cancelled`
+ * (người đeo đã tự hủy): đếm chúng là báo cho gia đình hoặc bác sĩ những lần ngã
+ * không có thật.
+ */
+export const REPORTED_INCIDENT_STATES: readonly IncidentState[] = [
+  'open',
+  'unconfirmed',
+  'acknowledged',
+  'resolved',
+];
+
+/** Đã kiểm tra và biết là báo nhầm: vẫn là một cảnh báo, nhưng không phải một lần ngã. */
+export function isFalseAlarmOutcome(resolutionOutcome: string | null): boolean {
+  return resolutionOutcome === 'false_alarm' || resolutionOutcome === 'cancelled_by_user';
+}
+
+export function isActiveIncidentState(state: IncidentState): boolean {
+  return INCIDENT_ACTIVE_STATES.includes(state);
+}
+
+export function isAwaitingIncidentState(state: IncidentState): boolean {
+  return INCIDENT_AWAITING_STATES.includes(state);
+}
 
 export const pageQuerySchema = z.object({
   cursor: z.string().max(1024).optional(),

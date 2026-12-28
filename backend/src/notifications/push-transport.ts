@@ -76,6 +76,8 @@ export class WebPushTransport implements PushTransport {
         {
           TTL: this.env.WEB_PUSH_TTL_SECONDS,
           urgency: 'high',
+          // Dịch vụ đẩy treo không được giữ worker: cảnh báo trong ứng dụng dùng chung hàng đợi.
+          timeout: 10_000,
         },
       );
     } catch (error) {

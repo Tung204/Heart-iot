@@ -3,11 +3,14 @@ import { idSchema, zodDetails, type UserSummary } from '@heart-iot/contracts';
 import {
   dailySummaryQuerySchema,
   exportQuerySchema,
+  measurementSeriesQuerySchema,
+  measurementSeriesResponseSchema,
   measurementsQuerySchema,
   measurementsResponseSchema,
   dailySummarySchema,
   type DailySummaryQuery,
   type ExportQuery,
+  type MeasurementSeriesQuery,
   type MeasurementsQuery,
 } from '@heart-iot/contracts/measurements';
 import { insightsQuerySchema, insightsResponseSchema } from '@heart-iot/contracts/insights';
@@ -33,6 +36,16 @@ export class MeasurementsController {
   ) {
     const result = await this.measurements.list(user.id, subjectId, query);
     return measurementsResponseSchema.parse(result);
+  }
+
+  @Get('subjects/:id/measurements/series')
+  async series(
+    @CurrentUser() user: UserSummary,
+    @Param('id', idPipe) subjectId: string,
+    @Query(new ZodValidationPipe(measurementSeriesQuerySchema)) query: MeasurementSeriesQuery,
+  ) {
+    const result = await this.measurements.series(user.id, subjectId, query);
+    return measurementSeriesResponseSchema.parse(result);
   }
 
   @Get('subjects/:id/daily-summary')

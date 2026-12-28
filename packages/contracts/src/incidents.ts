@@ -51,6 +51,11 @@ export const incidentSummarySchema = z
     resolutionOutcome: z.string().nullable(),
     version: z.number().int().positive(),
     late: z.boolean(),
+    /**
+     * Thiết bị chưa có giờ đúng khi gửi sự kiện: `detectedAt` là giờ máy chủ nhận,
+     * không phải giờ xảy ra. UI phải nói rõ là giờ ước chừng.
+     */
+    timeEstimated: z.boolean().optional(),
     acknowledgedBy: acknowledgedBySchema.nullable(),
     /**
      * Cảnh báo đang hoạt động nhưng phát hiện trước mốc chia sẻ của người xem.

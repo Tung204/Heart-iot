@@ -57,6 +57,8 @@ const nextSerial = () => `REPORT-${String(++serialCounter).padStart(4, '0')}`;
 const sequenceByDevice = new Map<string, number>();
 const stepsByDevice = new Map<string, number>();
 
+const EXPECTED_STEPS = 27 * 500 + 300 + 25;
+
 describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
   let ctx: TestContext;
   let owner: TestUser;
@@ -172,7 +174,8 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
       measuredAt,
       receivedAt: measuredAt,
       clockStatus: 'synced',
-      uptimeMs: sequence * 1000,
+      // Máy bật từ trước kỳ báo cáo: cả kỳ là một lần khởi động duy nhất.
+      uptimeMs: 100 * 24 * 3600 * 1000,
       metrics: { heart_rate_bpm: heartRate, steps_since_boot: steps },
       quality: {
         heart_rate: heartRate === null ? 'not_worn' : 'valid',
@@ -187,7 +190,12 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
 
   async function insertIncident(
     target: Fixture,
-    input: { type: 'fall' | 'sos'; state: 'open' | 'resolved'; at: Date },
+    input: {
+      type: 'fall' | 'sos';
+      state: 'open' | 'resolved' | 'cancelled' | 'unconfirmed';
+      at: Date;
+      outcome?: string;
+    },
   ): Promise<void> {
     await ctx.db.insert(incidents).values({
       subjectId: target.subjectId,
@@ -199,6 +207,7 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
       lastRevision: 1,
       detectedAt: input.at,
       lastEventAt: input.at,
+      resolutionOutcome: input.outcome ?? null,
     });
   }
 
@@ -230,6 +239,18 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
       }
     }
 
+    // Không phải ngã thật: người đeo tự hủy, và một lần được xác nhận báo nhầm.
+    await insertIncident(target, {
+      type: 'fall',
+      state: 'cancelled',
+      at: new Date(reportWindows[16]!.from.getTime() + 9 * 3_600_000),
+    });
+    await insertIncident(target, {
+      type: 'fall',
+      state: 'resolved',
+      outcome: 'false_alarm',
+      at: new Date(reportWindows[17]!.from.getTime() + 9 * 3_600_000),
+    });
     // Sự cố: 2 ngã (1 open) + 1 SOS, nằm trong kỳ.
     await insertIncident(target, {
       type: 'fall',
@@ -328,7 +349,14 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
     expect(report.summary.daysWithData).toBe(29);
     expect(report.summary.coveragePercent).toBe(96.7);
     expect(report.summary.heartRate).toEqual({ avg: 72.8, min: 55, max: 132 });
-    expect(report.summary.steps).toEqual({ total: 8315, avgPerDay: 277.2 });
+    // 27 ngày × 500 bước + ngày hai buổi 300 + ngày ít đi 25; bước bắc qua nửa đêm không
+    // rõ thuộc ngày nào nên không cộng. Chia cho 29
+    // ngày có đo chứ không phải 30 ngày của kỳ.
+    expect(report.summary.steps).toEqual({
+      total: EXPECTED_STEPS,
+      avgPerDay: Math.round((EXPECTED_STEPS / 29) * 10) / 10,
+      daysObserved: 29,
+    });
 
     expect(report.summary.gaps.length).toBeGreaterThan(0);
     for (const gap of report.summary.gaps) {
@@ -340,12 +368,10 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
     // Ngày trống hoàn toàn giữa kỳ → khoảng thiếu ~40 giờ.
     expect(report.summary.gaps.some((gap) => gap.hours >= 39 && gap.hours <= 40)).toBe(true);
 
-    expect(report.incidents.total).toBe(3);
-    expect(report.incidents.falls).toBe(2);
-    expect(report.incidents.sos).toBe(1);
-    expect(report.incidents.open).toBe(1);
-    expect(report.incidents.items).toHaveLength(3);
-    expect(report.incidents.items[0]).toMatchObject({ type: 'fall', state: 'open' });
+    const incidentsReport = report.incidents!;
+    expect(incidentsReport).toMatchObject({ total: 4, falls: 2, sos: 1, open: 1 });
+    expect(incidentsReport.items).toHaveLength(4);
+    expect(incidentsReport.items.map((item) => item.state)).not.toContain('cancelled');
     expect(report.simulated).toBe(false);
     expect(report.disclaimer).toBe(VISIT_REPORT_DISCLAIMER);
   });
@@ -354,7 +380,7 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
     const report = await fetchMainReport();
     expect(report.attentionPoints).toHaveLength(5);
     expect(report.attentionPoints.map((point) => point.label)).toEqual([
-      'Sự kiện ngã',
+      'Nghi ngã',
       'Khoảng thiếu dữ liệu dài nhất',
       'Nhịp tim thấp nhất theo ngày',
       'Nhịp tim cao nhất theo ngày',
@@ -363,7 +389,7 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
 
     const [falls, gap, low, high, steps] = report.attentionPoints;
     expect(falls).toMatchObject({ date: reportWindows[12]!.date });
-    expect(falls!.detail).toContain('2 lần ngã');
+    expect(falls!.detail).toContain('2 lần nghi ngã');
     expect(gap).toMatchObject({ date: reportWindows[19]!.date });
     expect(gap!.detail).toContain('40 giờ');
     expect(low).toMatchObject({ date: reportWindows[5]!.date });
@@ -371,7 +397,7 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
     expect(high).toMatchObject({ date: reportWindows[15]!.date });
     expect(high!.detail).toContain('132 bpm');
     expect(steps).toMatchObject({ date: reportWindows[7]!.date });
-    expect(steps!.detail).toContain('15 bước');
+    expect(steps!.detail).toContain('25 bước');
 
     const text = JSON.stringify(report.attentionPoints).toLowerCase();
     for (const word of FORBIDDEN_DIAGNOSIS_WORDS) {
@@ -443,7 +469,7 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
       await insertSample(target, new Date(window.from.getTime() + 8 * 3_600_000), {
         heartRate: heartRates[index]!,
       });
-      await insertSample(target, new Date(window.from.getTime() + 8 * 3_600_000 + 30_000), {
+      await insertSample(target, new Date(window.from.getTime() + 17 * 3_600_000), {
         heartRate: heartRates[index]!,
       });
     }
@@ -463,14 +489,14 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
     expect(report.summary.coveragePercent).toBe(10);
     expect(report.attentionPoints).toHaveLength(5);
     expect(report.attentionPoints.map((point) => point.label)).not.toContain('Độ phủ dữ liệu');
-    expect(report.attentionPoints[0]!.label).toBe('Sự kiện ngã');
+    expect(report.attentionPoints[0]!.label).toBe('Nghi ngã');
   });
 
   it('điểm chú ý có "Độ phủ dữ liệu" khi dữ liệu thưa và chưa đủ 5 điểm ưu tiên', async () => {
     const target = await createFixture('Bà Một ngày');
     const window = reportWindows[26]!;
     await insertSample(target, new Date(window.from.getTime() + 8 * 3_600_000), { heartRate: 75 });
-    await insertSample(target, new Date(window.from.getTime() + 8 * 3_600_000 + 30_000), {
+    await insertSample(target, new Date(window.from.getTime() + 17 * 3_600_000), {
       heartRate: 75,
     });
 
@@ -503,6 +529,22 @@ describe('Phiếu đi khám — visit-report (FR-16, FR-22)', () => {
 
     expect((await getReport(outsider, fixture.subjectId)).status).toBe(404);
     expect((await getReport(admin, fixture.subjectId)).status).toBe(404);
+  });
+
+  it('người thân chưa được chia sẻ cảnh báo: phiếu không có số lần ngã ở bất kỳ mục nào', async () => {
+    const viewer = await registerUser(ctx.app, { displayName: 'Người thân không nhận cảnh báo' });
+    await linkCaregiver(fixture.subjectId, viewer.session.user.id, {
+      ...DEFAULT_CARE_PERMISSIONS,
+      canReceiveAlerts: false,
+    });
+    const range = { from: reportWindows[0]!.date, to: reportWindows[29]!.date };
+    const hidden = visitReportSchema.parse((await getReport(viewer, fixture.subjectId, range)).body);
+    expect(hidden.incidents).toBeNull();
+    expect(hidden.attentionPoints.map((point) => point.label)).not.toContain('Nghi ngã');
+    expect(hidden.summary.measurementCount).toBeGreaterThan(0);
+
+    const shown = visitReportSchema.parse((await getReport(caregiver, fixture.subjectId, range)).body);
+    expect(shown.incidents?.total).toBeGreaterThan(0);
   });
 
   it('cắt kỳ theo sharedFrom và historyDays, kỳ trước mốc chia sẻ → 422', async () => {

@@ -1434,7 +1434,7 @@ describe('Studio workspace views — draft → preview → publish → rollback 
     expect(assignmentId).toBeTruthy();
   });
 
-  it('T13: data — caregiver thiếu canReceiveAlerts vẫn xem dữ liệu khác, alerts/count rỗng thay vì 403', async () => {
+  it('T13: data — caregiver thiếu canReceiveAlerts vẫn xem dữ liệu khác; cảnh báo và việc bảo trì là null, không phải 0', async () => {
     const subject = await createSubject(ctx, owner.session.user.id, 'Bà Không Nhận Cảnh Báo');
     const { deviceId, assignmentId } = await seedDeviceWithTelemetry(ctx, owner, subject.id, []);
     const nowMs = Date.now();
@@ -1489,7 +1489,7 @@ describe('Studio workspace views — draft → preview → publish → rollback 
     expect(allowedData.body.data.alerts.map((alert: { id: string }) => alert.id)).toEqual([alertId]);
     expect(allowedData.body.data.summary).toMatchObject({ alertsTotal: 1, alertsResolved: 0 });
 
-    // Thiếu canReceiveAlerts: không 403 toàn view; alerts/count rỗng, dữ liệu khác còn.
+    // Thiếu canReceiveAlerts: không 403 toàn view; phần không được chia sẻ là null, dữ liệu khác còn.
     const deniedData = await deniedCaregiver.agent
       .get(`/api/v1/workspace-views/${viewId}/data`)
       .set('Origin', TEST_ORIGIN);
@@ -1497,7 +1497,9 @@ describe('Studio workspace views — draft → preview → publish → rollback 
     expect(deniedData.body.digest).toBe(createdBody.draftDigest);
     expect(deniedData.body.data.metrics.heartRateBpm).toBe(88);
     expect(deniedData.body.data.series).toHaveLength(1);
-    expect(deniedData.body.data.alerts).toEqual([]);
-    expect(deniedData.body.data.summary).toMatchObject({ alertsTotal: 0, alertsResolved: 0 });
+    expect(deniedData.body.data.alerts).toBeNull();
+    expect(deniedData.body.data.tasks).toBeNull();
+    expect(deniedData.body.data.summary).toMatchObject({ alertsTotal: null, alertsResolved: null });
+    expect(allowedData.body.data.tasks).toEqual([]);
   });
 });

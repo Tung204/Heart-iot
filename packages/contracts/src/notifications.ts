@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import { idSchema, incidentStateSchema, incidentTypeSchema, isoDateTimeSchema } from './core';
 
-/** Alert/update có incident; care_digest/care_rule là thông báo theo hồ sơ. */
+/** Alert/update có incident; care_digest/care_rule/sharing là thông báo theo hồ sơ. */
 export const notificationKindSchema = z.enum([
   'alert',
   'update',
   'escalation',
   'care_digest',
   'care_rule',
+  'sharing',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 

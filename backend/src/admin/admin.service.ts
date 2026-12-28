@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lt, lte, max, min, or, type SQL } from 'drizzle-orm';
-import { INCIDENT_OPEN_STATES, type UserSummary } from '@heart-iot/contracts';
+import { INCIDENT_ACTIVE_STATES, type UserSummary } from '@heart-iot/contracts';
 import {
   adminJobsSchema,
   adminOutboxSummarySchema,
@@ -825,7 +825,7 @@ export class AdminService {
         this.db
           .select({ total: count() })
           .from(incidents)
-          .where(inArray(incidents.state, [...INCIDENT_OPEN_STATES])),
+          .where(inArray(incidents.state, [...INCIDENT_ACTIVE_STATES])),
         this.db
           .select({ total: count() })
           .from(maintenanceTasks)

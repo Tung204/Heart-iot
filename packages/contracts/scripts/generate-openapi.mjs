@@ -306,6 +306,45 @@ paths['/subjects/{id}/assistant/ask'] = {
   },
 };
 
+paths['/subjects/{id}/assistant/plan'] = {
+  post: {
+    tags: ['Assistant'],
+    operationId: 'assistantPlan',
+    summary: 'Diễn giải hội thoại thành đề xuất lịch; chỉ chủ hồ sơ, chưa tạo nháp/lịch.',
+    parameters: [subjectParam],
+    requestBody: body('AssistantPlanRequest'),
+    responses: {
+      200: ok(ref('AssistantPlanResponse')),
+      ...auth(), 404: notFound(), 409: conflict(),
+      422: validation(), 429: errorResponse('Đang có yêu cầu chờ hoặc vượt giới hạn lập lịch'),
+    },
+  },
+};
+
+paths['/subjects/{id}/assistant/commands'] = {
+  post: {
+    tags: ['Assistant'], operationId: 'assistantExecuteCommand',
+    summary: 'Tạo nguyên nhóm lịch khi người dùng yêu cầu rõ; requestKey chống trùng.',
+    parameters: [subjectParam], requestBody: body('AssistantCommandRequest'),
+    responses: { 200: ok(ref('AssistantCommandResponse')), ...auth(), 404: notFound(), 409: conflict(), 422: validation(), 429: errorResponse('Đang có yêu cầu chờ hoặc vượt giới hạn') },
+  },
+};
+const commandKeyParam = { name: 'requestKey', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } };
+paths['/subjects/{id}/assistant/commands/{requestKey}'] = {
+  get: {
+    tags: ['Assistant'], operationId: 'assistantGetCommand', summary: 'Khôi phục receipt riêng của chủ hồ sơ.',
+    parameters: [subjectParam, commandKeyParam],
+    responses: { 200: ok(ref('AssistantCommandResponse')), ...auth(), 404: notFound(), 422: validation() },
+  },
+};
+paths['/subjects/{id}/assistant/commands/{requestKey}/undo'] = {
+  post: {
+    tags: ['Assistant'], operationId: 'assistantUndoCommand', summary: 'Gỡ batch trong 15 phút nếu chưa sửa/đánh dấu; idempotent.',
+    parameters: [subjectParam, commandKeyParam],
+    responses: { 200: ok(ref('AssistantCommandResponse')), ...auth(), 404: notFound(), 409: conflict(), 422: validation() },
+  },
+};
+
 paths['/subjects/{id}/assistant/capabilities'] = {
   get: {
     tags: ['Assistant'],
@@ -392,11 +431,13 @@ paths['/assistant/drafts/{id}/confirm'] = {
     operationId: 'assistantConfirmDraft',
     summary: 'Xác nhận nháp, tạo lịch nhắc trong transaction',
     parameters: [pathId('id')],
+    requestBody: body('ConfirmAssistantDraft'),
     responses: {
       200: ok(ref('AssistantDraft')),
       ...auth(),
       404: notFound(),
       409: conflict(),
+      422: validation(),
     },
   },
 };
@@ -497,6 +538,23 @@ paths['/subjects/{id}/measurements'] = {
     summary: 'Timeline số đo trong khoảng đã kiểm quyền',
     parameters: [subjectParam, ...queryParams(measurements.measurementsQuerySchema)],
     responses: { 200: ok(ref('MeasurementsResponse')), ...auth(), 404: notFound(), 422: validation() },
+  },
+};
+
+paths['/subjects/{id}/measurements/series'] = {
+  get: {
+    tags: ['Measurements'],
+    operationId: 'getMeasurementSeries',
+    summary: 'Nhịp tim đã gộp ô cho biểu đồ (trung bình, thấp nhất, cao nhất)',
+    description:
+      'Gộp trong cơ sở dữ liệu; ô không có mẫu hợp lệ không được trả về nên biểu đồ không nội suy qua khoảng thiếu.',
+    parameters: [subjectParam, ...queryParams(measurements.measurementSeriesQuerySchema)],
+    responses: {
+      200: ok(ref('MeasurementSeriesResponse')),
+      ...auth(),
+      404: notFound(),
+      422: validation(),
+    },
   },
 };
 
@@ -789,6 +847,93 @@ paths['/subjects/{id}/invitations'] = {
   },
 };
 
+paths['/subjects/{id}/invitations/{invitationId}'] = {
+  patch: {
+    tags: ['Care'],
+    operationId: 'updateCareInvitation',
+    summary: 'Sửa quyền trong lời mời đang chờ; đường dẫn và hạn giữ nguyên',
+    parameters: [subjectParam, pathId('invitationId')],
+    requestBody: body('UpdateInvitation'),
+    responses: {
+      200: ok(ref('InvitationSummary')),
+      ...auth(),
+      404: notFound(),
+      409: conflict(),
+      422: validation(),
+    },
+  },
+  delete: {
+    tags: ['Care'],
+    operationId: 'cancelCareInvitation',
+    summary: 'Hủy lời mời đang chờ, đường dẫn mất hiệu lực ngay',
+    description: 'Gọi lại với lời mời đã hủy vẫn trả 204. Đã chấp nhận hoặc hết hạn thì 409.',
+    parameters: [subjectParam, pathId('invitationId')],
+    responses: {
+      204: { description: 'Đã hủy lời mời' },
+      ...auth(),
+      404: notFound(),
+      409: conflict(),
+    },
+  },
+};
+
+paths['/subjects/{id}/permission-requests'] = {
+  get: {
+    tags: ['Care'],
+    operationId: 'listPermissionRequests',
+    summary: 'Chủ hồ sơ: yêu cầu đang chờ. Người thân: yêu cầu gần nhất của mình',
+    parameters: [subjectParam],
+    responses: { 200: ok(ref('PermissionRequestList')), ...auth(), 404: notFound() },
+  },
+  post: {
+    tags: ['Care'],
+    operationId: 'createPermissionRequest',
+    summary: 'Người thân xin thêm quyền; chưa đổi quyền nào',
+    parameters: [subjectParam],
+    requestBody: body('CreatePermissionRequest'),
+    responses: {
+      201: ok(ref('PermissionRequest'), 'Đã gửi yêu cầu'),
+      ...auth(),
+      404: notFound(),
+      409: conflict(),
+      422: validation(),
+      429: errorResponse('Vượt số yêu cầu mỗi ngày'),
+    },
+  },
+};
+
+paths['/subjects/{id}/permission-requests/{requestId}'] = {
+  delete: {
+    tags: ['Care'],
+    operationId: 'withdrawPermissionRequest',
+    summary: 'Người thân rút lại yêu cầu đang chờ',
+    parameters: [subjectParam, pathId('requestId')],
+    responses: {
+      204: { description: 'Đã rút yêu cầu' },
+      ...auth(),
+      404: notFound(),
+      409: conflict(),
+    },
+  },
+};
+
+paths['/subjects/{id}/permission-requests/{requestId}/decision'] = {
+  post: {
+    tags: ['Care'],
+    operationId: 'decidePermissionRequest',
+    summary: 'Chủ hồ sơ cấp (toàn bộ hoặc một phần) hay từ chối',
+    parameters: [subjectParam, pathId('requestId')],
+    requestBody: body('DecidePermissionRequest'),
+    responses: {
+      200: ok(ref('PermissionRequest')),
+      ...auth(),
+      404: notFound(),
+      409: conflict(),
+      422: validation(),
+    },
+  },
+};
+
 paths['/invitations/{token}'] = {
   get: {
     tags: ['Care'],
@@ -806,7 +951,9 @@ paths['/invitations/{token}/accept'] = {
     tags: ['Care'],
     operationId: 'acceptCareInvitation',
     summary: 'Chấp nhận lời mời, tạo care link',
+    description: '`expectedPermissions` khác quyền hiện tại của lời mời thì trả 409.',
     parameters: [pathToken()],
+    requestBody: { ...body('AcceptInvitation'), required: false },
     responses: {
       201: ok(ref('CareLinkSummary'), 'Đã chấp nhận lời mời'),
       ...auth(),
@@ -828,6 +975,19 @@ paths['/subjects/{id}/care-links'] = {
 };
 
 paths['/subjects/{id}/care-links/{linkId}'] = {
+  patch: {
+    tags: ['Care'],
+    operationId: 'updateCareLink',
+    summary: 'Đổi quyền của người thân, giữ nguyên mốc chia sẻ; chỉ chủ hồ sơ',
+    parameters: [subjectParam, pathId('linkId')],
+    requestBody: body('UpdateCareLink'),
+    responses: {
+      200: ok(ref('CareLinkSummary')),
+      ...auth(),
+      404: notFound(),
+      422: validation(),
+    },
+  },
   delete: {
     tags: ['Care'],
     operationId: 'revokeCareLink',
@@ -1078,14 +1238,14 @@ paths['/subjects/{id}/care-rules/{kind}'] = {
     tags: ['Policies'],
     operationId: 'getCareRule',
     summary: 'Quy tắc chăm sóc chủ động theo loại',
-    parameters: [subjectParam, pathEnum('kind', ['inactivity', 'care_digest'])],
+    parameters: [subjectParam, pathEnum('kind', careRules.careRuleKindSchema.options)],
     responses: { 200: ok(ref('CareRuleView')), ...auth(), 404: notFound(), 422: validation() },
   },
   put: {
     tags: ['Policies'],
     operationId: 'updateCareRule',
     summary: 'Cập nhật quy tắc chăm sóc, chỉ chủ hồ sơ',
-    parameters: [subjectParam, pathEnum('kind', ['inactivity', 'care_digest'])],
+    parameters: [subjectParam, pathEnum('kind', careRules.careRuleKindSchema.options)],
     requestBody: body('CareRuleConfig'),
     responses: {
       200: ok(ref('CareRuleView')),
@@ -1102,7 +1262,7 @@ paths['/subjects/{id}/care-rules/{kind}/previews'] = {
     tags: ['Policies'],
     operationId: 'previewCareRule',
     summary: 'Xem trước 7 ngày áp dụng, không ghi DB',
-    parameters: [subjectParam, pathEnum('kind', ['inactivity', 'care_digest'])],
+    parameters: [subjectParam, pathEnum('kind', careRules.careRuleKindSchema.options)],
     responses: { 200: ok(ref('CareRulePreview')), ...auth(), 404: notFound(), 422: validation() },
   },
 };
@@ -1174,6 +1334,22 @@ paths['/me/push-subscriptions/{id}'] = {
     summary: 'Xóa subscription của chính tài khoản',
     parameters: [pathId('id')],
     responses: { 204: { description: 'Đã xóa subscription' }, ...auth(), 404: notFound() },
+  },
+};
+
+paths['/me/push-subscriptions/{id}/test'] = {
+  post: {
+    tags: ['Notifications'],
+    operationId: 'testPushSubscription',
+    summary: 'Gửi thông báo thử tới đúng một máy của chính tài khoản',
+    parameters: [pathId('id')],
+    responses: {
+      200: ok(ref('PushTestResult')),
+      ...auth(),
+      404: notFound(),
+      409: conflict(),
+      429: errorResponse('Gửi thử quá nhiều lần'),
+    },
   },
 };
 
@@ -1445,10 +1621,15 @@ const componentSchemas = {
   AssistantSummary: assistant.assistantSummarySchema,
   AssistantAsk: assistant.assistantAskSchema,
   AssistantAnswer: assistant.assistantAnswerSchema,
+  AssistantPlanRequest: assistant.assistantPlanRequestSchema,
+  AssistantPlanResponse: assistant.assistantPlanResponseSchema,
+  AssistantCommandRequest: assistant.assistantCommandRequestSchema,
+  AssistantCommandResponse: assistant.assistantCommandResponseSchema,
   AssistantDraft: assistant.assistantDraftSchema,
   CreateAssistantDraft: assistant.createAssistantDraftSchema,
   AssistantDraftFromText: assistant.assistantDraftFromTextSchema,
   UpdateAssistantDraft: assistant.updateAssistantDraftSchema,
+  ConfirmAssistantDraft: assistant.confirmAssistantDraftSchema,
   SubjectSummary: subjects.subjectSummarySchema,
   SubjectList: subjects.subjectListSchema,
   SubjectDetail: subjects.subjectDetailSchema,
@@ -1458,6 +1639,7 @@ const componentSchemas = {
   DeletionRequest: subjects.deletionRequestSchema,
   DeletionRequestRecorded: subjects.deletionRequestRecordedSchema,
   MeasurementsResponse: measurements.measurementsResponseSchema,
+  MeasurementSeriesResponse: measurements.measurementSeriesResponseSchema,
   DailySummary: measurements.dailySummarySchema,
   InsightsResponse: insights.insightsResponseSchema,
   VisitReport: reports.visitReportSchema,
@@ -1480,6 +1662,14 @@ const componentSchemas = {
   ReleaseDevice: devices.releaseDeviceSchema,
   ReleaseResult: devices.releaseResultSchema,
   CreateInvitation: care.createInvitationSchema,
+  UpdateCareLink: care.updateCareLinkSchema,
+  UpdateInvitation: care.updateInvitationSchema,
+  CreatePermissionRequest: care.createPermissionRequestSchema,
+  DecidePermissionRequest: care.decidePermissionRequestSchema,
+  PermissionRequest: care.permissionRequestSchema,
+  PermissionRequestList: care.permissionRequestListSchema,
+  AcceptInvitation: care.acceptInvitationSchema.unwrap(),
+  InvitationSummary: care.invitationSummarySchema,
   InvitationCreated: care.invitationCreatedSchema,
   InvitationList: care.invitationListSchema,
   PublicInvitation: care.publicInvitationSchema,
@@ -1511,6 +1701,7 @@ const componentSchemas = {
   NotificationPreferencesUpdate: notificationPreferences.notificationPreferencesUpdateSchema,
   PushSubscriptionInput: notificationPreferences.pushSubscriptionInputSchema,
   PushSubscriptionView: notificationPreferences.pushSubscriptionViewSchema,
+  PushTestResult: notificationPreferences.pushTestResultSchema,
   PushSubscriptionList: notificationPreferences.pushSubscriptionListSchema,
   RegisterInput: authContract.registerSchema,
   LoginInput: authContract.loginSchema,
@@ -1540,7 +1731,9 @@ for (const name of Object.keys(componentSchemas).sort()) {
     'CreateAssistantDraft',
     'AssistantDraftFromText',
     'AssistantAsk',
+    'AssistantPlanRequest',
     'UpdateAssistantDraft',
+    'ConfirmAssistantDraft',
     'UpdateUserStatus',
     'PolicyPreviewRequest',
     'PolicyPublishRequest',
@@ -1555,6 +1748,11 @@ for (const name of Object.keys(componentSchemas).sort()) {
     'ClaimDevice',
     'ReleaseDevice',
     'CreateInvitation',
+    'UpdateCareLink',
+    'UpdateInvitation',
+    'CreatePermissionRequest',
+    'DecidePermissionRequest',
+    'AcceptInvitation',
     'CreateReminder',
     'UpdateReminder',
     'ReminderCompletionWrite',

@@ -284,7 +284,7 @@ export const adminOutboxSummarySchema = z
     oldestOpenAgeSeconds: z.number().int().nonnegative().nullable(),
     byStatus: adminOutboxCountsSchema,
     byChannel: z.array(adminOutboxChannelCountsSchema).length(2),
-    byKind: z.array(adminOutboxKindCountsSchema).length(5),
+    byKind: z.array(adminOutboxKindCountsSchema).length(notificationKindSchema.options.length),
   })
   .strict();
 export type AdminOutboxSummary = z.infer<typeof adminOutboxSummarySchema>;
