@@ -81,7 +81,7 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 - **Dải tình trạng** (`aria-label="Trạng thái hôm nay"`) đứng đầu và không chờ số đo. Cảnh báo đang mở là khối duy nhất tô đỏ đặc, có nút Gọi và Xem cảnh báo. Thiết bị ngoại tuyến dùng màu hổ phách.
 - **Nhịp tim hôm nay:** lần đo hợp lệ mới nhất, thấp nhất/trung bình/cao nhất và **trục 24 giờ** (`DayTimeline`). Trục gộp đường nhịp tim, giờ nhắc và mốc cảnh báo theo giờ của hồ sơ. Đường **ngắt** khi hai lần đo cách nhau hơn 30 phút; khoảng thiếu tô nền, không nội suy.
 - **Người khác bị ngã:** mọi trang có dải đỏ khi một người thân **không phải** hồ sơ đang xem có cảnh báo chưa ai nhận; số ở mục Cảnh báo cộng cả những ca này. Hỏi lại mỗi 30 giây và ngay khi có thông báo mới. Không tải được thì nói rõ chưa kiểm tra được ai. Thiếu `canReceiveAlerts` thì không gọi API.
-- **Việc hôm nay:** việc vừa đánh dấu đứng yên và đổi nút thành **Hoàn tác**, việc sau không trồi lên chỗ ngón tay. Hoàn tác nhận chạm sau 0,8 giây để chạm đúp không tự gỡ. Việc đã tới giờ có nhãn **Đến giờ**, quá mốc mà chưa đánh dấu thì đổi thành **Quá giờ**. Mốc tự động là 2 giờ (một lần/ngày), 1 giờ (nhiều lần) hoặc 30 phút (dày hơn mỗi 4 giờ); gia đình đặt riêng cho từng lịch được. Tính theo giờ nơi người được theo dõi, Lịch nhắc dùng cùng quy tắc. Căn cứ: [chương 16](16-moc-qua-gio.md).
+- **Việc hôm nay:** việc vừa đánh dấu đứng yên và đổi nút thành **Hoàn tác**, việc sau không trồi lên chỗ ngón tay. Hoàn tác nhận chạm sau 0,8 giây để chạm đúp không tự gỡ. Việc đã tới giờ có nhãn **Đến giờ**, quá mốc mà chưa đánh dấu thì đổi thành **Quá giờ**. Mốc tự động là 2 giờ (một lần/ngày), 1 giờ (nhiều lần) hoặc 30 phút (dày hơn mỗi 4 giờ); gia đình đặt riêng cho từng lịch được. Tính theo giờ nơi người được theo dõi, Lịch nhắc dùng cùng quy tắc. Việc buổi tối hôm trước chưa đánh dấu hiện ở khung **Tối qua chưa đánh dấu** tới 12:00 trưa. Căn cứ: [chương 16](16-moc-qua-gio.md).
 - **Nhắc hôm nay**, **Vận động**, **Thiết bị** (kết nối, pin) và lối sang Trợ lý. Câu hỏi gợi ý mở Trợ lý với ô đã điền, không tự gửi.
 - Số đo tự làm mới mỗi phút khi tab đang hiện. Trục tải tối đa 4.000 mẫu; thiết bị gửi dày hơn thì ghi rõ biểu đồ dừng ở mốc nào.
 - Thiếu `canViewMeasurements`: không gọi API số đo, không hiện các ô số đo, không hiện số 0 giả.
@@ -106,7 +106,7 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 ### Chi tiết cảnh báo — `/app/alerts/:id`
 
 - Trạng thái, loại sự kiện, mốc thời gian (giờ xảy ra và giờ nhận nếu khác nhau), người đã xác nhận và lịch sử thao tác.
-- **Liên hệ khẩn cấp đứng trước thao tác đổi trạng thái** trong cây DOM để nút Gọi thấy được trong viewport đầu trên mobile; số có `tel:`.
+- **Nút Gọi nằm ngay dưới tiêu đề**, trước mọi thao tác đổi trạng thái, để máy nhỏ hoặc chữ lớn vẫn thấy mà không cuộn. Khung liên hệ bên dưới chỉ còn tên, số và các liên hệ khác.
 - “Tôi đang hỗ trợ” (xác nhận) và “Đóng cảnh báo” (nhập lý do) gửi kèm `expectedVersion`; 409 hiện thông báo “Cảnh báo đã thay đổi ở nơi khác” và tải lại, không tự ghi đè.
 - Ghi chú khi cảnh báo bắt đầu trước mốc chia sẻ quyền: không lộ lịch sử trước mốc.
 

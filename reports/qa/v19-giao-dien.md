@@ -63,6 +63,14 @@ Xem 22 màn ở 390 và 1366 px, thử thao tác trên trình duyệt thật v�
 | Phiếu đi khám | “bpm”, “mẫu hợp lệ”, “562,9 giờ”, tên trang khác tên nút | “nhịp/phút”, “23 ngày 11 giờ”, cùng tên |
 | Thêm người | Bắt chọn múi giờ `Asia/Ho_Chi_Minh` | Mặc định Việt Nam, mở thêm khi ở nước ngoài |
 
+**Tìm thêm khi thử trên máy giả lập (Playwright: iPhone SE 2016 và 2022, 13 Mini, 13, 14 Pro Max, Pixel 7, Galaxy S9+; cỡ thường và chữ lớn):**
+
+| Vấn đề | Trước | Sau |
+|---|---|---|
+| Nút Gọi ở chi tiết cảnh báo | Bị thanh dưới che trên iPhone 13; trên iPhone SE chữ lớn khuất 394 px | Ngay dưới tiêu đề, thấy được trên cả 14 trường hợp |
+| Nút Gọi ở danh sách cảnh báo | Khuất trên máy nhỏ bật chữ lớn | Thấy được ở 13/14; iPhone SE 2016 chữ lớn còn khuất 39 px, phải cuộn nhẹ |
+| Thuốc buổi tối bị quên | Biến mất lúc nửa đêm, chưa từng báo quá giờ | Khung “Tối qua chưa đánh dấu” tới trưa hôm sau |
+
 Lỗi nhỏ đã sửa: viền xanh quanh trang khi đổi trang, nút quay lại luôn ở đầu trang, “xoá/huỷ” thống nhất thành “xóa/hủy” trong Lịch nhắc, bỏ khung “Báo trên máy này” khi không có gì để bấm.
 
 **Chưa làm:** “Quên mật khẩu” (cần dịch vụ gửi email).
@@ -95,6 +103,8 @@ Máy chủ chặn trước khi gọi AI và kiểm lại lịch AI trả về, g
 | Báo ca của người khác bằng dải đỏ ở khung chung | Tự chuyển sang người đó; gộp mọi người vào một danh sách | Không đổi màn khi người dùng đang thao tác, mà vẫn không thể bỏ sót. |
 | Việc đã làm đứng yên, thay bằng Hoàn tác | Ẩn sau vài giây; hỏi lại trước khi đánh dấu | Không việc nào đổi chỗ dưới ngón tay, không thêm bước. |
 | Mốc “Quá giờ” tự động theo số lần trong ngày, gia đình chỉnh được từng lịch | Một mốc 30 phút cho tất cả; một mốc chung cho cả hồ sơ | Người dùng chọn hướng kết hợp. Căn cứ và giới hạn ở [chương 16](../../docs/16-moc-qua-gio.md). |
+| Việc tối qua ở khung riêng, tới 12:00 | Trộn vào danh sách hôm nay; nhắc tới khi đánh dấu | Trộn vào dễ nhầm với liều tối nay cùng giờ; nhắc cả ngày thì thành nhiễu. |
+| Nút Gọi ngay dưới tiêu đề chi tiết | Thanh Gọi dính đáy màn hình | Không che nội dung, không chồng lên thanh điều hướng. |
 | Hai nấc “Đến giờ” rồi “Quá giờ” | Chỉ có “Quá giờ” | Mốc 2 giờ khá dài; vẫn cần phân biệt việc đã tới giờ với việc buổi chiều. |
 | Ẩn múi giờ sau “Người này ở nước ngoài?” | Bỏ hẳn; đoán theo máy | Hiếm dùng nhưng sai giờ nhắc thuốc thì nguy hiểm. |
 | Nút chữ “Hiện” trong ô mật khẩu | Biểu tượng con mắt | Chữ rõ hơn với người lớn tuổi. |
@@ -102,7 +112,7 @@ Máy chủ chặn trước khi gọi AI và kiểm lại lịch AI trả về, g
 
 ## Kiểm chứng
 
-- API **560/560**, web **471/471**, E2E **84/84** trên Chromium, Firefox, WebKit. Typecheck, build, đối chiếu OpenAPI đạt.
+- API **560/560**, web **476/476**, E2E **87/87** trên Chromium, Firefox, WebKit. Typecheck, build, đối chiếu OpenAPI đạt.
 - Bộ test đổi theo bố cục mới. Hai tệp test của màn đã bỏ được thay bằng test cho ô số, Từng ngày, Nếu chưa ai nhận và tình trạng hệ thống.
 - Chromium: 30 màn × 1366, 390, 320 px và 360 px chữ lớn (120 lượt) không có lỗi tràn ngang, tương phản, nút thấp hay chữ cắt trong phạm vi đo. Ở 1024 px chữ lớn, bảng từng lần đo, bảng người dùng và Nhật ký cuộn trong khung.
 - Firefox và WebKit: đợt một 120 lượt; đợt hai đo lại các màn vừa đổi, 42 lượt. Không có lỗi đo được.
@@ -110,4 +120,5 @@ Máy chủ chặn trước khi gọi AI và kiểm lại lịch AI trả về, g
 - Lối vào Bảng theo dõi: bấm vào, quay lại và mục Sức khỏe sáng đúng ở 1366 và 390 px; đo lại 4 màn × 4 cỡ trên Chromium, 0 lỗi.
 - Đợt ba, mã cuối: Chromium 30 màn × 4 cỡ, Firefox và WebKit 30 lượt mỗi loại, 0 lỗi đo được. Chạm đúp cách 0,35 giây ở Hôm nay và Lịch nhắc trên ba trình duyệt, kể cả khi máy tắt chuyển động: chỉ một việc được đánh dấu, hoàn tác được. Gỡ chốt thì test E2E mới hỏng.
 - Mốc quá giờ: nâng cấp bản sao cơ sở dữ liệu cũ (17 migration, hai lịch) thì lịch giữ nguyên và dùng mốc tự động. Hai lịch cùng trễ 20 phút trên web và API thật: lịch đặt 15 phút hiện “Quá giờ”, lịch tự động hiện “Đến giờ”. 4 màn × 4 cỡ trên Chromium, 0 lỗi.
+- Chạm thật bằng cảm ứng giả lập trên iPhone 13 (WebKit) và Pixel 7 (Chromium): đánh dấu, chạm đúp, hoàn tác việc tối qua; từ dải đỏ tới nút Gọi đúng số. Đo lại 148 lượt trên ba trình duyệt, 0 lỗi. Bộ test web cũng chạy với khung tối qua luôn bật để chắc buổi sáng không hỏng test khác.
 - **Chưa kiểm:** điện thoại thật, trình đọc màn hình, người dùng thật. Chưa đo lại chất lượng trợ lý.
