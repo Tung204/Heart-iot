@@ -89,8 +89,78 @@
     {
       "idx": 12,
       "version": "7",
-      "when": 1796009579035,
-      "tag": "0012_wonderful_sabra",
+      "when": 1795628995465,
+      "tag": "0012_square_risque",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798371476837,
+      "tag": "0013_reminder_period_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798374833875,
+      "tag": "0014_push_subscription_session",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798375921607,
+      "tag": "0015_care_digest_weekly",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798381028985,
+      "tag": "0016_permission_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798432423481,
+      "tag": "0017_reminder_overdue",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798455237410,
+      "tag": "0018_recovery_code",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798469073274,
+      "tag": "0019_simulator_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798480855175,
+      "tag": "0020_session_device",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798513766598,
+      "tag": "0021_assistant_conversations",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798564074433,
+      "tag": "0022_web_push_care",
       "breakpoints": true
     }
   ]

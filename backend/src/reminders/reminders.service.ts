@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { SubjectAccess } from '../access/access.service';
 import type { UserSummary } from '@heart-iot/contracts';
 import {
@@ -34,6 +34,7 @@ import { AppError } from '../common/app-error';
 import { addDays, isoWeekday } from '../common/local-date';
 import { localDateKey } from '../measurements/insights';
 import { buildCareAdherence } from './care-adherence';
+import { effectiveSchedule, occurrenceTimes, type EffectiveSchedule } from './reminder-schedule';
 
 export type RemindersTx = Parameters<Parameters<AppDb['transaction']>[0]>[0];
 
@@ -110,6 +111,7 @@ export class RemindersService {
         startsOn: input.startsOn,
         endsOn: input.endsOn ?? null,
         active: input.active,
+        overdueAfterMinutes: input.overdueAfterMinutes ?? null,
       })
       .returning();
     const created = rows[0];
@@ -121,6 +123,8 @@ export class RemindersService {
       await tx.insert(careReminderPeriods).values({
         reminderId: created.id,
         activeFrom: created.startsOn,
+        times: created.times,
+        weekdays: created.weekdays,
       });
     }
     await this.audit.record(
@@ -147,30 +151,31 @@ export class RemindersService {
   ): Promise<ReminderSummary> {
     const access = await this.access.requireSubject(user.id, subjectId);
     this.assertOwner(access, 'sửa lịch nhắc của hồ sơ này');
-    const existing = await this.requireReminder(subjectId, reminderId);
+    return this.db.transaction(async (tx) => {
+      const existing = await this.lockReminder(tx, subjectId, reminderId);
 
-    // PATCH có thể chỉ gửi một trong hai mốc → kiểm ràng buộc trên giá trị đã gộp.
-    const startsOn = input.startsOn ?? existing.startsOn;
-    const endsOn = input.endsOn !== undefined ? input.endsOn : existing.endsOn;
-    if (endsOn && endsOn < startsOn) {
-      throw AppError.validation('Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.', {
-        field: 'endsOn',
-      });
-    }
+      // PATCH có thể chỉ gửi một trong hai mốc → kiểm ràng buộc trên giá trị đã gộp.
+      const startsOn = input.startsOn ?? existing.startsOn;
+      const endsOn = input.endsOn !== undefined ? input.endsOn : existing.endsOn;
+      if (endsOn && endsOn < startsOn) {
+        throw AppError.validation('Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.', {
+          field: 'endsOn',
+        });
+      }
 
-    const patch: Partial<typeof careReminders.$inferInsert> = { updatedAt: new Date() };
-    if (input.kind !== undefined) patch.kind = input.kind;
-    if (input.title !== undefined) patch.title = input.title;
-    if (input.note !== undefined) patch.note = input.note ? input.note : null;
-    if (input.times !== undefined) patch.times = input.times;
-    if (input.weekdays !== undefined) patch.weekdays = input.weekdays;
-    if (input.startsOn !== undefined) patch.startsOn = input.startsOn;
-    if (input.endsOn !== undefined) patch.endsOn = input.endsOn;
-    if (input.active !== undefined) patch.active = input.active;
+      const patch: Partial<typeof careReminders.$inferInsert> = { updatedAt: new Date(), revision: existing.revision + 1 };
+      if (input.kind !== undefined) patch.kind = input.kind;
+      if (input.title !== undefined) patch.title = input.title;
+      if (input.note !== undefined) patch.note = input.note ? input.note : null;
+      if (input.times !== undefined) patch.times = input.times;
+      if (input.weekdays !== undefined) patch.weekdays = input.weekdays;
+      if (input.startsOn !== undefined) patch.startsOn = input.startsOn;
+      if (input.endsOn !== undefined) patch.endsOn = input.endsOn;
+      if (input.active !== undefined) patch.active = input.active;
+      if (input.overdueAfterMinutes !== undefined) patch.overdueAfterMinutes = input.overdueAfterMinutes;
 
-    const today = localDateKey(new Date(), access.subject.timezone);
-    const activeChanged = input.active !== undefined && input.active !== existing.active;
-    const row = await this.db.transaction(async (tx) => {
+      const today = localDateKey(new Date(), access.subject.timezone);
+      const activeChanged = input.active !== undefined && input.active !== existing.active;
       const rows = await tx
         .update(careReminders)
         .set(patch)
@@ -182,6 +187,7 @@ export class RemindersService {
         if (updated.active) await this.reopenPeriods(tx, updated, today);
         else await this.closePeriods(tx, reminderId, today);
       }
+      await this.recordSchedule(tx, existing, updated, today);
       await this.audit.record(
         {
           actorUserId: user.id,
@@ -194,9 +200,8 @@ export class RemindersService {
         },
         tx,
       );
-      return updated;
+      return toReminder(updated);
     });
-    return toReminder(row);
   }
 
   /**
@@ -206,28 +211,41 @@ export class RemindersService {
   async remove(user: UserSummary, subjectId: string, reminderId: string): Promise<void> {
     const access = await this.access.requireSubject(user.id, subjectId);
     this.assertOwner(access, 'lưu trữ lịch nhắc của hồ sơ này');
-    await this.requireReminder(subjectId, reminderId);
     const today = localDateKey(new Date(), access.subject.timezone);
-    const now = new Date();
     await this.db.transaction(async (tx) => {
-      await tx
-        .update(careReminders)
-        .set({ archivedAt: now, active: false, updatedAt: now })
-        .where(and(eq(careReminders.id, reminderId), eq(careReminders.subjectId, subjectId)));
-      await this.closePeriods(tx, reminderId, today);
-      await this.audit.record(
-        {
-          actorUserId: user.id,
-          actorKind: 'user',
-          action: 'care_reminder.archive',
-          targetType: 'care_reminder',
-          targetId: reminderId,
-          outcome: 'success',
-          metadata: { subjectId },
-        },
-        tx,
-      );
+      await this.lockReminder(tx, subjectId, reminderId);
+      await this.archiveWithTx(tx, user, subjectId, reminderId, today);
     });
+  }
+
+  /** Caller giữ row lock và đã kiểm quyền/precondition. Dùng chung manual/undo. */
+  async archiveWithTx(tx: RemindersTx, user: UserSummary, subjectId: string, reminderId: string, today: string): Promise<void> {
+    const now = new Date();
+    await tx
+      .update(careReminders)
+      .set({ archivedAt: now, active: false, updatedAt: now, revision: sql`${careReminders.revision} + 1` })
+      .where(and(eq(careReminders.id, reminderId), eq(careReminders.subjectId, subjectId)));
+    await this.closePeriods(tx, reminderId, today);
+    await this.audit.record(
+      {
+        actorUserId: user.id,
+        actorKind: 'user',
+        action: 'care_reminder.archive',
+        targetType: 'care_reminder',
+        targetId: reminderId,
+        outcome: 'success',
+        metadata: { subjectId },
+      },
+      tx,
+    );
+  }
+
+  async lockReminder(tx: RemindersTx, subjectId: string, reminderId: string): Promise<CareReminderRow> {
+    const [row] = await tx.select().from(careReminders)
+      .where(and(eq(careReminders.id, reminderId), eq(careReminders.subjectId, subjectId), isNull(careReminders.archivedAt)))
+      .for('update');
+    if (!row) throw AppError.notFound('Không tìm thấy lịch nhắc.');
+    return row;
   }
 
   // ---------------------------------------------------------------------------
@@ -240,8 +258,19 @@ export class RemindersService {
    * nên đánh dấu của ngày khác không lẫn sang.
    */
   async day(user: UserSummary, subjectId: string, dateRaw?: string): Promise<ReminderDay> {
-    const access = await this.access.requireMeasurements(user.id, subjectId);
-    return this.dayForSubject(subjectId, access.subject.timezone, dateRaw);
+    const { access, effectiveFrom } = await this.access.requireMeasurementsHistory(
+      user.id,
+      subjectId,
+      undefined,
+    );
+    const { timezone } = access.subject;
+    // Cùng ranh giới với số đo: người thân không xem được những ngày trước mốc chia sẻ.
+    if (dateRaw && dateRaw < localDateKey(effectiveFrom, timezone)) {
+      throw AppError.forbidden('Ngày yêu cầu nằm trước mốc chia sẻ dữ liệu.', {
+        effectiveFrom: effectiveFrom.toISOString(),
+      });
+    }
+    return this.dayForSubject(subjectId, timezone, dateRaw);
   }
 
   /**
@@ -254,7 +283,6 @@ export class RemindersService {
     dateRaw?: string,
   ): Promise<ReminderDay> {
     const date = dateRaw ?? localDateKey(new Date(), timezone);
-    const weekday = isoWeekday(date);
 
     const rows = await this.db
       .select()
@@ -270,17 +298,29 @@ export class RemindersService {
       )
       .orderBy(asc(careReminders.createdAt), asc(careReminders.id));
 
-    const scheduled = rows.filter((row) => row.weekdays.includes(weekday));
-    const completions = await this.loadCompletions(
-      subjectId,
-      date,
-      scheduled.map((row) => row.id),
-    );
+    const ids = rows.map((row) => row.id);
+    const [completions, periods] = await Promise.all([
+      this.loadCompletions(subjectId, date, ids),
+      ids.length === 0
+        ? Promise.resolve([])
+        : this.db
+            .select()
+            .from(careReminderPeriods)
+            .where(inArray(careReminderPeriods.reminderId, ids)),
+    ]);
 
     const items: ReminderDay['items'] = [];
-    for (const reminder of scheduled) {
-      // `times` đã được hợp đồng bảo đảm tăng dần; sort lại để phòng dữ liệu cũ.
-      for (const time of [...reminder.times].sort()) {
+    for (const reminder of rows) {
+      const prefix = completionKey(reminder.id, '');
+      const times = occurrenceTimes(
+        reminder,
+        periods.filter((period) => period.reminderId === reminder.id),
+        date,
+        [...completions.keys()]
+          .filter((key) => key.startsWith(prefix))
+          .map((key) => key.slice(prefix.length)),
+      );
+      for (const time of times) {
         const completion = completions.get(completionKey(reminder.id, time)) ?? null;
         items.push({
           reminder: toReminder(reminder),
@@ -314,9 +354,22 @@ export class RemindersService {
     subjectId: string,
     days: number,
   ): Promise<CareAdherence> {
-    const access = await this.access.requireMeasurements(user.id, subjectId);
-    const timezone = access.subject.timezone;
-    const now = new Date();
+    const { access, effectiveFrom } = await this.access.requireMeasurementsHistory(
+      user.id,
+      subjectId,
+      undefined,
+    );
+    return this.adherenceForSubject(subjectId, access.subject.timezone, days, effectiveFrom);
+  }
+
+  /** Không kiểm quyền; caller đã kiểm và truyền mốc được xem sớm nhất. */
+  async adherenceForSubject(
+    subjectId: string,
+    timezone: string,
+    days: number,
+    visibleFrom: Date,
+    now: Date = new Date(),
+  ): Promise<CareAdherence> {
     const from = addDays(localDateKey(now, timezone), -(days - 1));
     const to = localDateKey(now, timezone);
 
@@ -353,7 +406,16 @@ export class RemindersService {
       : [];
 
     return careAdherenceSchema.parse(
-      buildCareAdherence({ subjectId, timezone, days, now, reminders, periods, completions }),
+      buildCareAdherence({
+        subjectId,
+        timezone,
+        days,
+        now,
+        visibleFrom: localDateKey(visibleFrom, timezone),
+        reminders,
+        periods,
+        completions,
+      }),
     );
   }
 
@@ -369,55 +431,62 @@ export class RemindersService {
     input: ReminderCompletionWrite,
   ): Promise<ReminderCompletionResult> {
     await this.access.requireMeasurements(user.id, subjectId);
-    const reminder = await this.requireReminder(subjectId, reminderId);
-    assertScheduledOccurrence(reminder, input.date, input.time);
-    await this.assertActiveOnDate(reminder, input.date);
+    return this.db.transaction(async (tx) => {
+      const reminder = await this.lockReminder(tx, subjectId, reminderId);
+      const schedule = effectiveSchedule(
+        reminder,
+        await this.loadPeriods(reminder.id, tx),
+        input.date,
+      );
+      assertScheduledOccurrence(reminder, schedule, input.date, input.time);
 
-    const now = new Date();
-    const rows = await this.db
-      .insert(careReminderCompletions)
-      .values({
-        reminderId,
-        subjectId,
-        occurrenceDate: input.date,
-        scheduledTime: input.time,
-        status: input.status,
-        completedByUserId: user.id,
-        completedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: [
-          careReminderCompletions.reminderId,
-          careReminderCompletions.occurrenceDate,
-          careReminderCompletions.scheduledTime,
-        ],
-        set: {
+      const now = new Date();
+      const rows = await tx
+        .insert(careReminderCompletions)
+        .values({
+          reminderId,
+          subjectId,
+          occurrenceDate: input.date,
+          scheduledTime: input.time,
           status: input.status,
           completedByUserId: user.id,
           completedAt: now,
-        },
-      })
-      .returning();
-    const row = rows[0];
-    if (!row) throw new Error('Không ghi được đánh dấu lịch nhắc.');
+        })
+        .onConflictDoUpdate({
+          target: [
+            careReminderCompletions.reminderId,
+            careReminderCompletions.occurrenceDate,
+            careReminderCompletions.scheduledTime,
+          ],
+          set: {
+            status: input.status,
+            completedByUserId: user.id,
+            completedAt: now,
+          },
+        })
+        .returning();
+      const row = rows[0];
+      if (!row) throw new Error('Không ghi được đánh dấu lịch nhắc.');
+      await tx.update(careReminders).set({ revision: reminder.revision + 1 }).where(eq(careReminders.id, reminderId));
 
-    await this.audit.record({
-      actorUserId: user.id,
-      actorKind: 'user',
-      action: 'care_reminder.complete',
-      targetType: 'care_reminder',
-      targetId: reminderId,
-      outcome: 'success',
-      metadata: { subjectId, date: input.date, time: input.time, status: input.status },
-    });
+      await this.audit.record({
+        actorUserId: user.id,
+        actorKind: 'user',
+        action: 'care_reminder.complete',
+        targetType: 'care_reminder',
+        targetId: reminderId,
+        outcome: 'success',
+        metadata: { subjectId, date: input.date, time: input.time, status: input.status },
+      }, tx);
 
-    return reminderCompletionResultSchema.parse({
-      reminderId,
-      date: row.occurrenceDate,
-      time: row.scheduledTime,
-      status: row.status,
-      completedAt: row.completedAt.toISOString(),
-      completedBy: { userId: user.id, displayName: user.displayName },
+      return reminderCompletionResultSchema.parse({
+        reminderId,
+        date: row.occurrenceDate,
+        time: row.scheduledTime,
+        status: row.status,
+        completedAt: row.completedAt.toISOString(),
+        completedBy: { userId: user.id, displayName: user.displayName },
+      });
     });
   }
 
@@ -430,29 +499,32 @@ export class RemindersService {
     time: string,
   ): Promise<void> {
     await this.access.requireMeasurements(user.id, subjectId);
-    await this.requireReminder(subjectId, reminderId);
-    const deleted = await this.db
-      .delete(careReminderCompletions)
-      .where(
-        and(
-          eq(careReminderCompletions.reminderId, reminderId),
-          eq(careReminderCompletions.subjectId, subjectId),
-          eq(careReminderCompletions.occurrenceDate, date),
-          eq(careReminderCompletions.scheduledTime, time),
-        ),
-      )
-      .returning({ id: careReminderCompletions.id });
-    if (!deleted[0]) {
-      throw AppError.notFound('Chưa có đánh dấu cho lịch nhắc này ở ngày và giờ đã chọn.');
-    }
-    await this.audit.record({
-      actorUserId: user.id,
-      actorKind: 'user',
-      action: 'care_reminder.uncomplete',
-      targetType: 'care_reminder',
-      targetId: reminderId,
-      outcome: 'success',
-      metadata: { subjectId, date, time },
+    await this.db.transaction(async (tx) => {
+      const reminder = await this.lockReminder(tx, subjectId, reminderId);
+      const deleted = await tx
+        .delete(careReminderCompletions)
+        .where(
+          and(
+            eq(careReminderCompletions.reminderId, reminderId),
+            eq(careReminderCompletions.subjectId, subjectId),
+            eq(careReminderCompletions.occurrenceDate, date),
+            eq(careReminderCompletions.scheduledTime, time),
+          ),
+        )
+        .returning({ id: careReminderCompletions.id });
+      if (!deleted[0]) {
+        throw AppError.notFound('Chưa có đánh dấu cho lịch nhắc này ở ngày và giờ đã chọn.');
+      }
+      await tx.update(careReminders).set({ revision: reminder.revision + 1 }).where(eq(careReminders.id, reminderId));
+      await this.audit.record({
+        actorUserId: user.id,
+        actorKind: 'user',
+        action: 'care_reminder.uncomplete',
+        targetType: 'care_reminder',
+        targetId: reminderId,
+        outcome: 'success',
+        metadata: { subjectId, date, time },
+      }, tx);
     });
   }
 
@@ -463,33 +535,12 @@ export class RemindersService {
   private assertOwner(access: SubjectAccess, action: string): void {
     if (access.role !== 'owner') {
       // Đã có link hồ sơ nhưng không đủ quyền ghi → 403 (không phải 404).
-      throw AppError.forbidden(`Chỉ chủ hồ sơ mới được ${action}.`);
+      throw AppError.forbidden(`Chỉ người quản lý mới được ${action}.`);
     }
   }
 
-  /** Lịch nhắc phải thuộc đúng hồ sơ và chưa lưu trữ; khác/không tồn tại → 404. */
-  private async requireReminder(
-    subjectId: string,
-    reminderId: string,
-  ): Promise<CareReminderRow> {
-    const rows = await this.db
-      .select()
-      .from(careReminders)
-      .where(
-        and(
-          eq(careReminders.id, reminderId),
-          eq(careReminders.subjectId, subjectId),
-          isNull(careReminders.archivedAt),
-        ),
-      )
-      .limit(1);
-    const row = rows[0];
-    if (!row) throw AppError.notFound('Không tìm thấy lịch nhắc.');
-    return row;
-  }
-
-  private async loadPeriods(reminderId: string): Promise<CareReminderPeriodRow[]> {
-    return this.db
+  private async loadPeriods(reminderId: string, executor: AppDb | RemindersTx = this.db): Promise<CareReminderPeriodRow[]> {
+    return executor
       .select()
       .from(careReminderPeriods)
       .where(eq(careReminderPeriods.reminderId, reminderId))
@@ -520,6 +571,65 @@ export class RemindersService {
           lte(careReminderPeriods.activeFrom, today),
         ),
       );
+  }
+
+  /**
+   * Ghi giờ/thứ vào khoảng hiệu lực. Khoảng đã chạy từ trước hôm nay được đóng lại
+   * với lịch cũ và khoảng mới bắt đầu hôm nay, nên lịch sử tuân thủ không đổi.
+   */
+  private async recordSchedule(
+    tx: RemindersTx,
+    before: CareReminderRow,
+    after: CareReminderRow,
+    today: string,
+  ): Promise<void> {
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const old = { times: before.times, weekdays: before.weekdays };
+    const next = { times: after.times, weekdays: after.weekdays };
+    let periods = await this.loadPeriods(after.id, tx);
+    if (periods.length === 0 && before.active) {
+      // Lịch tạo trước khi có bảng khoảng hiệu lực.
+      await tx
+        .insert(careReminderPeriods)
+        .values({ reminderId: after.id, activeFrom: before.startsOn, ...old });
+      periods = await this.loadPeriods(after.id, tx);
+    }
+    // Dữ liệu cũ chưa có bản chụp: chốt lịch cũ trước khi lịch mới ghi đè.
+    await tx
+      .update(careReminderPeriods)
+      .set(old)
+      .where(and(eq(careReminderPeriods.reminderId, after.id), isNull(careReminderPeriods.times)));
+
+    // Dời ngày bắt đầu sớm hơn: khoảng đầu tiên phải mở theo, nếu không các ngày đó
+    // bị coi là "không hiệu lực" và không đánh dấu được.
+    const first = periods[0];
+    if (first && after.startsOn < first.activeFrom && first.activeFrom === before.startsOn) {
+      await tx
+        .update(careReminderPeriods)
+        .set({ activeFrom: after.startsOn })
+        .where(eq(careReminderPeriods.id, first.id));
+    }
+
+    const open = periods.find((period) => period.activeTo === null);
+    if (!open || !after.active) return;
+    if (same(open.times ?? old.times, next.times) && same(open.weekdays ?? old.weekdays, next.weekdays)) {
+      return;
+    }
+    if (open.activeFrom >= today) {
+      await tx.update(careReminderPeriods).set(next).where(eq(careReminderPeriods.id, open.id));
+      return;
+    }
+    await tx
+      .update(careReminderPeriods)
+      .set({ activeTo: addDays(today, -1) })
+      .where(eq(careReminderPeriods.id, open.id));
+    await tx
+      .insert(careReminderPeriods)
+      .values({ reminderId: after.id, activeFrom: today, ...next })
+      .onConflictDoUpdate({
+        target: [careReminderPeriods.reminderId, careReminderPeriods.activeFrom],
+        set: { activeTo: null, ...next },
+      });
   }
 
   /** Bật lại: mở khoảng gần nhất nếu nó vừa đóng hôm nay, nếu không tạo khoảng mới. */
@@ -557,31 +667,16 @@ export class RemindersService {
     const activeFrom = reminder.startsOn > today ? reminder.startsOn : today;
     await tx
       .insert(careReminderPeriods)
-      .values({ reminderId: reminder.id, activeFrom })
+      .values({
+        reminderId: reminder.id,
+        activeFrom,
+        times: reminder.times,
+        weekdays: reminder.weekdays,
+      })
       .onConflictDoUpdate({
         target: [careReminderPeriods.reminderId, careReminderPeriods.activeFrom],
-        set: { activeTo: null },
+        set: { activeTo: null, times: reminder.times, weekdays: reminder.weekdays },
       });
-  }
-
-  /** Ngày đánh dấu phải nằm trong một khoảng hiệu lực; dữ liệu cũ chưa có khoảng thì fallback. */
-  private async assertActiveOnDate(reminder: CareReminderRow, date: string): Promise<void> {
-    const periods = await this.loadPeriods(reminder.id);
-    if (periods.length === 0) {
-      if (!reminder.active) {
-        throw AppError.validation('Lịch nhắc không còn hiệu lực vào ngày này.', {
-          field: 'date',
-        });
-      }
-      return;
-    }
-    const covered = periods.some(
-      (period) =>
-        period.activeFrom <= date && (period.activeTo === null || date <= period.activeTo),
-    );
-    if (!covered) {
-      throw AppError.validation('Lịch nhắc không hiệu lực vào ngày này.', { field: 'date' });
-    }
   }
 
   private async loadCompletions(
@@ -642,6 +737,7 @@ function toReminder(row: CareReminderRow): ReminderSummary {
     startsOn: row.startsOn,
     endsOn: row.endsOn,
     active: row.active,
+    overdueAfterMinutes: row.overdueAfterMinutes,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   });
@@ -658,12 +754,10 @@ function completionKey(reminderId: string, time: string): string {
  */
 function assertScheduledOccurrence(
   reminder: CareReminderRow,
+  schedule: EffectiveSchedule | null,
   date: string,
   time: string,
 ): void {
-  if (!reminder.times.includes(time)) {
-    throw AppError.validation('Giờ đánh dấu không nằm trong lịch nhắc này.', { field: 'time' });
-  }
   if (date < reminder.startsOn) {
     throw AppError.validation('Ngày đánh dấu nằm trước ngày bắt đầu của lịch nhắc.', {
       field: 'date',
@@ -676,10 +770,16 @@ function assertScheduledOccurrence(
       endsOn: reminder.endsOn,
     });
   }
-  if (!reminder.weekdays.includes(isoWeekday(date))) {
+  if (!schedule) {
+    throw AppError.validation('Lịch nhắc không hiệu lực vào ngày này.', { field: 'date' });
+  }
+  if (!schedule.times.includes(time)) {
+    throw AppError.validation('Giờ đánh dấu không nằm trong lịch nhắc này.', { field: 'time' });
+  }
+  if (!schedule.weekdays.includes(isoWeekday(date))) {
     throw AppError.validation('Ngày đánh dấu không thuộc các ngày trong tuần của lịch nhắc.', {
       field: 'date',
-      weekdays: reminder.weekdays,
+      weekdays: schedule.weekdays,
     });
   }
 }

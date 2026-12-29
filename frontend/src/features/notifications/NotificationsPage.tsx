@@ -7,14 +7,20 @@ import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { PageLoader } from '../../components/PageLoader';
-import { StatusPill } from '../../components/StatusPill';
 import { formatDateTime, formatRelativeTime } from '../../lib/format';
 import { getApiErrorMessage } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { ALERT_STATE_LABELS, ALERT_TYPE_LABELS } from '../alerts/labels';
 import { setActiveSubjectId } from '../subjects/selection';
-import { fetchNotifications, markNotificationRead } from './api';
+import { fetchNotifications, markNotificationsRead } from './api';
 import './notifications.css';
+
+/** Thông báo mang sẵn tiêu đề và nội dung, không gắn cảnh báo. */
+const SNAPSHOT_LABELS: Partial<Record<NotificationItem['kind'], string>> = {
+  care_digest: 'Bản tin chăm sóc',
+  care_rule: 'Nhắc chăm sóc',
+  sharing: 'Chia sẻ quyền',
+};
 
 interface NotificationListData {
   items: NotificationItem[];
@@ -31,6 +37,15 @@ interface NotificationsPageProps {
   now?: number;
 }
 
+/** Nơi làm được việc mà thông báo nhắc tới. */
+function destination(item: NotificationItem): { to: string; label: string } {
+  if (item.incidentId) return { to: `/app/alerts/${item.incidentId}`, label: 'Xem cảnh báo' };
+  if (item.kind === 'sharing') {
+    return { to: `/app/subjects/${item.subjectId}/share`, label: 'Mở phần chia sẻ' };
+  }
+  return { to: '/app/care', label: 'Mở lịch nhắc' };
+}
+
 function notificationTime(item: NotificationItem): string {
   return item.sentAt ?? item.createdAt;
 }
@@ -38,9 +53,8 @@ function notificationTime(item: NotificationItem): string {
 /**
  * Hộp thông báo trong ứng dụng — phạm vi **toàn tài khoản**, gộp mọi hồ sơ
  * người xem có quyền nhận cảnh báo:
- * - Đánh dấu đã đọc là thao tác duy nhất ở đây (optimistic + rollback);
- *   KHÔNG xác nhận/đóng cảnh báo, không phải tab "Đã đóng".
- * - Mỗi hàng mở đúng `incidentId` của thông báo, không dùng hồ sơ đang chọn.
+ * - Bấm một dòng là mở đúng nơi xử lý và thành đã đọc; “Đánh dấu đã đọc hết” cho cả danh sách.
+ *   Đọc thông báo KHÔNG xác nhận hay đóng cảnh báo (tình trạng cảnh báo ghi ngay trong dòng).
  * - Chưa đọc/đã đọc phân biệt bằng chữ, không chỉ chấm màu.
  */
 export function NotificationsPage({ headingLevel = 1, now }: NotificationsPageProps) {
@@ -52,8 +66,8 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
   });
 
   const markRead = useMutation({
-    mutationFn: (id: string) => markNotificationRead(id),
-    onMutate: async (id) => {
+    mutationFn: markNotificationsRead,
+    onMutate: async (ids) => {
       // Optimistic: đổi ngay trong cache, rollback đúng ảnh chụp trước đó nếu lỗi.
       await queryClient.cancelQueries({ queryKey: queryKeys.notifications });
       const previous = queryClient.getQueryData<NotificationListData>(queryKeys.notifications);
@@ -61,23 +75,20 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
         queryKeys.notifications,
         (data) => {
           if (!data) return data;
-          const target = data.items.find((item) => item.id === id);
-          if (!target) return data;
           // Thông báo đã đọc sẵn: không giảm số chưa đọc lần nữa.
-          const wasUnread = target.readAt === null;
+          const fresh = new Set(
+            data.items.filter((item) => ids.includes(item.id) && item.readAt === null).map((item) => item.id),
+          );
+          const readAt = new Date().toISOString();
           return {
-            items: data.items.map((item) =>
-              item.id === id && item.readAt === null
-                ? { ...item, readAt: new Date().toISOString() }
-                : item,
-            ),
-            unreadCount: wasUnread ? Math.max(0, data.unreadCount - 1) : data.unreadCount,
+            items: data.items.map((item) => (fresh.has(item.id) ? { ...item, readAt } : item)),
+            unreadCount: Math.max(0, data.unreadCount - fresh.size),
           };
         },
       );
       return { previous };
     },
-    onError: (_error, _id, context) => {
+    onError: (_error, _ids, context) => {
       if (context?.previous !== undefined) {
         queryClient.setQueryData(queryKeys.notifications, context.previous);
       }
@@ -89,24 +100,36 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
 
   const items = notifications.data?.items ?? [];
   const unreadCount = notifications.data?.unreadCount ?? 0;
-  const failedId = markRead.isError ? markRead.variables : undefined;
-  const failedItem = failedId ? items.find((item) => item.id === failedId) : undefined;
+  const unreadIds = items.filter((item) => item.readAt === null).map((item) => item.id);
+
+  /** Mở thông báo là đã đọc; hồ sơ của thông báo thành hồ sơ đang xem ở trang đích. */
+  const open = (item: NotificationItem) => {
+    if (item.incidentId === null) setActiveSubjectId(item.subjectId);
+    if (item.readAt === null) markRead.mutate([item.id]);
+  };
 
   return (
     <section className="inbox" aria-labelledby="inbox-heading">
       <header className="inbox__head">
         {createElement(
           `h${headingLevel}`,
-          { className: 'inbox__title', id: 'inbox-heading' },
+          { className: 'visually-hidden', id: 'inbox-heading' },
           'Thông báo đã nhận',
         )}
-        <p className="inbox__scope">Tất cả hồ sơ bạn có quyền xem.</p>
-        {notifications.data ? (
+        {items.length > 0 ? (
           <p className="inbox__summary">
-            {unreadCount > 0
-              ? `Bạn có ${unreadCount} thông báo chưa đọc.`
-              : 'Bạn đã đọc hết thông báo.'}
+            {unreadCount > 0 ? `${unreadCount} chưa đọc` : 'Đã đọc hết'}
           </p>
+        ) : null}
+        {unreadIds.length > 0 ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={markRead.isPending}
+            onClick={() => markRead.mutate(unreadIds)}
+          >
+            Đánh dấu đã đọc hết
+          </Button>
         ) : null}
       </header>
 
@@ -121,9 +144,10 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
         />
       ) : items.length === 0 ? (
         <EmptyState
+          art="bell"
           title="Chưa có thông báo"
           headingLevel={headingLevel === 1 ? 2 : 3}
-          description="Khi có cảnh báo hoặc nhắc chăm sóc mới liên quan tới hồ sơ bạn theo dõi, thông báo sẽ xuất hiện tại đây."
+          description="Cảnh báo và nhắc việc mới sẽ nằm ở đây."
         />
       ) : (
         <>
@@ -150,118 +174,66 @@ export function NotificationsPage({ headingLevel = 1, now }: NotificationsPagePr
               const receivedAt = notificationTime(item);
               const relative = formatRelativeTime(receivedAt, now);
               const absolute = formatDateTime(receivedAt);
-              const pendingThis = markRead.isPending && markRead.variables === item.id;
-              const care = item.kind === 'care_digest' || item.kind === 'care_rule';
-              const escalation = item.kind === 'escalation';
-              const careLabel =
-                item.kind === 'care_digest' ? 'Bản tin chăm sóc' : 'Nhắc chăm sóc';
+              const careLabel = SNAPSHOT_LABELS[item.kind] ?? 'Thông báo';
+              const care = item.kind in SNAPSHOT_LABELS;
               const alertType = item.incidentType
                 ? ALERT_TYPE_LABELS[item.incidentType]
                 : null;
               const stateLabel = item.state ? ALERT_STATE_LABELS[item.state] : null;
               const title = care
                 ? (item.title ?? careLabel)
-                : escalation
-                  ? `Nhắc lại: ${alertType ?? 'Cảnh báo'} — ${item.subjectName}`
-                  : `${alertType ?? 'Cảnh báo'} — ${item.subjectName}`;
-              const canOpenAlert = item.incidentId !== null && alertType !== null;
+                : `${alertType ?? 'Cảnh báo'} — ${item.subjectName}`;
+              const target = destination(item);
               return (
-                <li
-                  key={item.id}
-                  className={`inbox-item${unread ? ' inbox-item--unread' : ''}`}
-                >
-                  <div className="inbox-item__main">
-                    <p className="inbox-item__title">
-                      {unread ? (
-                        <>
-                          <span className="inbox-item__dot" aria-hidden="true" />
-                          <span className="visually-hidden">Chưa đọc</span>
-                        </>
-                      ) : null}
-                      <span>{title}</span>
-                    </p>
-                    {(care || escalation) && item.body ? (
-                      <p className="inbox-item__body">{item.body}</p>
-                    ) : null}
-                    <p className="inbox-item__meta">
-                      <time className="inbox-item__time" dateTime={receivedAt}>
-                        {relative ?? absolute}
-                      </time>
-                      <span className="inbox-item__abs">({absolute})</span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {care
-                          ? `${careLabel} · ${item.subjectName}`
-                          : `${escalation ? 'Nhắc lại cảnh báo · ' : ''}trạng thái ${stateLabel ?? 'không xác định'}${
-                              item.kind === 'update' ? ' · cập nhật' : ''
-                            }`}
+                <li key={item.id}>
+                  <Link
+                    className={`inbox-item${unread ? ' inbox-item--unread' : ''}`}
+                    to={target.to}
+                    // Giữ ngữ cảnh để nút quay lại ở trang chi tiết về đúng tab hộp thư.
+                    state={{ alertsView: 'notifications' }}
+                    onClick={() => open(item)}
+                  >
+                    <span className="inbox-item__main">
+                      <span className="inbox-item__title">
+                        {unread ? (
+                          <>
+                            <span className="inbox-item__dot" aria-hidden="true" />
+                            <span className="visually-hidden">Chưa đọc</span>
+                          </>
+                        ) : null}
+                        <span>{title}</span>
                       </span>
-                    </p>
-                  </div>
-                  <div className="inbox-item__actions">
-                    {canOpenAlert ? (
-                      <Link
-                        className="inbox-item__link"
-                        to={`/app/alerts/${item.incidentId}`}
-                        // Giữ ngữ cảnh để nút quay lại ở trang chi tiết về đúng tab hộp thư.
-                        state={{ alertsView: 'notifications' }}
-                        aria-label={`Xem cảnh báo ${alertType} của ${item.subjectName}`}
-                      >
-                        Xem cảnh báo
-                      </Link>
-                    ) : care ? (
-                      <Link
-                        className="inbox-item__link"
-                        to={`/app/care?subjectId=${encodeURIComponent(item.subjectId)}`}
-                        onClick={() => setActiveSubjectId(item.subjectId)}
-                        aria-label={`Mở nhắc chăm sóc của ${item.subjectName}`}
-                      >
-                        Mở nhắc chăm sóc
-                      </Link>
-                    ) : null}
-                    {unread ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={pendingThis}
-                        onClick={() => markRead.mutate(item.id)}
-                        aria-label={`Đánh dấu đã đọc ${
-                          care ? careLabel : `cảnh báo ${alertType ?? ''}`
-                        } của ${item.subjectName}`}
-                      >
-                        {pendingThis ? 'Đang lưu…' : 'Đánh dấu đã đọc'}
-                      </Button>
-                    ) : (
-                      <StatusPill tone="neutral">Đã đọc</StatusPill>
-                    )}
-                  </div>
+                      {care && item.body ? <span className="inbox-item__body">{item.body}</span> : null}
+                      <span className="inbox-item__meta">
+                        <time dateTime={receivedAt} title={absolute}>
+                          {relative ?? absolute}
+                        </time>
+                        {' · '}
+                        {care ? item.subjectName : (stateLabel ?? 'Chưa rõ tình trạng')}
+                      </span>
+                    </span>
+                    <span className="inbox-item__go">{target.label}</span>
+                  </Link>
                 </li>
               );
             })}
           </ul>
-
-          <p className="inbox__summary">
-            Đánh dấu đã đọc không xác nhận hay đóng cảnh báo.
-          </p>
         </>
       )}
 
       {markRead.isError ? (
-        <div className="inbox__error">
-          <Alert tone="error" title="Chưa đánh dấu được">
-            {getApiErrorMessage(markRead.error)} Thông báo vẫn giữ trạng thái chưa đọc.
-          </Alert>
-          {failedItem ? (
+        <Alert tone="error" title="Chưa đánh dấu được">
+          {getApiErrorMessage(markRead.error)}
+          <div>
             <Button
               variant="secondary"
               size="sm"
-              disabled={markRead.isPending}
-              onClick={() => markRead.mutate(failedItem.id)}
+              onClick={() => markRead.mutate(markRead.variables)}
             >
               Thử lại
             </Button>
-          ) : null}
-        </div>
+          </div>
+        </Alert>
       ) : null}
     </section>
   );

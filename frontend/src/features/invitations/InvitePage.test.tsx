@@ -87,7 +87,7 @@ describe('InvitePage', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Lời mời này không tồn tại, đã hết hạn hoặc đã được dùng. Hãy kiểm tra lại link hoặc nhờ người mời gửi lời mời mới.',
+        'Lời mời này không tồn tại, đã bị hủy, đã hết hạn hoặc đã được dùng. Hãy kiểm tra lại link hoặc nhờ người mời gửi lời mời mới.',
       ),
     ).toBeInTheDocument();
     const home = screen.getByRole('link', { name: 'Về trang chủ' });
@@ -95,7 +95,7 @@ describe('InvitePage', () => {
     expect(home).toHaveClass('button');
     expect(screen.getByRole('link', { name: 'Theo dõi sức khỏe' })).toHaveAttribute('href', '/');
     expect(screen.queryByText(/An Nhiên/)).toBeNull();
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
+    expect(screen.queryByText(/mô phỏng|cấp cứu/)).toBeNull();
     expect(document.querySelectorAll('h1')).toHaveLength(1);
   });
 
@@ -114,7 +114,7 @@ describe('InvitePage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Không kiểm tra được lời mời' }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
+    expect(screen.queryByText(/mô phỏng|cấp cứu/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Thử lại' }));
     // H1 giống nhau ở trạng thái tải và hợp lệ, nên chờ dữ liệu thật của lời mời.
@@ -159,7 +159,7 @@ describe('InvitePage', () => {
     expect(document.body.textContent).not.toContain(TOKEN);
     expect(document.body.textContent).not.toContain('@');
     expect(screen.queryByText(/không xem AI/i)).toBeNull();
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
+    expect(screen.queryByText(/mô phỏng|cấp cứu/)).toBeNull();
     expect(document.querySelectorAll('h1')).toHaveLength(1);
   });
 
@@ -233,6 +233,59 @@ describe('InvitePage', () => {
     expect(intro).toHaveTextContent('vai trò Người thân');
     expect(screen.getByText('Xem số đo, tối đa 30 ngày')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Đồng ý tham gia' })).toBeInTheDocument();
+  });
+
+  it('quyền vừa bị đổi: không tham gia ngay, hiện quyền mới rồi mới đồng ý được', async () => {
+    const user = userEvent.setup();
+    const narrowed = { ...INVITATION.permissions, canReceiveAlerts: false };
+    let current: object = INVITATION.permissions;
+    const sent: unknown[] = [];
+    renderApp(`/invite/${TOKEN}`, (url, init) => {
+      const u = String(url);
+      if (u.endsWith('/me')) return mockResponse(SESSION);
+      if (u.endsWith('/accept')) {
+        sent.push(JSON.parse(String(init?.body)));
+        if (current === narrowed) return mockResponse(CARE_LINK, 201);
+        current = narrowed;
+        return mockResponse(
+          errorEnvelope('Người quản lý vừa đổi quyền trong lời mời này.', 'CONFLICT'),
+          409,
+        );
+      }
+      return mockResponse({ ...INVITATION, permissions: current });
+    });
+
+    expect(await screen.findByText('Nhận cảnh báo')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Đồng ý tham gia' }));
+    expect(await screen.findByText('Không nhận cảnh báo')).toBeInTheDocument();
+    expect(screen.getByText('Người quản lý vừa đổi quyền trong lời mời này.')).toBeInTheDocument();
+
+    const agree = screen.getByRole('button', { name: 'Đồng ý tham gia' });
+    await waitFor(() => expect(agree).toBeEnabled());
+    await user.click(agree);
+    expect(await screen.findByText('Đã tham gia')).toBeInTheDocument();
+    expect(sent).toEqual([
+      { expectedPermissions: INVITATION.permissions },
+      { expectedPermissions: narrowed },
+    ]);
+  });
+
+  it('lời mời bị hủy khi đang mở: bấm đồng ý thì trang nói không còn hiệu lực, hết nút đồng ý', async () => {
+    const user = userEvent.setup();
+    let cancelled = false;
+    renderApp(`/invite/${TOKEN}`, (url) => {
+      const u = String(url);
+      if (u.endsWith('/me')) return mockResponse(SESSION);
+      if (u.endsWith('/accept')) cancelled = true;
+      return cancelled
+        ? mockResponse(errorEnvelope('Lời mời không còn hiệu lực.', 'NOT_FOUND'), 404)
+        : mockResponse(INVITATION);
+    });
+    await user.click(await screen.findByRole('button', { name: 'Đồng ý tham gia' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Lời mời không hợp lệ' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đồng ý tham gia' })).toBeNull();
   });
 
   it('đổi token thì bỏ lỗi accept của lời mời trước (không dán ngữ cảnh cũ)', async () => {

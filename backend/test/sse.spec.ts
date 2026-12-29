@@ -315,6 +315,29 @@ describe('SSE realtime (FR-02, NFR-01)', () => {
     }
   });
 
+  it('S1b: chỉ bị tắt nhận cảnh báo → báo quyền đổi rồi đóng stream, không báo mất hồ sơ', async () => {
+    const fx = await createSseFixture(ctx);
+    const cookie = await loginCookie(ctx, fx.caregiver.email, fx.caregiverPassword);
+    const client = await openSse(eventsUrl(fx.subjectId), cookie);
+    try {
+      const incidentId = await postAlert(ctx, fx, 'incident-sse-perm-1');
+      await client.readUntil((body) => body.includes(`"incidentId":"${incidentId}"`), 'alert');
+      await db
+        .update(careLinks)
+        .set({ permissions: { ...PERMISSIONS, canReceiveAlerts: false } })
+        .where(eq(careLinks.subjectId, fx.subjectId));
+      await client.readToEnd();
+      expect(client.text()).toContain('event: care.permissions_changed');
+      expect(client.text()).not.toContain('event: revoked');
+
+      const textAtClose = client.text();
+      await postAlert(ctx, fx, 'incident-sse-perm-2');
+      expect(client.text()).toBe(textAtClose);
+    } finally {
+      client.close();
+    }
+  });
+
   it('S2: admin khóa tài khoản → revoked, đóng stream, không nhận alert mới', async () => {
     const fx = await createSseFixture(ctx);
     const cookie = await loginCookie(ctx, fx.caregiver.email, fx.caregiverPassword);

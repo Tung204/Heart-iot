@@ -131,26 +131,6 @@
   left: auto;
   right: 10px;
 }
-.auth-editorial .auth-panel__eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin: 0 0 0.9rem;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--care-muted);
-}
-.auth-editorial .auth-panel__eyebrow::before {
-  content: '';
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--care-signal);
-  box-shadow: 0 0 10px rgb(255 79 18 / 0.6);
-}
 .auth-editorial .auth-panel__title {
   margin: 0 0 1.5rem;
   padding: 0;
@@ -226,17 +206,6 @@
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
 }
-.auth-editorial .auth-footnote {
-  padding: 0.55rem 0.75rem;
-  margin-top: 1.25rem;
-  border: 1px solid var(--care-ink);
-  border-radius: 8px;
-  background: repeating-linear-gradient(-45deg, transparent 0 6px, rgb(127 127 127 / 0.1) 6px 7px);
-  color: var(--care-ink);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1.6;
-}
 .auth-editorial .auth-form__error {
   margin-bottom: 0;
 }
@@ -311,23 +280,19 @@
   .auth-editorial .auth-switch {
     margin-top: 1rem;
   }
-  .auth-editorial--register .auth-columns {
+  .auth-editorial .auth-columns {
     padding-top: 1rem;
   }
-  .auth-editorial--register .auth-panel__title {
+  .auth-editorial .auth-panel__title {
     margin-bottom: 1rem;
   }
-  .auth-editorial--register .auth-form {
+  .auth-editorial .auth-form {
     gap: 0.8rem;
   }
 }
 @media (max-width: 899px) and (max-height: 800px) {
   html[data-text-size='large'] .auth-editorial .auth-columns {
     padding-top: 0.75rem;
-  }
-  html[data-text-size='large'] .auth-editorial .auth-panel__eyebrow {
-    margin-bottom: 0.4rem;
-    font-size: 0.75rem;
   }
   html[data-text-size='large'] .auth-editorial .auth-panel__title {
     font-size: 1.65rem;
@@ -345,9 +310,5 @@
   }
   html[data-text-size='large'] .auth-editorial .auth-form > .button {
     min-height: 48px;
-  }
-  html[data-text-size='large'] .auth-editorial .auth-footnote {
-    margin-top: 0.6rem;
-    padding-top: 0.6rem;
   }
 }

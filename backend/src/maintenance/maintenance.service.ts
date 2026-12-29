@@ -176,7 +176,7 @@ export class MaintenanceService {
       throw AppError.notFound('Không tìm thấy hồ sơ hoặc bạn không có quyền truy cập.');
     }
     if (subjectAccess.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới được tạo công việc bảo trì cho hồ sơ này.');
+      throw AppError.forbidden('Chỉ người quản lý mới được tạo công việc bảo trì cho hồ sơ này.');
     }
 
     return this.db.transaction((tx) => this.createTaskWithTx(tx, user, input));
@@ -281,7 +281,7 @@ export class MaintenanceService {
         throw AppError.notFound('Không tìm thấy công việc bảo trì.');
       }
       if (subjectAccess.role !== 'owner') {
-        throw AppError.forbidden('Chỉ chủ hồ sơ hoặc quản trị viên mới được đóng công việc này.');
+        throw AppError.forbidden('Chỉ người quản lý hoặc quản trị viên mới được đóng công việc này.');
       }
     }
 

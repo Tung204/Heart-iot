@@ -55,6 +55,46 @@ export const reminderWeekdaysSchema = z
   .max(7, 'Tối đa 7 ngày trong tuần.')
   .refine(isStrictlyAscending, 'weekdays phải tăng dần và không trùng nhau.');
 
+/**
+ * Sau giờ nhắc bao nhiêu phút mà chưa đánh dấu thì gọi là quá giờ. Đây là mốc để gia đình
+ * kiểm tra lại, không phải lời khuyên còn được uống thuốc hay không.
+ */
+export const REMINDER_OVERDUE_MIN_MINUTES = 5;
+export const REMINDER_OVERDUE_MAX_MINUTES = 720;
+export const reminderOverdueSchema = z
+  .number()
+  .int()
+  .min(REMINDER_OVERDUE_MIN_MINUTES)
+  .max(REMINDER_OVERDUE_MAX_MINUTES);
+
+const DAY_MINUTES = 24 * 60;
+
+/**
+ * Mốc tự động theo số lần trong ngày, lấy từ ISMP 2011 (bệnh viện, đồng thuận chuyên gia):
+ * một lần/ngày 2 giờ; nhiều lần 1 giờ; dày hơn mỗi 4 giờ 30 phút. Nguồn và giới hạn:
+ * docs/16-moc-qua-gio.md.
+ */
+export function automaticOverdueMinutes(times: readonly string[]): number {
+  if (times.length <= 1) return 120;
+  const minutes = times
+    .map((time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)))
+    .sort((a, b) => a - b);
+  const shortestGap = Math.min(
+    ...minutes.map((value, index) =>
+      index === 0 ? value + DAY_MINUTES - minutes[minutes.length - 1]! : value - minutes[index - 1]!,
+    ),
+  );
+  return shortestGap < 240 ? 30 : 60;
+}
+
+/** Mốc đang áp dụng: gia đình đặt riêng thì theo, không thì tự động. */
+export function overdueMinutesOf(reminder: {
+  times: readonly string[];
+  overdueAfterMinutes?: number | null;
+}): number {
+  return reminder.overdueAfterMinutes ?? automaticOverdueMinutes(reminder.times);
+}
+
 export const reminderSchema = z.object({
   id: idSchema,
   subjectId: idSchema,
@@ -67,6 +107,8 @@ export const reminderSchema = z.object({
   startsOn: isoDateSchema,
   endsOn: isoDateSchema.nullable(),
   active: z.boolean(),
+  /** Null = tự động theo số lần trong ngày. */
+  overdueAfterMinutes: reminderOverdueSchema.nullable().default(null),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });
@@ -77,8 +119,7 @@ export const reminderListSchema = z.object({
 });
 export type ReminderList = z.infer<typeof reminderListSchema>;
 
-/** POST /subjects/:id/reminders — chỉ chủ hồ sơ. */
-export const createReminderSchema = z
+const reminderFieldsSchema = z
   .object({
     kind: reminderKindSchema,
     title: z.string().trim().min(2).max(120),
@@ -89,17 +130,29 @@ export const createReminderSchema = z
     endsOn: isoDateSchema.nullable().optional(),
     active: z.boolean().default(true),
   })
-  .strict()
-  .superRefine((value, ctx) => {
-    if (value.endsOn && value.endsOn < value.startsOn) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['endsOn'],
-        message: 'Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.',
-      });
-    }
-  });
+  .strict();
+
+function endsAfterStart(
+  value: { startsOn: string; endsOn?: string | null },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.endsOn && value.endsOn < value.startsOn) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['endsOn'],
+      message: 'Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.',
+    });
+  }
+}
+
+/** POST /subjects/:id/reminders — chỉ chủ hồ sơ. */
+export const createReminderSchema = reminderFieldsSchema
+  .extend({ overdueAfterMinutes: reminderOverdueSchema.nullable().optional() })
+  .superRefine(endsAfterStart);
 export type CreateReminderInput = z.infer<typeof createReminderSchema>;
+
+/** Lịch do AI đề xuất: không có mốc quá giờ, AI không được tự chọn thay gia đình. */
+export const plannedReminderSchema = reminderFieldsSchema.superRefine(endsAfterStart);
 
 /**
  * PATCH /subjects/:id/reminders/:reminderId — cùng trường với create, tất cả
@@ -116,6 +169,7 @@ export const updateReminderSchema = z
     startsOn: isoDateSchema.optional(),
     endsOn: isoDateSchema.nullable().optional(),
     active: z.boolean().optional(),
+    overdueAfterMinutes: reminderOverdueSchema.nullable().optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'Cần ít nhất một trường để cập nhật.');

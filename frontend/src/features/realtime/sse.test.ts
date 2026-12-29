@@ -62,6 +62,9 @@ describe('handleRealtimeEvent', () => {
 
   it('revoked → đóng stream và xóa dữ liệu', () => {
     expect(handleRealtimeEvent({ event: 'revoked', data: null })).toEqual({ kind: 'revoked' });
+    expect(handleRealtimeEvent({ event: 'care.permissions_changed', data: {} })).toEqual({
+      kind: 'refetch-subjects',
+    });
   });
 
   it('sự kiện không biết → none', () => {

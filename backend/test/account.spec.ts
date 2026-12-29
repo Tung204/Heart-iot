@@ -8,6 +8,7 @@ type SessionItem = {
   createdAt: string;
   expiresAt: string;
   current: boolean;
+  device: string | null;
 };
 
 const API = '/api/v1';
@@ -195,6 +196,24 @@ describe('Cài đặt tài khoản — hồ sơ, mật khẩu và phiên đăng 
     expect(serialized).not.toContain('scrypt$');
   });
 
+  it('GET /me/sessions: ghi tên máy đăng nhập, không giữ chuỗi User-Agent', async () => {
+    const user = await registerUser(ctx.app);
+    const phone =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+    const login = await request(ctx.app.getHttpServer())
+      .post(`${API}/auth/login`)
+      .set('Origin', TEST_ORIGIN)
+      .set('User-Agent', phone)
+      .send({ email: user.email, password: user.password });
+    expect(login.status).toBe(200);
+
+    const items = await listSessions(user);
+    expect(items.find((item) => !item.current)?.device).toBe('Safari trên iPhone');
+    expect(items.find((item) => item.current)?.device).toBeNull();
+    const rows = await ctx.db.select().from(sessions).where(eq(sessions.userId, user.session.user.id));
+    expect(JSON.stringify(rows)).not.toContain('AppleWebKit');
+  });
+
   it('GET /me/sessions: chỉ phiên còn hiệu lực của mình, không lộ token, mới nhất trước', async () => {
     const user = await registerUser(ctx.app);
     await loginUser(ctx.app, user.email, user.password);
@@ -203,7 +222,7 @@ describe('Cài đặt tài khoản — hồ sơ, mật khẩu và phiên đăng 
     expect(first).toHaveLength(2);
     expect(first.filter((item) => item.current)).toHaveLength(1);
     for (const item of first) {
-      expect(Object.keys(item).sort()).toEqual(['createdAt', 'current', 'expiresAt', 'id']);
+      expect(Object.keys(item).sort()).toEqual(['createdAt', 'current', 'device', 'expiresAt', 'id']);
       expect(item).not.toHaveProperty('token');
       expect(item).not.toHaveProperty('tokenHash');
     }

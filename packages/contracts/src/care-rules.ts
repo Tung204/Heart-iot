@@ -6,9 +6,10 @@ import { idSchema, isoDateSchema, isoDateTimeSchema } from './core';
  *
  * Đây là cấu hình do chủ hồ sơ bật/tắt; mặc định tắt và không phải ngưỡng y khoa.
  * `inactivity` chỉ nhắc nhẹ khi chưa ghi nhận đủ vận động trong khung giờ đã đặt.
- * `care_digest` tổng hợp cuối ngày bằng template xác định, chưa dùng AI.
+ * `care_digest` và `care_digest_weekly` tổng hợp cuối ngày/cuối tuần bằng mẫu xác định,
+ * không dùng AI (FR-20).
  */
-export const careRuleKindSchema = z.enum(['inactivity', 'care_digest']);
+export const careRuleKindSchema = z.enum(['inactivity', 'care_digest', 'care_digest_weekly']);
 export type CareRuleKind = z.infer<typeof careRuleKindSchema>;
 
 /** Giờ địa phương dạng HH:MM (00:00–23:59). */
@@ -73,9 +74,27 @@ export const careDigestRuleConfigSchema = z
   .strict();
 export type CareDigestRuleConfig = z.infer<typeof careDigestRuleConfigSchema>;
 
+export const DEFAULT_CARE_DIGEST_WEEKLY_RULE_CONFIG = {
+  enabled: false,
+  /** ISO: 1 = thứ Hai … 7 = Chủ nhật. */
+  weekday: 7,
+  time: '20:00',
+} as const;
+
+/** Bản tin gồm 7 ngày kết thúc vào chính ngày gửi. */
+export const careDigestWeeklyRuleConfigSchema = z
+  .object({
+    enabled: z.boolean(),
+    weekday: z.int().min(1).max(7),
+    time: timeOfDaySchema,
+  })
+  .strict();
+export type CareDigestWeeklyRuleConfig = z.infer<typeof careDigestWeeklyRuleConfigSchema>;
+
 export const careRuleConfigSchema = z.union([
   inactivityRuleConfigSchema,
   careDigestRuleConfigSchema,
+  careDigestWeeklyRuleConfigSchema,
 ]);
 export type CareRuleConfig = z.infer<typeof careRuleConfigSchema>;
 
@@ -98,6 +117,13 @@ export const careRuleViewSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('care_digest'),
       config: careDigestRuleConfigSchema,
+      ...careRuleViewBase,
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('care_digest_weekly'),
+      config: careDigestWeeklyRuleConfigSchema,
       ...careRuleViewBase,
     })
     .strict(),

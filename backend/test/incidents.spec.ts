@@ -20,6 +20,7 @@ import {
   pushSubscriptions,
   realtimeEvents,
   subjects,
+  telemetry,
 } from '../src/database/schema';
 import { sha256 } from '../src/auth/password';
 import { ENV, loadEnv, resetEnvCacheForTests, type AppEnv } from '../src/config/env';
@@ -233,6 +234,24 @@ async function insertIncidentRow(
     })
     .returning();
   return rows[0]!.id;
+}
+
+/** Thiết bị nghi ngã rồi không gửi gì nữa, quá thời gian chờ. */
+async function candidateThenSilence(
+  ctx: TestContext,
+  fx: AlertFixture,
+  localId: string,
+): Promise<string> {
+  const candidate = await postEvent(
+    ctx,
+    fx.deviceId,
+    fx.deviceKey,
+    makeEnvelope(fx, { incident_id: localId, event_type: 'fall.candidate', event_revision: 1 }),
+  );
+  const incidentId = candidate.body.incidentId as string;
+  await backdateIncident(ctx.app.get<AppDb>(DB), incidentId, 3);
+  await ctx.app.get(IncidentsService).expireSuspectedAlerts();
+  return incidentId;
 }
 
 async function postEvent(
@@ -1049,6 +1068,27 @@ describe('Incidents: state machine, outbox và REST (FR-06/07/09, NFR-01/02, R-0
           expect.objectContaining({ kind: 'alert', channel: 'in_app', status: 'pending' }),
         ]),
       );
+
+      // Người thân nhận hỗ trợ: chủ hồ sơ được báo tiếp trên màn hình khóa.
+      const updates = async () =>
+        (
+          await db
+            .select()
+            .from(notificationOutbox)
+            .where(eq(notificationOutbox.incidentId, incidentId))
+        )
+          .filter((row) => row.channel === 'web_push' && row.kind === 'update')
+          .map((row) => row.title);
+      const version = detail.body.version as number;
+      await fx.caregiver.agent
+        .post(`/api/v1/alerts/${incidentId}/acknowledge`)
+        .send({ expectedVersion: version });
+      expect(await updates()).toEqual(['Đã có người hỗ trợ']);
+      // Chính chủ hồ sơ đóng thì máy của họ không cần rung lên nữa.
+      await fx.owner.agent
+        .post(`/api/v1/alerts/${incidentId}/resolve`)
+        .send({ expectedVersion: version + 1, reason: 'Đã gọi, an toàn', outcome: 'supported' });
+      expect(await updates()).toEqual(['Đã có người hỗ trợ']);
     } finally {
       (env as { WEB_PUSH_ENABLED: boolean }).WEB_PUSH_ENABLED = false;
     }
@@ -1173,10 +1213,9 @@ describe('Incidents: state machine, outbox và REST (FR-06/07/09, NFR-01/02, R-0
       id: openBefore,
       startedBeforeShare: true,
     });
-    expect(openItems.find((item) => item.id === acknowledgedBefore)).toMatchObject({
-      id: acknowledgedBefore,
-      startedBeforeShare: true,
-    });
+    for (const id of [acknowledgedBefore, unconfirmedBefore]) {
+      expect(openItems.find((item) => item.id === id)).toMatchObject({ id, startedBeforeShare: true });
+    }
 
     // Cảnh báo đã đóng trước mốc bị ẩn khỏi lịch sử; bản đóng sau mốc vẫn thấy.
     const closedList = await fx.caregiver.agent.get(
@@ -1205,7 +1244,7 @@ describe('Incidents: state machine, outbox và REST (FR-06/07/09, NFR-01/02, R-0
     );
     expect(ownerClosed.status).toBe(200);
     expect(ownerClosed.body.items.map((item: { id: string }) => item.id)).toEqual(
-      expect.arrayContaining([resolvedAfter, cancelledBefore, unconfirmedBefore, resolvedBefore]),
+      expect.arrayContaining([resolvedAfter, cancelledBefore, resolvedBefore]),
     );
     const ownerDetail = await fx.owner.agent.get(`/api/v1/alerts/${resolvedBefore}`);
     expect(ownerDetail.status).toBe(200);
@@ -1244,7 +1283,7 @@ describe('Incidents: state machine, outbox và REST (FR-06/07/09, NFR-01/02, R-0
     expect(auditRows.length).toBeGreaterThan(0);
   });
 
-  it('T13: suspected quá hạn → unconfirmed; hiện ở closed + detail; không event/SSE/outbox; quét lại idempotent (FR-06, docs/03)', async () => {
+  it('T13: nghi ngã rồi im lặng quá hạn → báo ngay cho gia đình, nằm trong cảnh báo đang mở; quét lại idempotent (FR-06, docs/03)', async () => {
     const fx = await createAlertFixture(ctx);
     const service = ctx.app.get(IncidentsService);
     const candidate = await postEvent(
@@ -1261,7 +1300,7 @@ describe('Incidents: state machine, outbox và REST (FR-06/07/09, NFR-01/02, R-0
     expect(before.body.items).toHaveLength(0);
     expect(await db.select().from(realtimeEvents).where(eq(realtimeEvents.entityId, incidentId))).toHaveLength(0);
 
-    await backdateIncident(db, incidentId, 11);
+    await backdateIncident(db, incidentId, 3);
     const sweep = await service.expireSuspectedAlerts();
     expect(sweep.transitioned).toBeGreaterThanOrEqual(1);
 
@@ -1279,11 +1318,15 @@ describe('Incidents: state machine, outbox và REST (FR-06/07/09, NFR-01/02, R-0
     expect(eventRows).toHaveLength(1);
     expect(eventRows[0]!.eventType).toBe('fall.candidate');
 
-    // Không SSE, không outbox: đây là bản ghi thiếu kết quả cuối, không phải cảnh báo mới.
-    expect(await db.select().from(realtimeEvents).where(eq(realtimeEvents.entityId, incidentId))).toHaveLength(0);
-    expect(
-      await db.select().from(notificationOutbox).where(eq(notificationOutbox.incidentId, incidentId)),
-    ).toHaveLength(0);
+    // Im lặng sau cú ngã là lúc cần người nhất: chủ hồ sơ + người thân có quyền đều được báo.
+    const events = await db.select().from(realtimeEvents).where(eq(realtimeEvents.entityId, incidentId));
+    expect(events.map((row) => row.type)).toEqual(['alert.updated']);
+    const outbox = await db
+      .select()
+      .from(notificationOutbox)
+      .where(eq(notificationOutbox.incidentId, incidentId));
+    expect(outbox.map((row) => row.recipientUserId).sort()).toEqual([fx.ownerId, fx.caregiverId].sort());
+    expect(outbox.every((row) => row.kind === 'alert' && row.status === 'pending')).toBe(true);
 
     // Dấu vết hệ thống nằm ở audit_logs.
     const timeoutAudits = await db
@@ -1298,16 +1341,15 @@ describe('Incidents: state machine, outbox và REST (FR-06/07/09, NFR-01/02, R-0
       stateAfter: 'unconfirmed',
       versionBefore: 1,
       versionAfter: 2,
-      timeoutMinutes: 10,
+      timeoutMinutes: 2,
     });
 
-    // state=closed bao gồm unconfirmed; state=open không.
+    // Nằm trong cảnh báo đang mở, không lẫn vào "Đã đóng".
     const closed = await fx.owner.agent.get(`/api/v1/subjects/${fx.subjectId}/alerts?state=closed`);
-    expect(closed.status).toBe(200);
-    expect(closed.body.items).toHaveLength(1);
-    expect(closed.body.items[0]).toMatchObject({ id: incidentId, state: 'unconfirmed' });
+    expect(closed.body.items).toHaveLength(0);
     const open = await fx.owner.agent.get(`/api/v1/subjects/${fx.subjectId}/alerts`);
-    expect(open.body.items).toHaveLength(0);
+    expect(open.body.items).toHaveLength(1);
+    expect(open.body.items[0]).toMatchObject({ id: incidentId, state: 'unconfirmed' });
 
     // Chi tiết mở được, không 404, giữ lịch sử kỹ thuật.
     const detail = await fx.owner.agent.get(`/api/v1/alerts/${incidentId}`);
@@ -1327,15 +1369,18 @@ describe('Incidents: state machine, outbox và REST (FR-06/07/09, NFR-01/02, R-0
         .from(auditLogs)
         .where(and(eq(auditLogs.action, 'incident.suspected_timeout'), eq(auditLogs.targetId, incidentId))),
     ).toHaveLength(1);
+    expect(
+      await db.select().from(notificationOutbox).where(eq(notificationOutbox.incidentId, incidentId)),
+    ).toHaveLength(2);
   });
 
   it('T14: suspected mới chưa quá hạn vẫn suspected, không thấy trong list/detail; job nền tắt khi test (FR-06)', async () => {
     const fx = await createAlertFixture(ctx);
     const service = ctx.app.get(IncidentsService);
 
-    // Test không chạy interval nền và dùng ngưỡng mặc định 10 phút.
+    // Test không chạy interval nền và dùng ngưỡng mặc định 2 phút.
     expect(service.isSweepScheduled()).toBe(false);
-    expect(service.suspectedTimeoutMs()).toBe(10 * 60_000);
+    expect(service.suspectedTimeoutMs()).toBe(2 * 60_000);
 
     const candidate = await postEvent(
       ctx,
@@ -1415,61 +1460,180 @@ describe('Incidents: state machine, outbox và REST (FR-06/07/09, NFR-01/02, R-0
     expect(versions.get(cancelledId)).toBe(2);
   });
 
-  it('T16: unconfirmed giữ nguyên ranh giới quyền và không cho xác nhận/đóng (NFR-01)', async () => {
+  it('T16: ca chưa rõ kết quả giữ đúng ranh giới quyền và nhận/đóng được như cảnh báo mở (NFR-01)', async () => {
     const fx = await createAlertFixture(ctx);
-    const service = ctx.app.get(IncidentsService);
-    const candidate = await postEvent(
-      ctx,
-      fx.deviceId,
-      fx.deviceKey,
-      makeEnvelope(fx, { incident_id: 'incident-t16', event_type: 'fall.candidate', event_revision: 1 }),
-    );
-    const incidentId = candidate.body.incidentId as string;
-    await backdateIncident(db, incidentId, 30);
-    await service.expireSuspectedAlerts();
+    const incidentId = await candidateThenSilence(ctx, fx, 'incident-t16');
 
-    // Fixture mặc định sharedFrom=now; nới mốc chia sẻ để incident 30 phút trước
-    // nằm trong cửa sổ lịch sử của caregiver (T16 kiểm quyền, không kiểm mốc share).
-    const sharedFrom = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    await db
-      .update(careLinks)
-      .set({ sharedFrom })
-      .where(and(eq(careLinks.subjectId, fx.subjectId), eq(careLinks.status, 'active')));
-
-    const ownerList = await fx.owner.agent.get(`/api/v1/subjects/${fx.subjectId}/alerts?state=closed`);
-    expect(ownerList.status).toBe(200);
-    expect(ownerList.body.items).toHaveLength(1);
-
-    // Người thân có canReceiveAlerts vẫn xem được lịch sử kỹ thuật.
-    const caregiverList = await fx.caregiver.agent.get(`/api/v1/subjects/${fx.subjectId}/alerts?state=closed`);
-    expect(caregiverList.status).toBe(200);
-    expect(caregiverList.body.items).toHaveLength(1);
-    const caregiverDetail = await fx.caregiver.agent.get(`/api/v1/alerts/${incidentId}`);
-    expect(caregiverDetail.status).toBe(200);
-    expect(caregiverDetail.body.state).toBe('unconfirmed');
+    for (const viewer of [fx.owner, fx.caregiver]) {
+      const list = await viewer.agent.get(`/api/v1/subjects/${fx.subjectId}/alerts`);
+      expect(list.status).toBe(200);
+      expect(list.body.items).toHaveLength(1);
+    }
 
     // Có link nhưng thiếu canReceiveAlerts → 403; không có link → 404.
-    const limitedList = await fx.limited.agent.get(`/api/v1/subjects/${fx.subjectId}/alerts?state=closed`);
-    expect(limitedList.status).toBe(403);
-    const limitedDetail = await fx.limited.agent.get(`/api/v1/alerts/${incidentId}`);
-    expect(limitedDetail.status).toBe(403);
-    const outsiderDetail = await fx.outsider.agent.get(`/api/v1/alerts/${incidentId}`);
-    expect(outsiderDetail.status).toBe(404);
+    expect((await fx.limited.agent.get(`/api/v1/subjects/${fx.subjectId}/alerts`)).status).toBe(403);
+    expect((await fx.limited.agent.get(`/api/v1/alerts/${incidentId}`)).status).toBe(403);
+    expect((await fx.outsider.agent.get(`/api/v1/alerts/${incidentId}`)).status).toBe(404);
     const admin = await createAdmin(ctx.app);
     expect((await admin.agent.get(`/api/v1/alerts/${incidentId}`)).status).toBe(404);
 
-    // unconfirmed không phải trạng thái cần xử lý: ack/resolve trả 409, không đổi state.
-    const ack = await fx.owner.agent
+    const ack = await fx.caregiver.agent
       .post(`/api/v1/alerts/${incidentId}/acknowledge`)
       .send({ expectedVersion: 2 });
-    expect(ack.status).toBe(409);
-    const resolve = await fx.owner.agent
+    expect(ack.status).toBe(200);
+    expect(ack.body).toMatchObject({
+      state: 'acknowledged',
+      acknowledgedBy: { userId: fx.caregiverId },
+    });
+    expect(ack.body.actions[0]).toMatchObject({ stateBefore: 'unconfirmed', stateAfter: 'acknowledged' });
+    const resolved = await fx.owner.agent
       .post(`/api/v1/alerts/${incidentId}/resolve`)
-      .send({ expectedVersion: 2, reason: 'Đóng ca chưa xác định', outcome: 'other' });
-    expect(resolve.status).toBe(409);
-    const after = await db.select().from(incidents).where(eq(incidents.id, incidentId));
-    expect(after[0]!.state).toBe('unconfirmed');
-    expect(after[0]!.version).toBe(2);
+      .send({ expectedVersion: 3, reason: 'Đã gọi, chỉ là rơi vòng tay', outcome: 'false_alarm' });
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.state).toBe('resolved');
+  });
+
+  it('T16b: bấm hủy đến muộn vì mất mạng → đóng ca và báo lại cho người đã nhận cảnh báo', async () => {
+    const fx = await createAlertFixture(ctx);
+    const incidentId = await candidateThenSilence(ctx, fx, 'incident-t16b');
+    const cancelled = await postEvent(
+      ctx,
+      fx.deviceId,
+      fx.deviceKey,
+      makeEnvelope(fx, { incident_id: 'incident-t16b', event_type: 'fall.cancelled', event_revision: 2 }),
+    );
+    expect(cancelled.body.status).toBe('accepted');
+    const [row] = await db.select().from(incidents).where(eq(incidents.id, incidentId));
+    expect(row).toMatchObject({ state: 'cancelled', version: 3 });
+
+    const outbox = await db
+      .select()
+      .from(notificationOutbox)
+      .where(eq(notificationOutbox.incidentId, incidentId));
+    expect(outbox.filter((item) => item.kind === 'update' && item.status === 'pending')).toHaveLength(2);
+    // Cảnh báo cũ chưa kịp gửi thì không gửi nữa.
+    expect(outbox.filter((item) => item.kind === 'alert').map((item) => item.status)).toEqual([
+      'superseded',
+      'superseded',
+    ]);
+  });
+
+  it('T16c: đã có người nhận ca chưa rõ rồi mới có tin hủy → đóng; ca đã xác nhận ngã thì không', async () => {
+    const fx = await createAlertFixture(ctx);
+    const unclear = await candidateThenSilence(ctx, fx, 'incident-t16c');
+    await fx.owner.agent.post(`/api/v1/alerts/${unclear}/acknowledge`).send({ expectedVersion: 2 });
+    await postEvent(
+      ctx,
+      fx.deviceId,
+      fx.deviceKey,
+      makeEnvelope(fx, { incident_id: 'incident-t16c', event_type: 'fall.cancelled', event_revision: 2 }),
+    );
+    const { incidentId: confirmed } = await openIncident(ctx, fx, 'incident-t16c-confirmed');
+    await fx.owner.agent.post(`/api/v1/alerts/${confirmed}/acknowledge`).send({ expectedVersion: 2 });
+    await postEvent(
+      ctx,
+      fx.deviceId,
+      fx.deviceKey,
+      makeEnvelope(fx, {
+        incident_id: 'incident-t16c-confirmed',
+        event_type: 'fall.cancelled',
+        event_revision: 3,
+      }),
+    );
+    const rows = await db.select().from(incidents).where(inArray(incidents.id, [unclear, confirmed]));
+    const states = new Map(rows.map((row) => [row.id, row.state]));
+    expect(states.get(unclear)).toBe('cancelled');
+    expect(states.get(confirmed)).toBe('acknowledged');
+  });
+
+  it('T16d: SOS khi thiết bị chưa có giờ hoặc giờ chạy nhanh vẫn báo ngay, ghi rõ là giờ ước chừng (docs/03)', async () => {
+    const fx = await createAlertFixture(ctx);
+    const send = (incidentId: string, measuredAt: string | null) =>
+      postEvent(
+        ctx,
+        fx.deviceId,
+        fx.deviceKey,
+        makeEnvelope(fx, {
+          incident_id: incidentId,
+          incident_type: 'sos',
+          event_type: 'sos.confirmed',
+          event_revision: 1,
+          measured_at: measuredAt,
+          clock_status: measuredAt ? 'synced' : 'unsynced',
+        }),
+      );
+    const before = Date.now();
+    for (const [localId, measuredAt] of [
+      ['incident-t16d-null', null],
+      ['incident-t16d-fast', new Date(Date.now() + 3 * 3600_000).toISOString()],
+    ] as const) {
+      const response = await send(localId, measuredAt);
+      expect(response.body.status).toBe('accepted');
+      const detail = await fx.caregiver.agent.get(`/api/v1/alerts/${response.body.incidentId}`);
+      expect(detail.body).toMatchObject({ state: 'open', type: 'sos', timeEstimated: true });
+      const detectedAt = Date.parse(detail.body.detectedAt);
+      expect(detectedAt).toBeGreaterThanOrEqual(before);
+      expect(detectedAt).toBeLessThanOrEqual(Date.now());
+      const outbox = await db
+        .select()
+        .from(notificationOutbox)
+        .where(eq(notificationOutbox.incidentId, response.body.incidentId));
+      expect(outbox).toHaveLength(2);
+    }
+    const { incidentId: normal } = await openIncident(ctx, fx, 'incident-t16d-normal');
+    const detail = await fx.owner.agent.get(`/api/v1/alerts/${normal}`);
+    expect(detail.body.timeEstimated).toBeUndefined();
+  });
+
+  it('T16e: máy đã qua nhiều chủ, chưa có giờ: chỉ nhận khi lần khởi động này đã đo cho chủ hiện tại', async () => {
+    const fx = await createReassignedFixture(ctx);
+    const sos = (localId: string, bootId: string) =>
+      postEvent(
+        ctx,
+        fx.deviceId,
+        fx.deviceKey,
+        makeEnvelope(fx, {
+          incident_id: localId,
+          boot_id: bootId,
+          incident_type: 'sos',
+          event_type: 'sos.confirmed',
+          event_revision: 1,
+          measured_at: null,
+          clock_status: 'unsynced',
+        }),
+      );
+    const measure = (bootId: string, assignmentId: string, measuredAt: Date) =>
+      db.insert(telemetry).values({
+        messageId: crypto.randomUUID(),
+        deviceId: fx.deviceId,
+        assignmentId,
+        bootId,
+        sequence: 1,
+        measuredAt,
+        receivedAt: measuredAt,
+        clockStatus: 'synced',
+        uptimeMs: 1000,
+        metrics: { heart_rate_bpm: 70, steps_since_boot: 0 },
+        quality: { heart_rate: 'valid', motion: 'valid' },
+        batteryPercent: 80,
+        firmwareVersion: 'test',
+        payloadHash: crypto.randomUUID(),
+        source: 'test',
+      });
+    await measure('boot-current', fx.assignmentB, new Date(Date.now() - 60_000));
+    await measure('boot-previous', fx.assignmentId, fx.timeBeforeFirst);
+
+    const accepted = await sos('incident-t16e-current', 'boot-current');
+    expect(accepted.body.status).toBe('accepted');
+    const [row] = await db.select().from(incidents).where(eq(incidents.id, accepted.body.incidentId));
+    expect(row!.subjectId).toBe(fx.subjectB);
+
+    for (const [localId, boot] of [
+      ['incident-t16e-old', 'boot-previous'],
+      ['incident-t16e-unknown', 'boot-chua-tung-thay'],
+    ] as const) {
+      expect((await sos(localId, boot)).body).toMatchObject({ status: 'rejected', code: 'QUARANTINED' });
+    }
   });
 
   it('T17: confirmed đến sau khi đã unconfirmed vẫn mở cảnh báo, không âm thầm bỏ (docs/03)', async () => {
@@ -1509,7 +1673,8 @@ describe('Incidents: state machine, outbox và REST (FR-06/07/09, NFR-01/02, R-0
       .select()
       .from(notificationOutbox)
       .where(eq(notificationOutbox.incidentId, incidentId));
-    expect(outboxRows).toHaveLength(2);
+    // Hai người nhận, mỗi người hai lần báo: "mất liên lạc" rồi "đã xác nhận ngã".
+    expect(outboxRows).toHaveLength(4);
     expect(outboxRows.every((row) => row.dedupeKey.endsWith(':alert'))).toBe(true);
   });
 

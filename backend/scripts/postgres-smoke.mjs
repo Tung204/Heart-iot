@@ -85,6 +85,8 @@ const child = spawn(process.execPath, [apiEntry], {
     PORT: String(port),
     WEB_ORIGIN: 'http://localhost:5173',
     DATABASE_URL: databaseUrl,
+    // Smoke kiểm cơ sở dữ liệu: trỏ AI vào cổng không có dịch vụ để không gọi AI thật qua .env.
+    AI_BASE_URL: 'http://127.0.0.1:9',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -152,19 +154,12 @@ try {
   }
   log('admin read endpoints ok');
 
-  // Ngày kết thúc luôn ở tương lai và ghi rõ năm: parser không tự đoán năm kế
-  // tiếp, nên một ngày cố định như "30/11" sẽ thành 422 khi đã qua ngày đó.
-  const endsOn = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(new Date(Date.now() + 7 * 24 * 3600 * 1000));
   const draft = await request(`/subjects/${subjectId}/assistant/drafts/from-text`, {
     method: 'POST',
     cookie: ownerCookie,
     body: {
-      text: `nhắc tôi uống nước kiểm tra lúc 8h30 và 20h30 hằng ngày đến ${endsOn}`,
+      // Thời hạn tương đối: ngày viết cứng từng làm smoke tự hỏng khi qua ngày đó.
+      text: 'nhắc tôi uống nước kiểm tra lúc 8h30 và 20h30 hằng ngày trong 2 tuần',
     },
   });
   assert.equal(draft.status, 201, `tạo nháp phải 201, nhận ${draft.status}: ${draft.text}`);
@@ -174,6 +169,7 @@ try {
   const confirm = await request(`/assistant/drafts/${draftId}/confirm`, {
     method: 'POST',
     cookie: ownerCookie,
+    body: { previewDigest: draft.json.previewDigest },
   });
   assert.equal(confirm.status, 200);
   assert.equal(confirm.json?.status, 'confirmed');
@@ -183,6 +179,7 @@ try {
   const confirmAgain = await request(`/assistant/drafts/${draftId}/confirm`, {
     method: 'POST',
     cookie: ownerCookie,
+    body: { previewDigest: draft.json.previewDigest },
   });
   assert.equal(confirmAgain.status, 200);
   assert.equal(confirmAgain.json?.result?.id, reminderId, 'confirm lặp phải trả cùng lịch');

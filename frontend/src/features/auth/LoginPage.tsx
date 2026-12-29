@@ -2,10 +2,10 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
-import { TextField } from '../../components/Field';
+import { PasswordField, TextField } from '../../components/Field';
 import { PageLoader } from '../../components/PageLoader';
 import { getApiErrorMessage } from '../../lib/api';
-import { useSafeNext } from '../../lib/next';
+import { useSafeNext, withNext } from '../../lib/next';
 import { apiValidationFieldErrors, fieldErrorMap } from '../../lib/validation';
 import { loginSchema } from './api';
 import { useLogin, useMe } from './useAuth';
@@ -18,11 +18,6 @@ const FIELD_ORDER = [
 ] as const;
 
 const INTRO = 'Xem tình hình người thân và cảnh báo.';
-
-/** Giữ `next` nội bộ, tránh open-redirect; `/app` là mặc định nên bỏ tham số. */
-function withNext(path: string, next: string): string {
-  return next === '/app' ? path : `${path}?next=${encodeURIComponent(next)}`;
-}
 
 export function LoginPage() {
   const me = useMe();
@@ -82,7 +77,6 @@ export function LoginPage() {
 
   return (
     <AuthLayout
-      mode="login"
       title="Đăng nhập"
       intro={INTRO}
       footer={
@@ -111,16 +105,18 @@ export function LoginPage() {
           onChange={(event) => setEmail(event.target.value)}
           error={fieldErrors.email}
         />
-        <TextField
+        <PasswordField
           id="login-password"
           label="Mật khẩu"
-          type="password"
           autoComplete="current-password"
           required
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           error={fieldErrors.password}
         />
+        <Link className="auth-forgot" to={withNext('/recover', next)} state={{ email }}>
+          Quên mật khẩu?
+        </Link>
         <Button type="submit" fullWidth disabled={loginMutation.isPending}>
           {loginMutation.isPending ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </Button>

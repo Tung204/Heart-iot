@@ -289,12 +289,24 @@ async function seedTelemetry(db: AppDb, now: Date): Promise<number> {
     sequence += 1;
     const quality: 'valid' | 'poor_signal' | 'not_worn' =
       index % 37 === 0 ? 'not_worn' : index % 19 === 0 ? 'poor_signal' : 'valid';
-    const baseHr = 68 + Math.round(7 * Math.sin(elapsedHours / 3));
-    const heartRate = quality === 'valid' ? baseHr + (index % 5) - 2 : null;
+    // Nhịp sinh hoạt giả lập theo giờ Việt Nam (UTC+7): thấp khi ngủ, cao hơn lúc đi bộ
+    // khoảng 06:30 và 16:30. Dao động dùng hàm sin để seed luôn cho cùng kết quả.
+    const localMinute = (time / 60_000 + 7 * 60) % 1440;
+    const awake = localMinute >= 330 && localMinute < 1290;
+    const walk =
+      Math.exp(-(((localMinute - 390) / 40) ** 2)) + Math.exp(-(((localMinute - 990) / 45) ** 2));
+    const heartRate =
+      quality === 'valid'
+        ? Math.round(
+            60 + (awake ? 8 : 0) + 13 * walk + 2.2 * Math.sin(index * 1.7) + 1.8 * Math.sin(index * 0.43),
+          )
+        : null;
     // Người cao tuổi đi bộ nhẹ: ~1.000–1.500 bước/ngày, không tạo con số phi thực tế.
-    const stepDelta = quality === 'not_worn' ? 0 : index % 9 === 0 ? 12 : 2;
+    const stepDelta = quality === 'not_worn' || !awake ? 0 : Math.round(2 + 45 * walk);
     steps += stepDelta;
     const stepsSinceBoot = steps;
+    // Sạc đầy lúc 06:00, tụt dần trong ngày.
+    const batteryPercent = Math.round(100 - (((localMinute + 1440 - 360) % 1440) / 60) * 1.6);
 
     const measuredAt = new Date(time);
     const qualityValue: TelemetryQuality = { heart_rate: quality, motion: 'valid' };
@@ -306,10 +318,10 @@ async function seedTelemetry(db: AppDb, now: Date): Promise<number> {
       sequence,
       measured_at: measuredAt.toISOString(),
       clock_status: 'synced',
-      uptime_ms: (index % 288) * intervalMs,
+      uptime_ms: time - (start + bootIndex * 24 * 60 * 60 * 1000),
       metrics: { heart_rate_bpm: heartRate, steps_since_boot: stepsSinceBoot },
       quality: qualityValue,
-      battery_percent: 86 - (index % 12),
+      battery_percent: batteryPercent,
       firmware_version: '0.0.0-sim',
     };
     rows.push({
@@ -559,7 +571,7 @@ async function seedReminders(db: AppDb, now: Date): Promise<number> {
         kind: 'medication',
         title: 'Uống thuốc huyết áp',
         // Gia đình tự đặt — không phải chỉ định do hệ thống sinh ra.
-        note: 'Thuốc do gia đình tự đặt, không phải chỉ định của hệ thống',
+        note: null,
         times: ['08:00'],
         weekdays: [1, 2, 3, 4, 5, 6, 7],
         startsOn,

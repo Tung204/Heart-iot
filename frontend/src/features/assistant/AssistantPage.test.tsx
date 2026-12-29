@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AssistantPage } from './AssistantPage';
 import { setActiveSubjectId } from '../subjects/selection';
 import { SubjectContextLine } from '../subjects/SubjectSwitcher';
-import { formatDateTime, formatTime } from '../../lib/format';
 import { ASSISTANT_DISCLAIMER } from '@heart-iot/contracts/assistant';
 import {
   errorEnvelope,
-  INCIDENT,
   mockResponse,
+  renderApp,
   renderPage,
+  SESSION,
   SUBJECT_STATUS,
   type FetchHandler,
 } from '../../test/utils';
@@ -46,12 +46,13 @@ const SECOND_SUBJECT = {
 };
 
 const READY_ANSWER = {
-  answer: 'Trong 24 giờ qua, nhịp tim của Bà Năm dao động từ 62 đến 88 bpm, trung bình 75 bpm.',
+  answer: 'Trong 24 giờ qua, nhịp tim của Bà Năm dao động từ 62 đến 88 nhịp/phút, trung bình 75 nhịp/phút.',
   status: 'ready',
   provider: 'openai-compatible',
   model: 'demo-model',
   disclaimer: 'Thông tin tổng hợp từ dữ liệu thiết bị, không phải chẩn đoán y khoa.',
   sources: [{ type: 'measurements', label: 'Telemetry 24h', at: '2026-11-14T09:00:00.000Z' }],
+  period: { from: '2026-11-13T09:00:00.000Z', to: '2026-11-14T09:00:00.000Z', label: 'hôm nay' },
   dataQuality: {
     coveragePercent: 16.7,
     observedCount: 120,
@@ -63,20 +64,7 @@ const READY_ANSWER = {
   },
 };
 
-const LAST_SEEN_TEXT = formatDateTime(SUBJECT_STATUS.devices[0]!.lastSeenAt);
-
 const NO_ALERTS = { items: [], nextCursor: null };
-
-const CONTACT = {
-  id: '4f5d6a7b-8c9d-4e0f-8a1b-2c3d4e5f6a7b',
-  subjectId: OWNER_SUBJECT.id,
-  name: 'Trần Thị An',
-  relationship: 'Con gái',
-  phone: '0900000000',
-  isPrimary: true,
-  createdAt: '2026-11-01T00:00:00.000Z',
-  updatedAt: '2026-11-01T00:00:00.000Z',
-};
 
 type Calls = { assistant: string[]; alerts: string[]; status: string[] };
 
@@ -97,7 +85,7 @@ function SwitchHarness() {
 }
 
 /**
- * API tối thiểu cho màn Hôm nay. Mặc định: có dữ liệu thiết bị, không cảnh báo mở.
+ * API tối thiểu cho trang Trợ lý. Mặc định: có dữ liệu thiết bị, không cảnh báo mở.
  * `calls` chỉ ghi nhận, không thay đổi phản hồi.
  */
 function todayHandler(options: {
@@ -125,9 +113,10 @@ function todayHandler(options: {
     if (u.includes('/emergency-contacts')) {
       return (options.contacts ?? (() => mockResponse({ items: [] })))();
     }
-    if (u.includes('/assistant/drafts')) {
-      return mockResponse([]);
-    }
+    if (u.endsWith('/assistant/capabilities')) return mockResponse({ subjectId: OWNER_SUBJECT.id, can: [{ id: 'care_reminder.create', label: 'Tạo lịch nhắc', description: 'Tạo nháp', available: true, requiresConfirmation: true, unavailableReason: null }], cannot: [] });
+    if (u.includes('/assistant/drafts?')) return mockResponse([]);
+    // Danh sách cuộc đã lưu chỉ đọc cơ sở dữ liệu, không phải lượt gọi trợ lý.
+    if (u.endsWith('/assistant/conversations')) return mockResponse({ items: [] });
     if (u.includes('/assistant/ask')) {
       calls?.assistant.push(u);
       return (options.ask ?? (() => mockResponse(READY_ANSWER)))(init);
@@ -140,312 +129,59 @@ function todayHandler(options: {
   };
 }
 
+async function openQuestions() {
+  const input = await screen.findByLabelText('Nói với trợ lý');
+  await waitFor(() => expect(input).toBeEnabled());
+}
+
 function emptyCalls(): Calls {
   return { assistant: [], alerts: [], status: [] };
 }
 
-function statusWithoutData() {
-  return {
-    ...SUBJECT_STATUS,
-    devices: SUBJECT_STATUS.devices.map((device) => ({
-      ...device,
-      lastSeenAt: null,
-      freshness: 'never' as const,
-    })),
-  };
-}
-
-describe('Hôm nay (/app)', () => {
+describe('Trợ lý (/app/assistant)', () => {
   afterEach(() => {
     setActiveSubjectId(null);
   });
 
-  it('mở app: chỉ Hôm nay + trạng thái + ô hỏi, không gọi tóm tắt, không báo cáo dài', async () => {
+  it('mở trang: ô hỏi + gợi ý, không tự gọi API trợ lý, chưa có hội thoại', async () => {
     const calls = emptyCalls();
     renderPage(<AssistantPage />, todayHandler({ calls }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Hôm nay' })).toBeInTheDocument();
-    // v7: dòng ngữ cảnh hồ sơ do shell render (AppShell/routeScope), không nằm trong page.
-    expect(screen.queryByText(/Hồ sơ đang xem/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Quản lý và chia sẻ' })).not.toBeInTheDocument();
-    expect(await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`)).toBeInTheDocument();
+    await openQuestions();
 
-    // Không tự gọi API tóm tắt; tài liệu dài của v3 không còn trên màn đầu.
-    expect(calls.assistant).toHaveLength(0);
-    expect(screen.queryByText(/Bối cảnh/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Độ phủ/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/bản tin/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Chất lượng dữ liệu' })).not.toBeInTheDocument();
-
-    // Ô hỏi + ba gợi ý ngắn; hội thoại chưa xuất hiện trước câu hỏi đầu tiên.
-    expect(screen.getByLabelText(/^Câu hỏi/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Nhịp tim tuần này' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cảnh báo đang mở' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Pin thiết bị' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Nói với trợ lý')).toHaveValue('');
+    // Ô trống thì chưa có gì để gửi.
+    expect(screen.getByRole('button', { name: 'Gửi' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Hôm nay thế nào?' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Cách phòng ngã trong nhà' })).toBeEnabled();
     expect(screen.queryByRole('log')).not.toBeInTheDocument();
-
-    // Nguồn dữ liệu mô phỏng + giới hạn cấp cứu xuất hiện đúng một lần.
-    const notes = screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.');
-    expect(notes).toHaveLength(1);
+    expect(calls.assistant).toHaveLength(0);
   });
 
-  it('có cảnh báo mở → nêu loại + giờ phát hiện và giữ link Xem cảnh báo', async () => {
-    renderPage(
-      <AssistantPage />,
-      todayHandler({ alerts: () => mockResponse({ items: [INCIDENT], nextCursor: null }) }),
-    );
-
-    expect(
-      await screen.findByText(
-        `Nghi ngã lúc ${formatTime(INCIDENT.detectedAt)} · 1 cảnh báo đang mở.`,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Xem cảnh báo' })).toHaveAttribute(
-      'href',
-      '/app/alerts',
-    );
-    expect(screen.queryByText(/Dữ liệu cập nhật/)).not.toBeInTheDocument();
-    // Không có liên hệ khẩn cấp thì không bịa nút Gọi.
-    expect(screen.queryByRole('link', { name: /^Gọi/ })).not.toBeInTheDocument();
-  });
-
-  it('có cảnh báo mở + liên hệ khẩn cấp → nút Gọi dùng đúng số đã lưu', async () => {
-    renderPage(
-      <AssistantPage />,
-      todayHandler({
-        alerts: () => mockResponse({ items: [INCIDENT], nextCursor: null }),
-        contacts: () => mockResponse({ items: [CONTACT] }),
-      }),
-    );
-
-    const call = await screen.findByRole('link', { name: 'Gọi Trần Thị An' });
-    expect(call).toHaveAttribute('href', 'tel:0900000000');
-    expect(screen.getByRole('link', { name: 'Xem cảnh báo' })).toBeInTheDocument();
-  });
-
-  it('thiết bị ngoại tuyến → cảnh báo độ tươi, không nói "Không có cảnh báo mở"', async () => {
-    const asOf = '2026-11-15T12:15:00.000Z';
-    const lastSeenAt = '2026-11-15T08:12:00.000Z';
-    renderPage(
-      <AssistantPage />,
-      todayHandler({
-        status: () =>
-          mockResponse({
-            ...SUBJECT_STATUS,
-            asOf,
-            devices: [
-              {
-                ...SUBJECT_STATUS.devices[0],
-                online: false,
-                freshness: 'offline',
-                lastSeenAt,
-              },
-            ],
-          }),
-      }),
-    );
-
-    expect(
-      await screen.findByText(`Thiết bị ngoại tuyến · dữ liệu cuối ${formatTime(lastSeenAt)}`),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Không có cảnh báo mở/)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Kiểm tra thiết bị' })).toHaveAttribute(
-      'href',
-      '/app/devices',
-    );
-  });
-
-  it('freshness=stale (thiết bị vẫn online) → "Chưa có số đo mới" với lastMeasuredAt, không gọi ngoại tuyến', async () => {
-    const asOf = '2026-11-15T12:15:00.000Z';
-    const lastSeenAt = '2026-11-15T12:14:30.000Z';
-    const lastMeasuredAt = '2026-11-15T11:20:00.000Z';
-    renderPage(
-      <AssistantPage />,
-      todayHandler({
-        status: () =>
-          mockResponse({
-            ...SUBJECT_STATUS,
-            asOf,
-            devices: [
-              {
-                ...SUBJECT_STATUS.devices[0],
-                online: true,
-                freshness: 'stale',
-                lastSeenAt,
-                lastMeasuredAt,
-              },
-            ],
-          }),
-      }),
-    );
-
-    expect(
-      await screen.findByText(
-        `Chưa có số đo mới · lần đo cuối ${formatTime(lastMeasuredAt)}`,
-      ),
-    ).toBeInTheDocument();
-    // Heartbeat 12:14 không được dùng làm mốc "dữ liệu cuối" và không được
-    // gọi thiết bị đang online là ngoại tuyến.
-    expect(screen.queryByText(/Thiết bị ngoại tuyến/)).not.toBeInTheDocument();
-    expect(screen.queryByText(formatTime(lastSeenAt))).not.toBeInTheDocument();
-  });
-
-  it('nhiều thiết bị: cảnh báo ngoại tuyến dùng mốc của chính thiết bị offline, không lấy mốc thiết bị online', async () => {
-    const asOf = '2026-11-15T12:15:00.000Z';
-    const offlineSeen = '2026-11-15T10:00:00.000Z';
-    const onlineSeen = '2026-11-15T12:14:30.000Z';
-    renderPage(
-      <AssistantPage />,
-      todayHandler({
-        status: () =>
-          mockResponse({
-            ...SUBJECT_STATUS,
-            asOf,
-            devices: [
-              {
-                ...SUBJECT_STATUS.devices[0],
-                deviceId: '3f4d5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7c',
-                online: false,
-                freshness: 'offline',
-                lastSeenAt: offlineSeen,
-                lastMeasuredAt: '2026-11-15T09:59:00.000Z',
-              },
-              {
-                ...SUBJECT_STATUS.devices[0],
-                online: true,
-                freshness: 'live',
-                lastSeenAt: onlineSeen,
-                lastMeasuredAt: '2026-11-15T12:13:00.000Z',
-              },
-            ],
-          }),
-      }),
-    );
-
-    expect(
-      await screen.findByText(`Thiết bị ngoại tuyến · dữ liệu cuối ${formatTime(offlineSeen)}`),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(formatTime(onlineSeen))).not.toBeInTheDocument();
-  });
-
-  it('không cảnh báo mở → một câu có thời gian cập nhật, không nút cảnh báo', async () => {
-    renderPage(<AssistantPage />, todayHandler());
-
-    expect(
-      await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Xem cảnh báo' })).not.toBeInTheDocument();
-  });
-
-  it('chỉ một liên kết phụ Sức khỏe 7 ngày; lịch sử nằm trong Sức khỏe', async () => {
-    renderPage(<AssistantPage />, todayHandler());
-
-    const link = await screen.findByRole('link', { name: 'Sức khỏe 7 ngày →' });
-    expect(link).toHaveAttribute('href', '/app/overview');
-    expect(screen.queryByRole('link', { name: /Lịch sử đo/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: /Sức khỏe/ })).toHaveLength(1);
-  });
-
-  it('link Sức khỏe 7 ngày + dòng giới hạn đứng sau ô hỏi/hội thoại theo thứ tự §5.4', async () => {
-    renderPage(<AssistantPage />, todayHandler());
-    const user = userEvent.setup();
-
-    const link = await screen.findByRole('link', { name: 'Sức khỏe 7 ngày →' });
-    const note = screen.getByText('Dữ liệu mô phỏng · không thay thế cấp cứu.');
-    const input = screen.getByLabelText(/^Câu hỏi/);
-
-    // Cùng một khối meta, đứng SAU composer để hành động chính nằm trong viewport đầu.
-    expect(link.parentElement?.parentElement).toBe(note.parentElement);
-    expect(
-      input.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-
-    await user.type(input, 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
-    const thread = await screen.findByRole('log');
-
-    // Hội thoại chen giữa composer và khối link/giới hạn thì link vẫn ở sau thread.
-    expect(
-      thread.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  it('chưa nhận dữ liệu → nói rõ và mở đường kiểm tra thiết bị', async () => {
-    renderPage(
-      <AssistantPage />,
-      todayHandler({ status: () => mockResponse(statusWithoutData()) }),
-    );
-
-    expect(await screen.findByText('Chưa nhận dữ liệu từ thiết bị.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Kiểm tra thiết bị' })).toHaveAttribute(
-      'href',
-      '/app/devices',
-    );
-  });
-
-  it('403 số đo → trạng thái quyền, không phải lỗi tải, không gọi status, không có Thử lại', async () => {
+  it('?q= từ đường dẫn ngoài điền sẵn câu hỏi nhưng không tự gửi', async () => {
     const calls = emptyCalls();
+    renderApp(
+      `/app/assistant?q=${encodeURIComponent('Nhịp tim tuần này thế nào?')}`,
+      (url, init) =>
+        String(url).endsWith('/me') ? mockResponse(SESSION) : todayHandler({ calls })(url, init),
+    );
+
+    expect(await screen.findByLabelText('Nói với trợ lý')).toHaveValue('Nhịp tim tuần này thế nào?');
+    expect(calls.assistant).toHaveLength(0);
+  });
+
+  it('thiếu quyền số đo → nói rõ và khóa ô nhập', async () => {
     const noMeasurements = {
-      ...OWNER_SUBJECT,
+      ...CAREGIVER_NO_AI,
       permissions: { ...OWNER_SUBJECT.permissions, canViewMeasurements: false },
     };
-    renderPage(<AssistantPage />, todayHandler({ subjects: [noMeasurements], calls }));
+    renderPage(<AssistantPage />, todayHandler({ subjects: [noMeasurements] }));
 
-    expect(
-      await screen.findByText('Bạn chưa được xem số đo của hồ sơ này.'),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
-    expect(calls.status).toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
-    expect(screen.getByText('Trợ lý cần quyền xem số đo để trả lời.')).toBeInTheDocument();
+    expect(await screen.findByText(/Cần được xem số đo mới hỏi được\./)).toBeInTheDocument();
+    expect(screen.getByLabelText('Nói với trợ lý')).toBeDisabled();
   });
 
-  it('API trạng thái lỗi → trạng thái lỗi ngắn, không bịa số/thời gian', async () => {
-    renderPage(
-      <AssistantPage />,
-      todayHandler({
-        status: () => mockResponse(errorEnvelope('Máy chủ đang bận.', 'INTERNAL'), 500),
-      }),
-    );
-
-    expect(await screen.findByText('Chưa tải được tình trạng.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
-    expect(screen.queryByText(/Dữ liệu cập nhật/)).not.toBeInTheDocument();
-  });
-
-  it('cảnh báo 403 → câu quyền ngắn, không mời thử lại vô ích', async () => {
-    renderPage(
-      <AssistantPage />,
-      todayHandler({
-        alerts: () =>
-          mockResponse(errorEnvelope('Bạn không có quyền xem cảnh báo.', 'FORBIDDEN'), 403),
-      }),
-    );
-
-    expect(
-      await screen.findByText('Bạn không có quyền xem cảnh báo của hồ sơ này.'),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
-  });
-
-  it('caregiver thiếu canReceiveAlerts → nói rõ thiếu quyền, không gọi API cảnh báo', async () => {
-    const calls = emptyCalls();
-    const noAlerts = {
-      ...OWNER_SUBJECT,
-      role: 'caregiver',
-      permissions: { ...OWNER_SUBJECT.permissions, canReceiveAlerts: false },
-    };
-    renderPage(<AssistantPage />, todayHandler({ subjects: [noAlerts], calls }));
-
-    expect(
-      await screen.findByText('Bạn không có quyền xem cảnh báo của hồ sơ này.'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Không có cảnh báo mở/)).not.toBeInTheDocument();
-    expect(calls.alerts).toHaveLength(0);
-  });
-
-  it('gửi câu hỏi đúng body; câu trả lời hiện badge AI, nguồn; hội thoại chỉ xuất hiện sau khi hỏi', async () => {
+  it('gửi câu hỏi đúng body; câu trả lời hiện badge AI, khoảng dữ liệu; hội thoại chỉ xuất hiện sau khi hỏi', async () => {
     const askBodies: unknown[] = [];
     renderPage(
       <AssistantPage />,
@@ -457,24 +193,29 @@ describe('Hôm nay (/app)', () => {
       }),
     );
     const user = userEvent.setup();
+    await openQuestions();
 
-    await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`);
     expect(screen.queryByRole('log')).not.toBeInTheDocument();
 
     await user.type(
-      screen.getByLabelText(/^Câu hỏi/),
+      screen.getByLabelText('Nói với trợ lý'),
       'Tuần này nhịp tim của bà thế nào?',
     );
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
     await waitFor(() => expect(askBodies).toHaveLength(1));
-    expect(askBodies[0]).toEqual({ question: 'Tuần này nhịp tim của bà thế nào?' });
+    expect(askBodies[0]).toEqual({
+      question: 'Tuần này nhịp tim của bà thế nào?',
+      conversationId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
     expect(await screen.findByRole('log')).toBeInTheDocument();
     expect(await screen.findByText('AI')).toBeInTheDocument();
-    expect(screen.getByText(/dao động từ 62 đến 88 bpm/)).toBeInTheDocument();
-    expect(screen.getAllByText(ASSISTANT_DISCLAIMER).length).toBeGreaterThan(0);
-    expect(screen.getByText('Nguồn số liệu')).toBeInTheDocument();
-    expect(screen.getByText(/Telemetry 24h/)).toBeInTheDocument();
+    expect(screen.getByText(/dao động từ 62 đến 88 nhịp\/phút/)).toBeInTheDocument();
+    // Câu trả lời luôn nói rõ đang dựa vào dữ liệu của khoảng nào (FR-10).
+    expect(screen.getByText('Số liệu hôm nay')).toBeInTheDocument();
+    // Câu nhắc giới hạn đứng một lần dưới ô nhập, không lặp ở từng câu trả lời.
+    expect(screen.queryByText(ASSISTANT_DISCLAIMER)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Trợ lý có thể sai và không thay bác sĩ.')).toHaveLength(1);
   });
 
   it('câu trả lời degraded + dữ liệu mô phỏng → badge nguồn, không lặp disclaimer dài', async () => {
@@ -492,33 +233,35 @@ describe('Hôm nay (/app)', () => {
       }),
     );
     const user = userEvent.setup();
+    await openQuestions();
 
-    await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`);
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
-    expect(await screen.findByText('Tóm tắt theo mẫu')).toBeInTheDocument();
+    expect(await screen.findByText('Lấy thẳng từ số liệu')).toBeInTheDocument();
     expect(screen.getByText('Dữ liệu mô phỏng')).toBeInTheDocument();
-    // Chỉ một dòng giới hạn ở cuối trang, không lặp trong từng câu trả lời.
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
   });
 
-  it('ô hỏi giới hạn đúng 500 ký tự như schema', async () => {
-    renderPage(<AssistantPage />, todayHandler());
-
-    expect(await screen.findByLabelText(/^Câu hỏi/)).toHaveAttribute('maxlength', '500');
+  it('câu hỏi dài hơn 500 ký tự: báo tại ô, không gọi API', async () => {
+    const calls = emptyCalls();
+    renderPage(<AssistantPage />, todayHandler({ calls }));
+    await openQuestions();
+    fireEvent.change(screen.getByLabelText('Nói với trợ lý'), { target: { value: `${'a'.repeat(500)}?` } });
+    await userEvent.click(screen.getByRole('button', { name: 'Gửi' }));
+    expect(await screen.findByText('Câu hỏi dài quá (tối đa 500 ký tự).')).toBeInTheDocument();
+    expect(calls.assistant).toHaveLength(0);
   });
 
   it('câu hỏi quá ngắn → lỗi field, không gọi API', async () => {
     const calls = emptyCalls();
     renderPage(<AssistantPage />, todayHandler({ calls }));
     const user = userEvent.setup();
+    await openQuestions();
 
-    await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`);
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'ab');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'ab');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
-    expect(await screen.findByText('Câu hỏi quá ngắn (tối thiểu 3 ký tự).')).toBeInTheDocument();
+    expect(await screen.findByText('Câu hỏi ngắn quá.')).toBeInTheDocument();
     expect(calls.assistant).toHaveLength(0);
   });
 
@@ -534,20 +277,20 @@ describe('Hôm nay (/app)', () => {
       }),
     );
     const user = userEvent.setup();
+    await openQuestions();
 
-    await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`);
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     expect(await screen.findByText('Câu trả lời số 1.')).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Pin thiết bị còn bao nhiêu?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Pin thiết bị còn bao nhiêu?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     expect(await screen.findByText('Câu trả lời số 2.')).toBeInTheDocument();
 
     expect(screen.getByText('Câu trả lời số 1.')).toBeInTheDocument();
     expect(screen.getByText('Nhịp tim hôm nay thế nào?')).toBeInTheDocument();
     expect(screen.getByText('Pin thiết bị còn bao nhiêu?')).toBeInTheDocument();
-    expect(screen.getAllByText('Bạn')).toHaveLength(2);
+    expect(document.querySelectorAll('.chat-msg--user')).toHaveLength(2);
   });
 
   // v7: dòng chọn hồ sơ do shell render; harness giữ nguyên cặp component để
@@ -564,10 +307,10 @@ describe('Hôm nay (/app)', () => {
       }),
     );
     const user = userEvent.setup();
+    await openQuestions();
 
-    await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`);
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     expect(await screen.findByText('Câu trả lời của hồ sơ đầu tiên.')).toBeInTheDocument();
 
     const select = screen.getByRole('combobox', { name: 'Người được theo dõi' });
@@ -577,7 +320,8 @@ describe('Hôm nay (/app)', () => {
       expect(screen.queryByText('Câu trả lời của hồ sơ đầu tiên.')).not.toBeInTheDocument(),
     );
     expect(select).toHaveValue(SECOND_SUBJECT.id);
-    expect((screen.getByLabelText(/^Câu hỏi/) as HTMLTextAreaElement).value).toBe('');
+    await openQuestions();
+    expect((screen.getByLabelText('Nói với trợ lý') as HTMLTextAreaElement).value).toBe('');
   });
 
   it('đổi hồ sơ → hội thoại cũ biến mất, ô hỏi trống', async () => {
@@ -589,10 +333,10 @@ describe('Hôm nay (/app)', () => {
       }),
     );
     const user = userEvent.setup();
+    await openQuestions();
 
-    await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`);
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     expect(await screen.findByText('Câu trả lời của hồ sơ đầu tiên.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Đổi hồ sơ' }));
@@ -601,7 +345,8 @@ describe('Hôm nay (/app)', () => {
       expect(screen.queryByText('Câu trả lời của hồ sơ đầu tiên.')).not.toBeInTheDocument(),
     );
     expect(screen.queryByText('Nhịp tim hôm nay thế nào?')).not.toBeInTheDocument();
-    expect((screen.getByLabelText(/^Câu hỏi/) as HTMLTextAreaElement).value).toBe('');
+    await openQuestions();
+    expect((screen.getByLabelText('Nói với trợ lý') as HTMLTextAreaElement).value).toBe('');
     expect(screen.getAllByText('Ông Bình').length).toBeGreaterThan(0);
   });
 
@@ -618,15 +363,15 @@ describe('Hôm nay (/app)', () => {
       }),
     );
     const user = userEvent.setup();
+    await openQuestions();
 
-    await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`);
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Pin thiết bị còn bao nhiêu?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
-    await waitFor(() => expect(document.querySelector('.today-msg--pending')).not.toBeNull());
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Pin thiết bị còn bao nhiêu?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    await waitFor(() => expect(document.querySelector('.chat-msg--wait')).not.toBeNull());
 
     await user.click(screen.getByRole('button', { name: 'Đổi hồ sơ' }));
     await waitFor(() =>
-      expect(document.querySelector('.today-msg--pending')).toBeNull(),
+      expect(document.querySelector('.chat-msg--wait')).toBeNull(),
     );
     expect(screen.queryByText('Pin thiết bị còn bao nhiêu?')).not.toBeInTheDocument();
 
@@ -650,10 +395,10 @@ describe('Hôm nay (/app)', () => {
       }),
     );
     const user = userEvent.setup();
+    await openQuestions();
 
-    await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`);
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
     expect(await screen.findByText('Đã đạt giới hạn câu hỏi')).toBeInTheDocument();
     expect(
@@ -666,35 +411,37 @@ describe('Hôm nay (/app)', () => {
     const calls = emptyCalls();
     renderPage(<AssistantPage />, todayHandler({ subjects: [CAREGIVER_NO_AI], calls }));
 
-    expect(
-      await screen.findByText('Trợ lý chưa được bật cho hồ sơ này.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Người quản lý chưa cho bạn hỏi trợ lý\./)).toBeInTheDocument();
     expect(calls.assistant).toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
+    expect(screen.getByLabelText('Nói với trợ lý')).toBeDisabled();
   });
 
-  it('ask 403 → thông báo quyền, không hướng dẫn "Hãy thử lại", nút gửi bị khóa', async () => {
+  it('ask 403 → thông báo quyền, không hướng dẫn "Hãy thử lại", không gửi lại câu bị từ chối', async () => {
+    const calls = emptyCalls();
     renderPage(
       <AssistantPage />,
       todayHandler({
+        calls,
         ask: () =>
           mockResponse(
-            errorEnvelope('Chủ hồ sơ không chia sẻ số đo và lịch sử với bạn.', 'FORBIDDEN'),
+            errorEnvelope('Bạn chưa được xem số đo và lịch sử với bạn.', 'FORBIDDEN'),
             403,
           ),
       }),
     );
     const user = userEvent.setup();
+    await openQuestions();
 
-    await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`);
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
-    expect(await screen.findByText('Chủ hồ sơ không chia sẻ số đo')).toBeInTheDocument();
+    expect(await screen.findByText('Bạn chưa được xem số đo')).toBeInTheDocument();
     expect(screen.queryByText(/Hãy thử lại/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
     // Không để lại vùng live rỗng khi chưa có lượt nào.
     expect(screen.queryByRole('log')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    expect(screen.getByText('Cần được xem số đo mới hỏi được.')).toBeVisible();
+    expect(calls.assistant).toHaveLength(1);
   });
 
   it('ask 403 do origin/ghi bị chặn → không báo sai là chủ hồ sơ không chia sẻ số đo', async () => {
@@ -709,13 +456,13 @@ describe('Hôm nay (/app)', () => {
       }),
     );
     const user = userEvent.setup();
+    await openQuestions();
 
-    await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`);
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
     expect(await screen.findByText('Trình duyệt chặn thao tác gửi')).toBeInTheDocument();
-    expect(screen.queryByText('Chủ hồ sơ không chia sẻ số đo')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bạn chưa được xem số đo')).not.toBeInTheDocument();
     expect(screen.queryByRole('log')).not.toBeInTheDocument();
   });
 });
@@ -736,23 +483,24 @@ function TwoWaySwitchHarness() {
   );
 }
 
-describe('Hôm nay — cấu trúc màn và câu trả lời đến muộn', () => {
+describe('Trợ lý — cấu trúc màn và câu trả lời đến muộn', () => {
   afterEach(() => {
     setActiveSubjectId(null);
   });
 
-  it('một H1, H2 "Hỏi trợ lý AI", label câu hỏi theo hồ sơ; không tự gọi tóm tắt', async () => {
+  it('một H1, lời chào nêu đúng tên người đang theo dõi; không tự gọi tóm tắt', async () => {
     const calls = emptyCalls();
     renderPage(<AssistantPage />, todayHandler({ calls }));
 
+    await openQuestions();
+
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Hôm nay' }),
+      await screen.findByRole('heading', { level: 1, name: 'Trợ lý' }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Hỏi trợ lý AI' }),
+      screen.getByRole('heading', { level: 2, name: 'Bạn cần biết gì về Bà Năm?' }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('Câu hỏi về Bà Năm')).toBeInTheDocument();
     // Trang không tự gọi summary chỉ để lấp khoảng trống.
     expect(calls.assistant).toHaveLength(0);
   });
@@ -770,20 +518,21 @@ describe('Hôm nay — cấu trúc màn và câu trả lời đến muộn', () 
       }),
     );
     const user = userEvent.setup();
+    await openQuestions();
 
-    await screen.findByText(`Không có cảnh báo mở. Dữ liệu cập nhật ${LAST_SEEN_TEXT}.`);
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Pin thiết bị còn bao nhiêu?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Pin thiết bị còn bao nhiêu?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     await waitFor(() =>
-      expect(document.querySelector('.today-msg--pending')).not.toBeNull(),
+      expect(document.querySelector('.chat-msg--wait')).not.toBeNull(),
     );
 
     await user.click(screen.getByRole('button', { name: 'Sang hồ sơ B' }));
     await waitFor(() =>
-      expect(document.querySelector('.today-msg--pending')).toBeNull(),
+      expect(document.querySelector('.chat-msg--wait')).toBeNull(),
     );
     await user.click(screen.getByRole('button', { name: 'Quay lại hồ sơ A' }));
-    await screen.findByLabelText('Câu hỏi về Bà Năm');
+    await openQuestions();
+    await screen.findByRole('heading', { name: 'Bạn cần biết gì về Bà Năm?' });
 
     await act(async () => {
       resolveAsk?.(mockResponse({ ...READY_ANSWER, answer: 'Câu trả lời cũ không được hiện.' }));

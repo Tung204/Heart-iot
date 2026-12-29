@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   DEFAULT_CARE_DIGEST_RULE_CONFIG,
+  DEFAULT_CARE_DIGEST_WEEKLY_RULE_CONFIG,
   DEFAULT_INACTIVITY_RULE_CONFIG,
   type CareDigestRuleConfig,
+  type CareDigestWeeklyRuleConfig,
   type CareRuleKind,
   type CareRulePreview,
+  type CareRuleView,
   type InactivityRuleConfig,
 } from '@heart-iot/contracts/care-rules';
 import { Alert } from '../../components/Alert';
@@ -29,6 +32,37 @@ const WEEKDAYS = [
   { value: 7, label: 'CN' },
 ] as const;
 
+const WEEKDAY_NAMES = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
+
+const RULE_COPY: Record<CareRuleKind, { title: string; description: string; toggle: string }> = {
+  inactivity: {
+    title: 'Nhắc vận động',
+    description: 'Khi người thân đi lại quá ít',
+    toggle: 'Bật nhắc vận động',
+  },
+  care_digest: {
+    title: 'Bản tin cuối ngày',
+    description: 'Việc đã làm, nhịp tim, bước chân',
+    toggle: 'Bật bản tin cuối ngày',
+  },
+  care_digest_weekly: {
+    title: 'Bản tin cuối tuần',
+    description: 'Tóm tắt 7 ngày',
+    toggle: 'Bật bản tin cuối tuần',
+  },
+};
+
+type RuleConfig = InactivityRuleConfig | CareDigestRuleConfig | CareDigestWeeklyRuleConfig;
+
+/** Đang bật thì nói luôn lúc nào gửi, khỏi mở cài đặt để xem. */
+function ruleSummary(view: CareRuleView): string {
+  if (view.kind === 'inactivity') {
+    return `Dưới ${view.config.minSteps} bước, ${view.config.windowStart}–${view.config.windowEnd}`;
+  }
+  if (view.kind === 'care_digest') return `${view.config.time} hằng ngày`;
+  return `${view.config.time} ${WEEKDAY_NAMES[view.config.weekday - 1] ?? ''}`.trim();
+}
+
 function minutes(time: string): number {
   const [hour, minute] = time.split(':').map(Number);
   return (hour ?? 0) * 60 + (minute ?? 0);
@@ -41,26 +75,28 @@ function emptyInactivity(): InactivityRuleConfig {
   };
 }
 
-function PreviewList({ preview, unsaved }: { preview: CareRulePreview; unsaved: boolean }) {
+function PreviewList({ preview }: { preview: CareRulePreview }) {
+  // Bản tin tuần chỉ có một ngày gửi: liệt kê sáu ngày "không gửi" chỉ gây rối.
+  const days =
+    preview.kind === 'care_digest_weekly' ? preview.days.filter((day) => day.applies) : preview.days;
   return (
     <div className="care-rule-preview" role="region" aria-label="Lịch kiểm tra 7 ngày tới">
-      {unsaved ? (
-        <p className="care-rule-preview__draft">
-          <StatusPill tone="sand">Bản xem trước chưa lưu</StatusPill>
-        </p>
-      ) : null}
       <p className="care-rule-preview__disclaimer">{preview.disclaimer}</p>
       <p className="care-rule-preview__summary">
         {preview.days.find((day) => day.applies)?.note ?? preview.days[0]?.note}
       </p>
       <ul className="care-rule-preview__list">
-        {preview.days.map((day) => (
+        {days.map((day) => (
           <li key={`${day.date}-${day.time}`} className="care-rule-preview__day">
             <span className="care-rule-preview__date">{formatDayKey(day.date)}</span>
             <span className="care-rule-preview__time">{day.time}</span>
             <span className="care-rule-preview__spacer" aria-hidden="true" />
             <StatusPill tone={day.applies ? 'success' : 'neutral'}>
-              {day.applies ? 'Sẽ kiểm tra' : 'Không áp dụng'}
+              {!day.applies
+                ? 'Không áp dụng'
+                : preview.kind === 'inactivity'
+                  ? 'Sẽ kiểm tra'
+                  : 'Sẽ gửi'}
             </StatusPill>
             {!day.applies ? <p className="care-rule-preview__note">{day.note}</p> : null}
           </li>
@@ -71,8 +107,9 @@ function PreviewList({ preview, unsaved }: { preview: CareRulePreview; unsaved: 
 }
 
 /**
- * Thẻ cấu hình một quy tắc. Chỉ render trong trang của chủ hồ sơ.
- * Preview gửi thẳng cấu hình đang chỉnh trên form để xem trước tác động trước khi lưu.
+ * Một dòng quy tắc: gạt là lưu ngay với giờ đang có; muốn đổi giờ mới mở cài đặt.
+ * Chỉ render trong trang của chủ hồ sơ.
+ * Preview luôn dùng cấu hình **đã lưu** trên server, không gửi form chưa lưu.
  */
 function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKind }) {
   const queryClient = useQueryClient();
@@ -86,41 +123,38 @@ function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKi
   const [digest, setDigest] = useState<CareDigestRuleConfig>({
     ...DEFAULT_CARE_DIGEST_RULE_CONFIG,
   });
+  const [weekly, setWeekly] = useState<CareDigestWeeklyRuleConfig>({
+    ...DEFAULT_CARE_DIGEST_WEEKLY_RULE_CONFIG,
+  });
   const [preview, setPreview] = useState<CareRulePreview | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const showSaved = (view: CareRuleView) => {
+    if (view.kind === 'inactivity') setInactivity(view.config);
+    else if (view.kind === 'care_digest') setDigest(view.config);
+    else setWeekly(view.config);
+  };
 
   useEffect(() => {
-    setPreview(null);
-    setSavedMessage(null);
-  }, [subjectId]);
-
-  useEffect(() => {
-    if (!query.data) return;
-    if (query.data.kind === 'inactivity') setInactivity(query.data.config);
-    else setDigest(query.data.config);
+    if (query.data) showSaved(query.data);
   }, [query.data]);
 
-  const currentConfig = kind === 'inactivity' ? inactivity : digest;
-  const isDirty = query.data ? JSON.stringify(currentConfig) !== JSON.stringify(query.data.config) : false;
+  const config = { inactivity, care_digest: digest, care_digest_weekly: weekly }[kind];
 
   const save = useMutation({
-    mutationFn: () =>
-      updateCareRule(
-        subjectId,
-        kind,
-        kind === 'inactivity' ? inactivity : digest,
-      ),
+    mutationFn: (next: RuleConfig) => updateCareRule(subjectId, kind, next),
     onSuccess: (data) => {
-      if (data.kind === 'inactivity') setInactivity(data.config);
-      else setDigest(data.config);
+      queryClient.setQueryData(queryKeys.careRule(subjectId, kind), data);
+      showSaved(data);
       setPreview(null);
-      setSavedMessage('Đã lưu cấu hình.');
+      setSavedMessage('Đã lưu.');
       void queryClient.invalidateQueries({ queryKey: queryKeys.careRulesAll(subjectId) });
     },
   });
 
   const runPreview = useMutation({
-    mutationFn: () => previewCareRule(subjectId, kind, kind === 'inactivity' ? inactivity : digest),
+    mutationFn: () => previewCareRule(subjectId, kind),
     onSuccess: (data) => setPreview(data),
   });
 
@@ -139,14 +173,14 @@ function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKi
 
   if (query.isPending) {
     return (
-      <article className="care-rule-card" aria-busy="true">
+      <article className="care-rule" aria-busy="true">
         <PageLoader label="Đang tải quy tắc…" />
       </article>
     );
   }
   if (query.isError) {
     return (
-      <article className="care-rule-card">
+      <article className="care-rule">
         <ErrorState
           title="Không tải được quy tắc"
           message={getApiErrorMessage(query.error)}
@@ -158,47 +192,70 @@ function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKi
   }
 
   const isInactivity = kind === 'inactivity';
-  const enabled = isInactivity ? inactivity.enabled : digest.enabled;
-  const title = isInactivity ? 'Nhắc vận động nhẹ' : 'Bản tin cuối ngày';
-  const description = isInactivity
-    ? 'Cuối khung giờ đã chọn, nếu chưa ghi nhận đủ vận động, hệ thống gửi một lời nhắc nhẹ. Không phải cảnh báo khẩn.'
-    : 'Sau giờ đã chọn, hệ thống gửi bản tin tổng hợp việc chăm sóc và dữ liệu đã ghi nhận trong ngày.';
+  const { title, description, toggle } = RULE_COPY[kind];
+  const saved = query.data;
+  // Đang lưu thì công tắc theo ý vừa bấm; lưu hỏng thì tự trở lại đúng trạng thái đã lưu.
+  const enabled = save.isPending && save.variables ? save.variables.enabled : saved.config.enabled;
 
   return (
-    <article className="care-rule-card" aria-labelledby={`care-rule-${kind}-title`}>
-      <div className="care-rule-card__head">
-        <div>
-          <h3 id={`care-rule-${kind}-title`} className="care-rule-card__title">
+    <article className="care-rule" aria-labelledby={`care-rule-${kind}-title`}>
+      <div className="care-rule__head">
+        <div className="care-rule__text">
+          <h3 id={`care-rule-${kind}-title`} className="care-rule__title">
             {title}
           </h3>
-          <p className="care-rule-card__description">{description}</p>
+          <p className="care-rule__description">{enabled ? ruleSummary(saved) : description}</p>
         </div>
-        <StatusPill tone={enabled ? 'success' : 'neutral'}>
-          {enabled ? 'Đang bật' : 'Đang tắt'}
-        </StatusPill>
+        {enabled ? (
+          <Button
+            variant="subtle"
+            size="sm"
+            aria-label={`Đổi cài đặt ${title}`}
+            aria-expanded={settingsOpen}
+            onClick={() => {
+              if (settingsOpen) showSaved(saved);
+              setSavedMessage(null);
+              setSettingsOpen(!settingsOpen);
+            }}
+          >
+            {settingsOpen ? 'Đóng' : 'Đổi'}
+          </Button>
+        ) : null}
+        <label className="switch">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label={toggle}
+            checked={enabled}
+            disabled={save.isPending}
+            onChange={(event) => {
+              setSavedMessage(null);
+              setSettingsOpen(false);
+              save.mutate({ ...saved.config, enabled: event.target.checked });
+            }}
+          />
+        </label>
       </div>
+      {save.isError ? (
+        <Alert tone="error" title="Chưa lưu được quy tắc">
+          {getApiErrorMessage(save.error, 'Không lưu được cấu hình.')}
+        </Alert>
+      ) : null}
+      {savedMessage ? (
+        <p className="visually-hidden" role="status">
+          {savedMessage}
+        </p>
+      ) : null}
 
+      {enabled && settingsOpen ? (
       <form
         className="care-rule-form"
         onSubmit={(event) => {
           event.preventDefault();
           setSavedMessage(null);
-          if (!validation) save.mutate();
+          if (!validation) save.mutate({ ...config, enabled: true }, { onSuccess: () => setSettingsOpen(false) });
         }}
       >
-        <label className="care-form__check">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(event) => {
-              setSavedMessage(null);
-              if (isInactivity) setInactivity({ ...inactivity, enabled: event.target.checked });
-              else setDigest({ ...digest, enabled: event.target.checked });
-            }}
-          />
-          <span>{isInactivity ? 'Bật nhắc vận động' : 'Bật bản tin cuối ngày'}</span>
-        </label>
-
         {isInactivity ? (
           <>
             <fieldset className="care-form__group">
@@ -246,12 +303,11 @@ function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKi
               />
               <TextField
                 id={`${kind}-min-steps`}
-                label="Số bước tối thiểu"
+                label="Ít nhất bao nhiêu bước"
                 type="number"
                 min={0}
                 max={100000}
                 value={inactivity.minSteps}
-                hint="Chỉ là ngưỡng nhắc nhẹ do bạn đặt, không phải mục tiêu y khoa."
                 onChange={(event) => {
                   setSavedMessage(null);
                   setInactivity({ ...inactivity, minSteps: Number(event.target.value) });
@@ -259,7 +315,7 @@ function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKi
               />
               <TextField
                 id={`${kind}-grace`}
-                label="Chờ thêm sau giờ kết thúc (phút)"
+                label="Chờ thêm (phút)"
                 type="number"
                 min={0}
                 max={240}
@@ -273,15 +329,38 @@ function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKi
           </>
         ) : (
           <div className="care-form__grid">
+            {kind === 'care_digest_weekly' ? (
+              <div className="field">
+                <label className="field__label" htmlFor={`${kind}-weekday`}>
+                  Ngày gửi
+                </label>
+                <select
+                  id={`${kind}-weekday`}
+                  className="field__input"
+                  value={weekly.weekday}
+                  onChange={(event) => {
+                    setSavedMessage(null);
+                    setWeekly({ ...weekly, weekday: Number(event.target.value) });
+                  }}
+                >
+                  {WEEKDAY_NAMES.map((name, index) => (
+                    <option key={name} value={index + 1}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
             <TextField
               id={`${kind}-time`}
-              label="Giờ gửi bản tin"
+              label="Giờ gửi"
               type="time"
-              value={digest.time}
-              hint="Theo múi giờ của hồ sơ."
+              value={kind === 'care_digest_weekly' ? weekly.time : digest.time}
               onChange={(event) => {
                 setSavedMessage(null);
-                setDigest({ ...digest, time: event.target.value });
+                const time = event.target.value;
+                if (kind === 'care_digest_weekly') setWeekly({ ...weekly, time });
+                else setDigest({ ...digest, time });
               }}
             />
           </div>
@@ -292,40 +371,28 @@ function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKi
             {validation}
           </p>
         ) : null}
-        {save.isError ? (
-          <Alert tone="error" title="Chưa lưu được quy tắc">
-            {getApiErrorMessage(save.error, 'Không lưu được cấu hình.')}
-          </Alert>
-        ) : null}
-        {savedMessage ? (
-          <p className="care-rule-card__saved" role="status">
-            {savedMessage}
-          </p>
-        ) : null}
-
         <div className="care-form__actions">
-          <Button type="submit" disabled={save.isPending || Boolean(validation)}>
-            {save.isPending ? 'Đang lưu…' : 'Lưu cấu hình'}
+          <Button type="submit" size="sm" disabled={save.isPending || Boolean(validation)}>
+            {save.isPending ? 'Đang lưu…' : 'Lưu'}
           </Button>
           <Button
             type="button"
-            variant="secondary"
-            disabled={runPreview.isPending || Boolean(validation)}
+            variant="subtle"
+            size="sm"
+            disabled={runPreview.isPending}
             onClick={() => runPreview.mutate()}
           >
-            {runPreview.isPending ? 'Đang xem…' : 'Xem trước 7 ngày'}
+            {runPreview.isPending ? 'Đang xem…' : 'Xem 7 ngày tới'}
           </Button>
         </div>
-        <p className="care-rule-card__hint">
-          Xem trước tính lịch 7 ngày theo cấu hình bạn đang chỉnh mà chưa lưu vào hệ thống.
-        </p>
         {runPreview.isError ? (
           <Alert tone="error" title="Chưa xem được lịch">
             {getApiErrorMessage(runPreview.error, 'Không tạo được bản xem trước.')}
           </Alert>
         ) : null}
-        {preview ? <PreviewList preview={preview} unsaved={isDirty} /> : null}
+        {preview ? <PreviewList preview={preview} /> : null}
       </form>
+      ) : null}
     </article>
   );
 }
@@ -336,20 +403,14 @@ function CareRuleCard({ subjectId, kind }: { subjectId: string; kind: CareRuleKi
  */
 export function CareRulesSection({ subjectId }: { subjectId: string }) {
   return (
-    <section className="care-section care-rules" aria-labelledby="care-rules-heading">
-      <div className="care-section__head">
-        <h2 id="care-rules-heading" className="care-section__title">
-          Nhắc chủ động
-        </h2>
-        <p className="care-section__meta">Chỉ chủ hồ sơ thấy và sửa</p>
-      </div>
-      <p className="care-muted">
-        Chỉ là nhắc nhẹ theo cài đặt của bạn, không phải cảnh báo khẩn. Mặc định tắt; bạn có
-        thể bật và đổi giờ bất cứ lúc nào.
-      </p>
-      <div className="care-rules__grid">
+    <section className="panel care-rules" aria-labelledby="care-rules-heading">
+      <h2 id="care-rules-heading" className="panel__title">
+        Nhắc tự động
+      </h2>
+      <div className="care-rules__list">
         <CareRuleCard subjectId={subjectId} kind="inactivity" />
         <CareRuleCard subjectId={subjectId} kind="care_digest" />
+        <CareRuleCard subjectId={subjectId} kind="care_digest_weekly" />
       </div>
     </section>
   );

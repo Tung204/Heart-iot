@@ -46,8 +46,11 @@ Không có màn hình quản trị vùng cách ly; hiện chỉ kiểm qua DB/au
 
 - Stream `GET /subjects/:id/events` yêu cầu phiên hợp lệ và quyền `canReceiveAlerts`; mỗi vòng poll kiểm lại **phiên còn hiệu lực + tài khoản còn `active` + care link còn hiệu lực**.
 - Khi admin khóa tài khoản, phiên hết hạn hoặc care link bị thu hồi, server gửi `event: revoked` với payload rỗng rồi đóng stream. Client xóa cache hồ sơ và điều hướng an toàn; không tiếp tục nhận `alert.updated`.
+- Quyền bị đổi nhưng vẫn còn hồ sơ (v16): server gửi `care.permissions_changed` với payload rỗng; client tải lại danh sách hồ sơ, thấy quyền khác thì xóa dữ liệu cũ và tải lại. Chỉ bị tắt nhận cảnh báo thì stream đóng sau sự kiện này, không phải `revoked`. Trợ lý kiểm lại quyền sau khi chờ AI trả lời.
 - `revoked` không chứa lý do, id phiên, số đo hay thông tin hồ sơ khác. Reconnect dùng cursor/`Last-Event-ID`, nhưng phải qua kiểm quyền lại; không có “replay” dữ liệu đã mất quyền.
 - Web hiển thị banner “Mất cập nhật trực tiếp — đang thử lại” khi stream lỗi; cảnh báo đã tải vẫn giữ, nhưng đây không phải bảo đảm thay thế Web Push.
+- **Web Push (v15):** outbox tạo thêm dòng `web_push` cho người đã bật. Đăng ký gắn với phiên đăng nhập: đăng xuất hoặc bị thu hồi phiên thì ngừng gửi, phiên chỉ hết hạn vẫn nhận để không lỡ cảnh báo. Nội dung trên màn hình khóa không có tên người, số đo hay tên thuốc. Service worker (`frontend/public/sw.js`) chỉ hiện thông báo, không lưu tạm dữ liệu.
+- **Quyền nhận cảnh báo áp cho mọi đường tổng hợp:** `AccessService.canReceiveAlerts` được hỏi trước khi đọc bảng cảnh báo hoặc việc bảo trì ở tổng kết ngày, xu hướng, phiếu đi khám, trợ lý, Studio và bản tin. Thiếu quyền thì trường đó là `null` (“chưa được chia sẻ”), không phải `0`.
 
 ## Công nghệ ứng viên
 
@@ -73,17 +76,19 @@ stateDiagram-v2
     Suspected --> Open: thiết bị gửi confirmed
     Suspected --> Unconfirmed: quá ngưỡng không có kết quả cuối
     Unconfirmed --> Open: confirmed đến muộn
+    Unconfirmed --> Acknowledged: người thân nhận trách nhiệm
+    Unconfirmed --> Resolved: đóng có lý do
+    Unconfirmed --> Cancelled: tin hủy đến muộn
     Open --> Acknowledged: người thân nhận trách nhiệm
     Open --> Resolved: đóng có lý do
     Acknowledged --> Resolved: ghi kết quả hỗ trợ
     Cancelled --> [*]
-    Unconfirmed --> [*]
     Resolved --> [*]
 ```
 
 - Firmware là nơi quyết định kết thúc cửa sổ hủy, dùng đồng hồ monotonic. Tham số demo đề xuất là **20 giây**, chưa chốt sau thử thao tác; hiện **chưa có firmware** để kiểm.
 - `fall.candidate` chỉ tạo trạng thái `suspected`. Backend **không tự suy ra confirmed** vì hết thời gian nhận dữ liệu: có thể thiết bị đã hủy khi mất mạng.
-- Ứng viên quá hạn không có kết quả cuối được job nền chuyển sang `unconfirmed` (mặc định `SUSPECTED_TIMEOUT_MINUTES=10`, là chính sách demo). Đây là bản ghi “thiếu kết quả cuối”, không phải cảnh báo khẩn: không phát SSE, không tạo outbox; UI hiện “Chưa xác định” trong tab Đã đóng. Nếu `fall.confirmed` đến sau, incident mở lại thành `open` để không bỏ sót ca đã xác nhận.
+- Ứng viên quá hạn không có kết quả cuối được job nền (quét mỗi 15 giây) chuyển sang `unconfirmed`, mặc định sau `SUSPECTED_TIMEOUT_MINUTES=2`. **Quyết định sửa 27/12/2026:** đây là cảnh báo đang hoạt động. Thiết bị im lặng ngay sau một cú nghi ngã có thể vì hết pin, mất mạng hoặc hỏng do va đập, nên hệ thống gửi outbox + SSE và nói đúng điều biết được: "nghi ngã rồi mất liên lạc, hãy gọi kiểm tra". Backend vẫn không tự kết luận là đã ngã. Người thân nhận hỗ trợ/đóng như `open`; tin hủy đến muộn đóng ca và báo lại cho người đã nhận; `fall.confirmed` đến muộn chuyển sang `open`. Trước đó trạng thái này nằm im trong "Đã đóng" và không ai được báo.
 - `fall.cancelled` trước confirmed kết thúc incident và không gửi cảnh báo khẩn tới người thân. Nếu đã confirmed, yêu cầu hủy sau đó được ghi là `user.cancel_requested`; backend đóng với lý do và thông báo cập nhật cho những người đã nhận, không xóa lịch sử.
 - `fall.confirmed` mở cảnh báo ngay cả khi `candidate` chưa tới. `incident_id` ổn định, `event_revision` tăng trong cùng incident; dữ liệu đến trễ không được làm lùi trạng thái cuối.
 - SOS là incident riêng, mở trực tiếp sau thao tác xác nhận chủ động, không đợi 20 giây của nghi ngã.
@@ -123,10 +128,10 @@ Câu lệnh đơn giản có thể đi qua parser rule-based (`POST /subjects/:i
 | --- | --- |
 | Mất Wi-Fi | Thiết bị vẫn đọc cảm biến, báo tại chỗ và ghi hàng đợi hữu hạn; UI từ xa đánh dấu offline khi vượt timeout |
 | Mất nguồn | Chỉ dữ liệu đã ghi bền có thể phục hồi; khi boot tạo `boot_id` mới, công bố reset counter |
-| Chưa đồng bộ giờ | Gửi `measured_at: null`, uptime và `clock_status: unsynced`; không lấy giờ nhận làm giờ đo thật |
+| Chưa đồng bộ giờ | Gửi `measured_at: null`, uptime và `clock_status: unsynced`; không lấy giờ nhận làm giờ đo thật. Riêng SOS/ngã: nếu chắc ai đang đeo thì vẫn mở cảnh báo, `detectedAt` là giờ nhận và ghi rõ là giờ ước chừng (`timeEstimated`) |
 | Sự kiện đến muộn | Giữ thời gian gốc; UI ghi “nhận trễ”; không tự khẳng định nguy cơ đang diễn ra |
 | Chuyển thiết bị sang hồ sơ khác | Dữ liệu được gán bằng lịch sử assignment tại thời điểm xảy ra; không chắc thời gian thì cách ly để kiểm tra |
-| Candidate không có kết quả cuối | Hiển thị “chưa xác định do thiếu dữ liệu”; không báo bình thường và không tự xác nhận ngã |
+| Candidate không có kết quả cuối | Báo gia đình "chưa rõ, mất liên lạc" và đề nghị gọi kiểm tra; không báo bình thường và không tự xác nhận ngã |
 
 Tham số demo đề xuất: heartbeat 15 giây, offline sau 45 giây không có heartbeat, dữ liệu chỉ số bị coi là cũ sau 30 giây. Cần điều chỉnh theo chu kỳ gửi/pin. LWT là tín hiệu bổ sung, không thay việc theo dõi thời gian nhận cuối.
 

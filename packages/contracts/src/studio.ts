@@ -219,8 +219,9 @@ const studioSummarySchema = z
     heartRateAvg: z.number().nullable(),
     heartRateMin: z.number().nullable(),
     heartRateMax: z.number().nullable(),
-    alertsTotal: z.number().int().min(0),
-    alertsResolved: z.number().int().min(0),
+    /** null khi người xem không được chia sẻ cảnh báo. */
+    alertsTotal: z.number().int().min(0).nullable(),
+    alertsResolved: z.number().int().min(0).nullable(),
     lastSeenAt: isoDateTimeSchema.nullable(),
     source: z.string().min(1),
   })
@@ -249,9 +250,11 @@ export const studioDataSchema = z
       .strict()
       .nullable(),
     series: z.array(studioPointSchema),
-    alerts: z.array(studioAlertSchema),
+    /** null khi người xem không được chia sẻ cảnh báo; mảng rỗng nghĩa là thật sự không có. */
+    alerts: z.array(studioAlertSchema).nullable(),
     summary: studioSummarySchema.nullable(),
-    tasks: z.array(studioTaskSchema),
+    /** Cùng quyền với cảnh báo, như `GET /maintenance-tasks`. */
+    tasks: z.array(studioTaskSchema).nullable(),
     sample: z.boolean(),
   })
   .strict();

@@ -1,11 +1,16 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { and, asc, desc, eq, isNull, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte } from 'drizzle-orm';
 import {
   notificationListSchema,
   type NotificationKind,
   type NotificationList,
 } from '@heart-iot/contracts/notifications';
-import { canViewMeasurements as permissionAllowsMeasurements } from '@heart-iot/contracts';
+import {
+  OWNER_PERMISSIONS,
+  canViewMeasurements as permissionAllowsMeasurements,
+  isAwaitingIncidentState,
+  type CarePermissions,
+} from '@heart-iot/contracts';
 import { DB, type AppDb } from '../database/database';
 import {
   careLinks,
@@ -14,6 +19,7 @@ import {
   notificationPreferences,
   pushSubscriptions,
   realtimeEvents,
+  sessions,
   subjects,
   users,
 } from '../database/schema';
@@ -21,6 +27,7 @@ import { AppError } from '../common/app-error';
 import { AccessService } from '../access/access.service';
 import type { DbExecutor } from '../incidents/incidents.service';
 import { ENV, loadEnv, type AppEnv } from '../config/env';
+import { carePushText } from './care-push';
 import {
   PUSH_TRANSPORT,
   PushTransportError,
@@ -43,9 +50,18 @@ function requiresAlertPermission(kind: NotificationKind): boolean {
 
 type SubjectVisibility = {
   window: Date | null;
-  canReceiveAlerts: boolean;
-  canViewMeasurements: boolean;
+  permissions: CarePermissions;
 };
+
+/** Một luật quyền cho cả lúc gửi lẫn lúc đọc lại hộp thông báo. */
+function permissionsAllowKind(permissions: CarePermissions, kind: NotificationKind): boolean {
+  if (requiresAlertPermission(kind)) return permissions.canReceiveAlerts;
+  // Trả lời yêu cầu xin quyền phải tới được cả người chưa có quyền nào khác.
+  if (kind === 'sharing') return true;
+  // FR-20: bản tin cuối ngày cần cả quyền xem số đo và quyền xem phần trợ lý.
+  if (kind === 'care_digest' && !permissions.canViewAi) return false;
+  return permissionAllowsMeasurements(permissions);
+}
 
 /** Backoff demo: 1s → 5s → 30s (từ lần thử thứ 3), tối đa 5 lần rồi failed. */
 function backoffMs(attempts: number): number {
@@ -153,11 +169,12 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
 
           const terminal =
             incident?.state === 'resolved' || incident?.state === 'cancelled';
-          const escalationStale = kind === 'escalation' && incident?.state !== 'open';
+          const awaiting = incident !== null && isAwaitingIncidentState(incident.state);
+          const escalationStale = kind === 'escalation' && !awaiting;
           // Push cảnh báo ban đầu không được gửi sau khi đã ack/đóng; in-app giữ
           // hành vi cũ để thông báo cập nhật vẫn đến người nhận.
           const pushAlertStale =
-            row.channel === 'web_push' && kind === 'alert' && incident?.state !== 'open';
+            row.channel === 'web_push' && kind === 'alert' && !awaiting;
           const allowed = await this.recipientAllowed(
             tx,
             row.recipientUserId,
@@ -265,10 +282,7 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       )
       .limit(1);
     const permissions = linkRows[0]?.permissions;
-    if (!permissions) return false;
-    return requiresAlertPermission(kind)
-      ? permissions.canReceiveAlerts
-      : permissionAllowsMeasurements(permissions);
+    return permissions !== undefined && permissionsAllowKind(permissions, kind);
   }
 
   /**
@@ -307,20 +321,22 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
     }
 
     const subscriptions = await tx
-      .select()
+      .select({
+        id: pushSubscriptions.id,
+        endpoint: pushSubscriptions.endpoint,
+        p256dh: pushSubscriptions.p256dh,
+        auth: pushSubscriptions.auth,
+      })
       .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.userId, row.recipientUserId));
+      .leftJoin(sessions, eq(sessions.id, pushSubscriptions.sessionId))
+      .where(
+        and(eq(pushSubscriptions.userId, row.recipientUserId), isNull(sessions.revokedAt)),
+      );
     if (subscriptions.length === 0) return 'superseded';
 
-    // Nhóm chăm sóc luôn gửi nội dung trung tính để không đẩy số đo sức khỏe
-    // qua push service bên thứ ba hoặc hiển thị trực tiếp trên màn hình khóa.
     const payload: PushPayload = isCare
       ? {
-          title: kind === 'care_digest' ? 'Bản tin chăm sóc' : 'Nhắc chăm sóc',
-          body:
-            kind === 'care_digest'
-              ? 'Có bản tin chăm sóc cuối ngày — mở ứng dụng để xem.'
-              : 'Có nhắc vận động mới — mở ứng dụng để xem.',
+          ...carePushText(kind, row.title),
           url: row.subjectId ? `/app/care?subjectId=${row.subjectId}` : '/app/care',
           tag: row.subjectId ? `care:${row.subjectId}:${kind}` : `notification:${row.id}`,
           ...(row.subjectId ? { target: { kind: 'care', subjectId: row.subjectId } } : {}),
@@ -328,7 +344,7 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       : {
           title: row.title ?? (kind === 'escalation' ? 'Nhắc lại cảnh báo' : 'Cảnh báo mới'),
           body: row.body ?? 'Mở ứng dụng để xem và xác nhận cảnh báo.',
-          url: row.incidentId ? `/app/alerts/${row.incidentId}` : '/app/alerts',
+          url: row.incidentId ? `/app/alerts/${row.incidentId}` : '/app/care',
           tag: row.incidentId ? `alert:${row.incidentId}` : `notification:${row.id}`,
           ...(row.incidentId && row.subjectId
             ? { target: { kind: 'alert', alertId: row.incidentId, subjectId: row.subjectId } }
@@ -418,13 +434,9 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       try {
         const { access, effectiveFrom } = await this.access.requireHistory(userId, subjectId, null);
         const owner = access.role === 'owner';
-        const canReceiveAlerts = owner || access.permissions.canReceiveAlerts;
-        const canViewMeasurements = owner || permissionAllowsMeasurements(access.permissions);
-        if (!canReceiveAlerts && !canViewMeasurements) continue;
         result.set(subjectId, {
           window: owner ? null : effectiveFrom,
-          canReceiveAlerts,
-          canViewMeasurements,
+          permissions: owner ? OWNER_PERMISSIONS : access.permissions,
         });
       } catch (error) {
         // Không có link active / hồ sơ đã lưu trữ: coi như không thấy, không lộ sự tồn tại.
@@ -433,12 +445,6 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       }
     }
     return result;
-  }
-
-  private kindAllowed(visibility: SubjectVisibility, kind: NotificationKind): boolean {
-    return requiresAlertPermission(kind)
-      ? visibility.canReceiveAlerts
-      : visibility.canViewMeasurements;
   }
 
   /** Sự kiện xảy ra trước mốc chia sẻ hoặc ngoài historyDays thì không được trả/đánh dấu đọc. */
@@ -485,7 +491,7 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       if (!subject) return false;
       const kind = row.outbox.kind as NotificationKind;
       return (
-        this.kindAllowed(subject, kind) &&
+        permissionsAllowKind(subject.permissions, kind) &&
         this.isVisibleInWindow(
           subject.window,
           row.incidentDetectedAt ?? row.outbox.createdAt,
@@ -515,6 +521,16 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
   }
 
   async markRead(userId: string, notificationId: string): Promise<void> {
+    if ((await this.markManyRead(userId, [notificationId])) === 0) {
+      throw AppError.notFound('Không tìm thấy thông báo.');
+    }
+  }
+
+  /**
+   * Đánh dấu đã đọc các thông báo người này đang được xem; trả về số thông báo hợp lệ.
+   * Kiểm lại quyền + ranh giới chia sẻ tại thời điểm đọc, id khác bị bỏ qua.
+   */
+  async markManyRead(userId: string, ids: string[]): Promise<number> {
     const rows = await this.db
       .select({
         id: notificationOutbox.id,
@@ -522,47 +538,44 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
         kind: notificationOutbox.kind,
         createdAt: notificationOutbox.createdAt,
         incidentDetectedAt: incidents.detectedAt,
-        readAt: notificationOutbox.readAt,
       })
       .from(notificationOutbox)
       .leftJoin(incidents, eq(incidents.id, notificationOutbox.incidentId))
       .where(
         and(
-          eq(notificationOutbox.id, notificationId),
+          inArray(notificationOutbox.id, ids),
           eq(notificationOutbox.recipientUserId, userId),
           eq(notificationOutbox.status, 'sent'),
           eq(notificationOutbox.channel, 'in_app'),
         ),
-      )
-      .limit(1);
-    const row = rows[0];
-    if (!row || !row.subjectId) throw AppError.notFound('Không tìm thấy thông báo.');
-
-    // Kiểm lại quyền + ranh giới chia sẻ tại thời điểm đọc; mọi trường hợp đều 404.
-    const visibility = await this.subjectVisibility(userId, [row.subjectId]);
-    const subject = visibility.get(row.subjectId);
-    const kind = row.kind as NotificationKind;
-    if (
-      !subject ||
-      !this.kindAllowed(subject, kind) ||
-      !this.isVisibleInWindow(subject.window, row.incidentDetectedAt ?? row.createdAt)
-    ) {
-      throw AppError.notFound('Không tìm thấy thông báo.');
-    }
-
+      );
+    const visibility = await this.subjectVisibility(
+      userId,
+      new Set(rows.flatMap((row) => (row.subjectId ? [row.subjectId] : []))),
+    );
+    const allowed = rows.filter((row) => {
+      const subject = row.subjectId ? visibility.get(row.subjectId) : undefined;
+      return (
+        subject !== undefined &&
+        permissionsAllowKind(subject.permissions, row.kind as NotificationKind) &&
+        this.isVisibleInWindow(subject.window, row.incidentDetectedAt ?? row.createdAt)
+      );
+    });
+    if (allowed.length === 0) return 0;
     // Idempotent: giữ mốc đọc lần đầu, không ghi đè readAt đã có.
-    if (row.readAt) return;
     await this.db
       .update(notificationOutbox)
       .set({ readAt: new Date(), updatedAt: new Date() })
       .where(
         and(
-          eq(notificationOutbox.id, notificationId),
-          eq(notificationOutbox.recipientUserId, userId),
-          eq(notificationOutbox.status, 'sent'),
+          inArray(
+            notificationOutbox.id,
+            allowed.map((row) => row.id),
+          ),
           isNull(notificationOutbox.readAt),
         ),
       );
+    return allowed.length;
   }
 
   /** Dùng trong test/handoff: đếm trạng thái outbox của một incident. */

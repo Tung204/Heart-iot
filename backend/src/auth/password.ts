@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const scrypt = promisify(scryptCallback) as (
@@ -33,6 +33,11 @@ export async function verifyPassword(password: string, stored: string): Promise<
 
 export function createOpaqueToken(bytes = 32): string {
   return randomBytes(bytes).toString('base64url');
+}
+
+/** Chữ số ngẫu nhiên đều nhau, giữ cả số 0 ở đầu. */
+export function createDigitCode(length: number): string {
+  return Array.from({ length }, () => randomInt(10)).join('');
 }
 
 export function sha256(value: string): string {

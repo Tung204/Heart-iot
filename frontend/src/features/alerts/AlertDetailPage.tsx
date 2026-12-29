@@ -2,13 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import {
-  resolveAlertSchema,
-  type IncidentDelivery,
-  type ResolveAlert,
-} from '@heart-iot/contracts/incidents';
+import { resolveAlertSchema, type ResolveAlert } from '@heart-iot/contracts/incidents';
 import { RESOLUTION_OUTCOMES } from '@heart-iot/contracts/incidents';
 import { Alert } from '../../components/Alert';
+import { BackLink } from '../../components/BackLink';
 import { Button, ButtonLink } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
@@ -20,14 +17,21 @@ import { queryKeys } from '../../lib/query';
 import { zodFieldErrorMap } from '../../lib/validation';
 import { SubjectContextLine } from '../subjects/SubjectSwitcher';
 import { useSubjects } from '../subjects/useSubjects';
+import { careGuide } from '@heart-iot/contracts/care-guides';
+import { GuideCard } from '../../components/GuideCard';
 import { EmergencyContactCard } from '../contacts/EmergencyContactCard';
+import { toTelHref } from '../contacts/phone';
+import { primaryContactOf, useEmergencyContacts } from '../contacts/useEmergencyContacts';
 import { acknowledgeAlert, fetchAlert, resolveAlert } from './api';
 import {
   ALERT_STATE_LABELS,
   ALERT_TYPE_LABELS,
   INCIDENT_EVENT_LABELS,
+  alertGuidance,
+  alertStateTone,
   describeAlertAction,
   isActionableState,
+  isAwaitingState,
 } from './labels';
 import '../../styles/alerts.css';
 
@@ -38,80 +42,6 @@ const OUTCOME_LABELS: Record<string, string> = {
   false_alarm: 'Báo động nhầm',
   other: 'Khác',
 };
-
-const DELIVERY_KIND_LABELS: Record<IncidentDelivery['kind'], string> = {
-  alert: 'Cảnh báo ban đầu',
-  escalation: 'Nhắc lại cảnh báo',
-  update: 'Cập nhật trạng thái',
-  care_rule: 'Nhắc chăm sóc',
-  care_digest: 'Bản tin chăm sóc',
-};
-
-const DELIVERY_CHANNEL_LABELS: Record<IncidentDelivery['channel'], string> = {
-  in_app: 'Trong ứng dụng',
-  web_push: 'Web Push',
-};
-
-function describeDeliveryStatus(delivery: IncidentDelivery): string {
-  if (delivery.readAt) return `Đã đọc lúc ${formatDateTime(delivery.readAt)}`;
-  switch (delivery.status) {
-    case 'sent':
-      return delivery.sentAt ? `Đã gửi lúc ${formatDateTime(delivery.sentAt)}` : 'Đã gửi';
-    case 'pending':
-      return delivery.attempts > 0 ? `Đang chờ thử lại (lần ${delivery.attempts})` : 'Đang chờ gửi';
-    case 'sending':
-      return 'Đang gửi';
-    case 'failed':
-      return `Gửi lỗi (${delivery.attempts} lần)`;
-    case 'superseded':
-      return delivery.supersededAt
-        ? `Đã dừng lúc ${formatDateTime(delivery.supersededAt)}`
-        : 'Đã dừng (không cần gửi nữa)';
-  }
-}
-
-/** Tóm tắt một dòng trạng thái gửi cho từng người nhận (V10a). */
-function summarizeDeliveries(deliveries: IncidentDelivery[] | undefined): string {
-  if (!deliveries || deliveries.length === 0) {
-    return 'Chưa ghi nhận lượt gửi thông báo.';
-  }
-  const parts: string[] = [];
-  const readDeliveries = deliveries
-    .filter((item): item is IncidentDelivery & { readAt: string } => Boolean(item.readAt))
-    .sort((a, b) => Date.parse(b.readAt) - Date.parse(a.readAt));
-  const sentDeliveries = deliveries.filter((item) => item.status === 'sent');
-  const failedCount = deliveries.filter((item) => item.status === 'failed').length;
-  const pendingCount = deliveries.filter(
-    (item) => item.status === 'pending' || item.status === 'sending',
-  ).length;
-  const escalationSent = sentDeliveries.filter((item) => item.kind === 'escalation').length;
-
-  if (readDeliveries[0]) {
-    parts.push(`Đã đọc lúc ${formatDateTime(readDeliveries[0].readAt)}`);
-  } else if (sentDeliveries.length > 0) {
-    const channels = [...new Set(sentDeliveries.map((item) => DELIVERY_CHANNEL_LABELS[item.channel]))];
-    const latestSent = sentDeliveries
-      .map((item) => item.sentAt)
-      .filter((value): value is string => Boolean(value))
-      .sort()
-      .pop();
-    parts.push(
-      `Đã gửi (${channels.join(', ')})${latestSent ? ` lúc ${formatDateTime(latestSent)}` : ''}`,
-    );
-  } else if (pendingCount > 0) {
-    parts.push('Đang chờ gửi thông báo');
-  } else if (failedCount === 0) {
-    parts.push('Các lượt gửi đã dừng (đã có người xử lý hoặc thay đổi quyền)');
-  }
-
-  if (escalationSent > 0) {
-    parts.push(`đã nhắc lại ${escalationSent} lần`);
-  }
-  if (failedCount > 0) {
-    parts.push(`${failedCount} lượt gửi lỗi`);
-  }
-  return parts.join(' · ');
-}
 
 /** Lý do xung đột 409 hiển thị thân thiện, kèm nút tải lại. */
 function ConflictNotice({ onReload }: { onReload: () => void }) {
@@ -171,6 +101,17 @@ export function AlertDetailPage() {
     ? (subjects.data?.find((item) => item.id === detail.data?.subjectId) ?? null)
     : null;
   const viewerPermissions = alertSubject?.permissions ?? null;
+
+  const contacts = useEmergencyContacts(alertSubject?.id ?? '', {
+    // Cảnh báo đã xong thì không cần số để gọi.
+    enabled: Boolean(
+      detail.data &&
+        isActionableState(detail.data.state) &&
+        alertSubject &&
+        (alertSubject.role === 'owner' || viewerPermissions?.canReceiveAlerts),
+    ),
+  });
+  const callFirst = primaryContactOf(contacts.data?.items);
 
   const acknowledge = useMutation({
     mutationFn: () => acknowledgeAlert(id, { expectedVersion: detail.data?.version ?? 0 }),
@@ -233,7 +174,12 @@ export function AlertDetailPage() {
   const state = (location.state ?? null) as
     | { alertsView?: 'alerts' | 'notifications'; alertsFilter?: 'open' | 'closed' }
     | null;
-  const backTo = state?.alertsView === 'notifications' ? '/app/alerts?view=notifications' : '/app/alerts';
+  const listPath = (filter: 'open' | 'closed') =>
+    state?.alertsView === 'notifications'
+      ? '/app/alerts?view=notifications'
+      : filter === 'closed'
+        ? '/app/alerts?view=closed'
+        : '/app/alerts';
 
   if (detail.isPending || (detail.data && subjects.isPending)) {
     return <PageLoader label="Đang tải cảnh báo…" />;
@@ -243,14 +189,12 @@ export function AlertDetailPage() {
     if (isNotFoundError(detail.error)) {
       return (
         <div className="alert-detail">
-          <Link className="alert-detail__back" to={backTo}>
-            ← Về danh sách cảnh báo
-          </Link>
+          <BackLink to={listPath(state?.alertsFilter ?? 'open')} label="Cảnh báo" />
           <EmptyState
             title="Không tìm thấy cảnh báo"
             headingLevel={2}
             description="Cảnh báo này không tồn tại, bạn không có quyền xem, hoặc đang ở trạng thái nghi ngờ chưa xác nhận."
-            action={<ButtonLink to={backTo}>Về danh sách cảnh báo</ButtonLink>}
+            action={<ButtonLink to={listPath(state?.alertsFilter ?? 'open')}>Về danh sách cảnh báo</ButtonLink>}
           />
         </div>
       );
@@ -276,10 +220,7 @@ export function AlertDetailPage() {
 
   // Quay lại đúng nhóm danh sách: ưu tiên ngữ cảnh đã đi, fallback theo trạng thái.
   const fallbackFilter = isActionableState(alert.state) ? 'open' : 'closed';
-  const backState =
-    state?.alertsView === 'notifications'
-      ? undefined
-      : { alertsFilter: state?.alertsFilter ?? fallbackFilter };
+  const backTo = listPath(state?.alertsFilter ?? fallbackFilter);
 
   const handleResolveSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -308,10 +249,6 @@ export function AlertDetailPage() {
 
   return (
     <div className="alert-detail">
-      <Link className="alert-detail__back" to={backTo} state={backState}>
-        ← Về danh sách cảnh báo
-      </Link>
-
       <header className="alert-detail__head">
         {/* Ghim theo đối tượng của cảnh báo (detail.subjectId), không phải selection. */}
         {alertSubject ? (
@@ -321,29 +258,35 @@ export function AlertDetailPage() {
           />
         ) : null}
         <div className="alert-detail__title-row">
+          <BackLink to={backTo} label="Cảnh báo" />
           <h1 className="page-title">{ALERT_TYPE_LABELS[alert.type]}</h1>
           <StatusPill
-            tone={
-              alert.state === 'open'
-                ? 'brick'
-                : alert.state === 'acknowledged'
-                  ? 'info'
-                  : 'neutral'
-            }
+            tone={alertStateTone(alert.state)}
           >
             {ALERT_STATE_LABELS[alert.state]}
           </StatusPill>
         </div>
+        {/* Ngay dưới tiêu đề: máy nhỏ hoặc chữ lớn vẫn thấy nút Gọi mà không phải cuộn. */}
+        {isActionableState(alert.state) && callFirst ? (
+          <a className="button button--primary button--md alert-detail__call" href={toTelHref(callFirst.phone)}>
+            Gọi {callFirst.name}
+          </a>
+        ) : null}
         <p className="alert-detail__meta">
-          Phát hiện {formatDateTime(alert.detectedAt)} (
-          {formatRelativeTime(alert.detectedAt) ?? 'chưa rõ thời điểm'}) · thiết bị{' '}
-          {alert.device.label} {alert.device.serial ? `(${alert.device.serial})` : ''}
-          {alert.late ? ' · cảnh báo nhận trễ' : ''}
+          {alert.timeEstimated ? 'Khoảng ' : ''}
+          {formatDateTime(alert.detectedAt)} ({formatRelativeTime(alert.detectedAt) ?? 'chưa rõ lúc nào'})
+          {' · '}
+          {alert.device.label || alert.device.serial}
+          {alert.late ? ' · báo đến trễ' : ''}
         </p>
+        {alert.timeEstimated ? (
+          <p className="alert-detail__meta">
+            Vòng đeo chưa chỉnh giờ, nên đây là lúc nhận được tin.
+          </p>
+        ) : null}
         {alert.startedBeforeShare ? (
           <Alert tone="info" title="Cảnh báo bắt đầu trước khi bạn được chia sẻ quyền">
-            Cảnh báo này vẫn đang mở nên được hiển thị như trạng thái an toàn hiện tại. Lịch
-            sử chi tiết trước thời điểm bạn được chia sẻ quyền không được cung cấp.
+            Bạn không xem được diễn biến trước lúc được mời.
           </Alert>
         ) : null}
         {alert.resolutionReason || alert.resolutionOutcome ? (
@@ -356,8 +299,8 @@ export function AlertDetailPage() {
           </p>
         ) : null}
         {subjects.isError ? (
-          <Alert tone="warning" announce="status" title="Chưa xác minh được quyền của hồ sơ">
-            Không tải được danh sách hồ sơ nên chưa thể xác nhận quyền xác nhận/đóng cảnh báo.
+          <Alert tone="warning" announce="status" title="Chưa kiểm tra được quyền của bạn">
+            Mất kết nối nên chưa nhận hoặc đóng được cảnh báo.
             Thử lại để tiếp tục.
             <div>
               <Button variant="secondary" size="sm" onClick={() => void subjects.refetch()}>
@@ -367,9 +310,8 @@ export function AlertDetailPage() {
           </Alert>
         ) : null}
         {notFoundSubject ? (
-          <Alert tone="warning" title="Không còn quyền xem hồ sơ của cảnh báo này">
-            Cảnh báo vẫn hiển thị nhưng tài khoản của bạn không còn trong danh sách người xem hồ
-            sơ. Không thể xác nhận/đóng cho tới khi chủ hồ sơ chia sẻ lại quyền.
+          <Alert tone="warning" title="Bạn không còn xem được người này">
+            Hãy xin người quản lý mời lại.
           </Alert>
         ) : null}
       </header>
@@ -383,37 +325,39 @@ export function AlertDetailPage() {
         />
       ) : null}
 
+      <div className="columns">
+      <div className="alert-detail__main">
       {actionable ? (
         <section className="alert-detail__action" aria-labelledby="alert-action-heading">
           <h2 id="alert-action-heading" className="alert-detail__section-title">
             {alert.state === 'acknowledged'
               ? 'Đang có người hỗ trợ'
-              : 'Cảnh báo cần hành động'}
+              : 'Việc cần làm ngay'}
           </h2>
           {alert.acknowledgedBy ? (
             <p>
-              <strong>{alert.acknowledgedBy.displayName}</strong> đã xác nhận đang hỗ trợ. Người
-              khác có quyền vẫn có thể phối hợp hoặc đóng cảnh báo.
+              <strong>{alert.acknowledgedBy.displayName}</strong> đang hỗ trợ.
             </p>
           ) : (
-            <p>Chưa có người xác nhận hỗ trợ.</p>
+            // Nhãn cạnh tiêu đề đã ghi “Chưa ai nhận”.
+            <p>{alert.state === 'open' ? 'Hãy gọi kiểm tra ngay.' : alertGuidance(alert.state)}</p>
           )}
 
           {/*
-            Liên hệ khẩn cấp đứng TRƯỚC thao tác đổi trạng thái trong DOM để trong
-            viewport đầu (390/360) nút Gọi thấy được trước "Tôi đang hỗ trợ".
-            Card tự ẩn khi đang tải/lỗi nên không chặn xác nhận/đóng.
+            Nút Gọi nằm dưới tiêu đề nên luôn đứng TRƯỚC "Tôi đang hỗ trợ" trong DOM;
+            ở đây chỉ còn tên, số và các liên hệ khác. Card tự ẩn khi đang tải/lỗi nên không chặn xác nhận/đóng.
           */}
           {alertSubject && canReceiveAlerts ? (
             <EmergencyContactCard
               subjectId={alert.subjectId}
               isOwner={alertSubject.role === 'owner'}
               enabled={canReceiveAlerts}
+              callElsewhere
             />
           ) : null}
 
           <div className="alert-detail__actions">
-            {!alert.acknowledgedBy && alert.state === 'open' && canAcknowledge ? (
+            {!alert.acknowledgedBy && isAwaitingState(alert.state) && canAcknowledge ? (
               ackConfirmOpen ? (
                 <div
                   className="alert-detail__confirm"
@@ -457,11 +401,11 @@ export function AlertDetailPage() {
               )
             ) : null}
             {!alert.acknowledgedBy &&
-            alert.state === 'open' &&
+            isAwaitingState(alert.state) &&
             canReceiveAlerts &&
             !canAcknowledge ? (
               <p className="alerts-row__hint">
-                Bạn không có quyền xác nhận cảnh báo này (do chủ hồ sơ cài đặt).
+                Bạn chỉ được xem, không nhận hỗ trợ được.
               </p>
             ) : null}
             {canResolve ? (
@@ -477,20 +421,19 @@ export function AlertDetailPage() {
                   })
                 }
               >
-                {resolveOpen ? 'Thu gọn' : 'Đóng cảnh báo'}
+                {resolveOpen ? 'Hủy đóng' : 'Đóng cảnh báo'}
               </Button>
             ) : null}
             {canReceiveAlerts && !canResolve ? (
               <p className="alerts-row__hint">
-                Bạn không có quyền đóng cảnh báo — hãy liên hệ chủ hồ sơ.
+                Chỉ người quản lý đóng được cảnh báo này.
               </p>
             ) : null}
           </div>
 
           {!canReceiveAlerts && viewerPermissions ? (
             <p className="alerts-row__hint">
-              Chủ hồ sơ không chia sẻ quyền nhận cảnh báo với bạn, nên bạn không thể xác nhận
-              hoặc đóng cảnh báo này. Liên hệ chủ hồ sơ nếu bạn cần được cấp quyền.
+              Bạn chưa được nhận cảnh báo của người này.
             </p>
           ) : null}
 
@@ -577,17 +520,6 @@ export function AlertDetailPage() {
                 <Button type="submit" disabled={resolve.isPending}>
                   {resolve.isPending ? 'Đang đóng…' : 'Xác nhận đóng cảnh báo'}
                 </Button>
-                <Button
-                  type="button"
-                  variant="subtle"
-                  disabled={resolve.isPending}
-                  onClick={() => {
-                    setResolveOpen(false);
-                    requestAnimationFrame(() => resolveToggleRef.current?.focus());
-                  }}
-                >
-                  Hủy
-                </Button>
               </div>
             </form>
           ) : null}
@@ -604,13 +536,21 @@ export function AlertDetailPage() {
           </p>
         </section>
       )}
+      {/* Chỉ khi vòng đeo báo ngã và chưa đóng; SOS thì chưa biết chuyện gì nên không đoán. */}
+      {actionable && alert.type === 'fall' ? (
+        <div className="panel">
+          <GuideCard guide={careGuide('sau-nga')} heading="Nếu đúng là bị ngã" />
+        </div>
+      ) : null}
+      </div>
 
-      <section aria-labelledby="timeline-heading">
-        <h2 id="timeline-heading" className="alert-detail__section-title">
-          Diễn biến sự kiện
+      <div className="columns__side">
+      <section className="panel" aria-labelledby="timeline-heading">
+        <h2 id="timeline-heading" className="panel__title">
+          Diễn biến
         </h2>
         {alert.events.length === 0 ? (
-          <p className="alerts-row__hint">Chưa có sự kiện thiết bị nào được ghi nhận.</p>
+          <p className="alerts-row__hint">Chưa có tin từ vòng đeo.</p>
         ) : (
           <ol className="alert-detail__timeline">
             {alert.events.map((event) => (
@@ -622,13 +562,12 @@ export function AlertDetailPage() {
               >
                 <p className="alert-detail__event-title">
                   {INCIDENT_EVENT_LABELS[event.eventType]}
-                  {event.applied ? '' : ' — không áp dụng'}
+                  {event.applied ? '' : ' (bỏ qua)'}
                 </p>
                 <p className="alert-detail__event-meta">
                   {event.measuredAt ? (
                     event.measuredAt === event.receivedAt ? (
                       <>
-                        Xảy ra và nhận{' '}
                         <time dateTime={event.receivedAt}>
                           {formatDateTime(event.receivedAt)}
                         </time>
@@ -662,12 +601,13 @@ export function AlertDetailPage() {
         )}
       </section>
 
-      <section aria-labelledby="actions-heading">
-        <h2 id="actions-heading" className="alert-detail__section-title">
-          Hành động của người hỗ trợ
+      {alert.actions.length === 0 && isAwaitingState(alert.state) ? null : (
+      <section className="panel" aria-labelledby="actions-heading">
+        <h2 id="actions-heading" className="panel__title">
+          Ai đã làm gì
         </h2>
         {alert.actions.length === 0 ? (
-          <p className="alerts-row__hint">Chưa có ai thao tác trên cảnh báo này.</p>
+          <p className="alerts-row__hint">Chưa có ai nhận hỗ trợ.</p>
         ) : (
           <ul className="alert-detail__log">
             {alert.actions.map((action) => (
@@ -676,53 +616,29 @@ export function AlertDetailPage() {
           </ul>
         )}
       </section>
+      )}
 
-      <section aria-labelledby="recipients-heading">
-        <h2 id="recipients-heading" className="alert-detail__section-title">
-          Người nhận cảnh báo
+      <section className="panel" aria-labelledby="recipients-heading">
+        <h2 id="recipients-heading" className="panel__title">
+          Đã báo cho
         </h2>
         {alert.recipients.length === 0 ? (
           <p className="alerts-row__hint">Chưa có người nhận.</p>
         ) : (
           <ul className="alert-detail__recipients">
-            {alert.recipients.map((recipient) => {
-              const deliveries = recipient.deliveries ?? [];
-              return (
-                <li key={recipient.userId} className="alert-detail__recipient">
-                  <span className="alert-detail__recipient-name">{recipient.displayName}</span>
-                  <span className="alert-detail__recipient-perms">
-                    xác nhận: {recipient.permissions.canAcknowledge ? 'có' : 'không'} · đóng:{' '}
-                    {recipient.permissions.canResolve ? 'có' : 'không'}
-                  </span>
-                  <p className="alert-detail__recipient-delivery">
-                    {summarizeDeliveries(recipient.deliveries)}
-                  </p>
-                  {deliveries.length > 0 ? (
-                    <details className="alert-detail__deliveries">
-                      <summary className="alert-detail__deliveries-toggle">
-                        Xem chi tiết {deliveries.length} lần gửi
-                      </summary>
-                      <ul className="alert-detail__deliveries-list">
-                        {deliveries.map((delivery) => (
-                          <li key={delivery.id} className="alert-detail__delivery-row">
-                            <span>
-                              <strong>{DELIVERY_KIND_LABELS[delivery.kind]}</strong> ·{' '}
-                              {DELIVERY_CHANNEL_LABELS[delivery.channel]}
-                            </span>
-                            <span className="alert-detail__delivery-status">
-                              {describeDeliveryStatus(delivery)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  ) : null}
-                </li>
-              );
-            })}
+            {alert.recipients.map((recipient) => (
+              <li key={recipient.userId} className="alert-detail__recipient">
+                <span className="alert-detail__recipient-name">{recipient.displayName}</span>
+                <span className="alert-detail__recipient-perms">
+                  {recipient.permissions.canAcknowledge ? 'nhận hỗ trợ được' : 'chỉ xem'}
+                </span>
+              </li>
+            ))}
           </ul>
         )}
       </section>
+      </div>
+      </div>
     </div>
   );
 }

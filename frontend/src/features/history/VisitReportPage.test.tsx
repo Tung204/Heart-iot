@@ -30,11 +30,17 @@ function reportHandler(reportResponse?: () => Response): FetchHandler {
 const REPORT_PATH = '/app/history/report?from=2026-10-21&to=2026-11-19';
 
 describe('VisitReportPage — phiếu đi khám', () => {
+  it('mở không kèm khoảng ngày → sáng mốc 30 ngày dù kỳ thật ngắn hơn vì mới được chia sẻ', async () => {
+    renderApp('/app/history/report', reportHandler());
+    expect(await screen.findByRole('link', { name: '30 ngày' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('link', { name: '7 ngày' })).not.toHaveAttribute('aria-current');
+  });
+
   it('render đủ mục, điểm chú ý, nhãn mô phỏng và disclaimer', async () => {
     renderApp(REPORT_PATH, reportHandler());
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Phiếu theo dõi sức khỏe' }),
+      await screen.findByRole('heading', { level: 1, name: 'Phiếu đi khám' }),
     ).toBeInTheDocument();
     const sheet = within(await screen.findByRole('article'));
 
@@ -43,21 +49,23 @@ describe('VisitReportPage — phiếu đi khám', () => {
     expect(sheet.getByText('Dữ liệu mô phỏng')).toBeInTheDocument();
 
     expect(sheet.getByText('1.681')).toBeInTheDocument();
-    expect(sheet.getByText('23,3%')).toBeInTheDocument();
-    expect(sheet.getByText('68 bpm')).toBeInTheDocument();
-    expect(sheet.getByText('Thấp nhất 59 · cao nhất 77 bpm')).toBeInTheDocument();
+    expect(sheet.getByText('7/30')).toBeInTheDocument();
+    expect(sheet.getByText('23,3% số ngày trong kỳ')).toBeInTheDocument();
+    expect(sheet.getByText('68 nhịp/phút')).toBeInTheDocument();
+    expect(sheet.getByText('Thấp nhất 59 · cao nhất 77 nhịp/phút')).toBeInTheDocument();
     expect(sheet.getByText('5.056')).toBeInTheDocument();
-    expect(sheet.getByText('Trung bình 168,5 bước/ngày')).toBeInTheDocument();
+    expect(sheet.getByText('Trung bình 722 bước/ngày, tính trên 7 ngày có đo')).toBeInTheDocument();
 
-    expect(sheet.getByRole('heading', { name: 'Khoảng thiếu dữ liệu' })).toBeInTheDocument();
-    expect(sheet.getAllByText(/564 giờ/).length).toBeGreaterThan(0);
+    expect(sheet.getByRole('heading', { name: 'Lúc không có số đo' })).toBeInTheDocument();
+    // 564 giờ hiện thành ngày, ở cả danh sách và điểm chú ý.
+    expect(sheet.getAllByText(/23 ngày 12 giờ/)).toHaveLength(2);
     expect(sheet.getByRole('heading', { name: 'Cảnh báo ngã / SOS' })).toBeInTheDocument();
     expect(sheet.getByText(/Mốc gần nhất:/)).toBeInTheDocument();
 
     expect(sheet.getByRole('heading', { name: 'Điểm chú ý' })).toBeInTheDocument();
     expect(sheet.getByText('Chỉ nêu số liệu, không phải kết luận y khoa.')).toBeInTheDocument();
     expect(sheet.getByText('Sự kiện ngã')).toBeInTheDocument();
-    expect(sheet.getByText('Khoảng thiếu dữ liệu dài nhất')).toBeInTheDocument();
+    expect(sheet.getByText('Lúc mất số đo lâu nhất')).toBeInTheDocument();
     expect(sheet.getByText('Nhịp tim thấp nhất theo ngày')).toBeInTheDocument();
     expect(
       sheet.getByText(/từ 21\/10\/2026 00:00 đến 13\/11\/2026 12:01/),
@@ -66,13 +74,21 @@ describe('VisitReportPage — phiếu đi khám', () => {
     expect(sheet.getByText(VISIT_REPORT.disclaimer)).toBeInTheDocument();
   });
 
+  it('chưa được chia sẻ cảnh báo thì phiếu nói rõ, không ghi 0 lần ngã', async () => {
+    renderApp(REPORT_PATH, reportHandler(() => mockResponse({ ...VISIT_REPORT, incidents: null })));
+    const sheet = within(await screen.findByRole('article'));
+    expect(sheet.getByText(/người quản lý chưa chia sẻ cảnh báo với bạn/)).toBeInTheDocument();
+    expect(sheet.queryByText('Nghi ngã')).not.toBeInTheDocument();
+    expect(sheet.queryByText(/Không ghi nhận cảnh báo/)).not.toBeInTheDocument();
+  });
+
   it('nút In / Lưu PDF gọi window.print', async () => {
     const print = vi.fn();
     vi.stubGlobal('print', print);
     const user = userEvent.setup();
     renderApp(REPORT_PATH, reportHandler());
 
-    await screen.findByRole('heading', { level: 1, name: 'Phiếu theo dõi sức khỏe' });
+    await screen.findByRole('heading', { level: 1, name: 'Phiếu đi khám' });
     await user.click(await screen.findByRole('button', { name: 'In / Lưu PDF' }));
     expect(print).toHaveBeenCalledTimes(1);
   });
@@ -83,7 +99,7 @@ describe('VisitReportPage — phiếu đi khám', () => {
       reportHandler(() =>
         mockResponse(
           errorEnvelope(
-            'Chủ hồ sơ không chia sẻ số đo cho tài khoản này.',
+            'Bạn chưa được xem số đo cho tài khoản này.',
             'FORBIDDEN',
           ),
           403,
@@ -93,10 +109,10 @@ describe('VisitReportPage — phiếu đi khám', () => {
 
     expect(await screen.findByText('Bạn không có quyền xem phiếu này')).toBeInTheDocument();
     expect(
-      screen.getByText('Chủ hồ sơ không chia sẻ số đo cho tài khoản này.'),
+      screen.getByText('Bạn chưa được xem số đo cho tài khoản này.'),
     ).toBeInTheDocument();
-    for (const link of screen.getAllByRole('link', { name: '← Lịch sử đo' })) {
-      expect(link).toHaveAttribute('href', '/app/history');
+    for (const link of screen.getAllByRole('link', { name: 'Về Sức khỏe' })) {
+      expect(link).toHaveAttribute('href', '/app/overview');
     }
   });
 

@@ -1,3 +1,4 @@
+import type { CareRuleKind } from '@heart-iot/contracts/care-rules';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -171,6 +172,7 @@ export const REMINDER = {
   startsOn: '2026-11-01',
   endsOn: null,
   active: true,
+  overdueAfterMinutes: null,
   createdAt: '2026-11-01T00:00:00.000Z',
   updatedAt: '2026-11-01T00:00:00.000Z',
 };
@@ -339,7 +341,7 @@ export const VISIT_REPORT = {
     daysWithData: 7,
     coveragePercent: 23.3,
     heartRate: { avg: 68.3, min: 59, max: 77 },
-    steps: { total: 5056, avgPerDay: 168.5 },
+    steps: { total: 5056, avgPerDay: 722.3, daysObserved: 7 },
     gaps: [
       {
         from: '2026-10-20T17:00:00.000Z',
@@ -376,13 +378,13 @@ export const VISIT_REPORT = {
     },
     {
       date: '2026-10-21',
-      label: 'Khoảng thiếu dữ liệu dài nhất',
-      detail: 'Thiếu mẫu đo 564 giờ, từ 2026-10-21 00:00 đến 2026-11-13 12:01.',
+      label: 'Lúc mất số đo lâu nhất',
+      detail: 'Không có số đo trong 23 ngày 12 giờ, từ 2026-10-21 00:00 đến 2026-11-13 12:01.',
     },
     {
       date: '2026-11-14',
       label: 'Nhịp tim thấp nhất theo ngày',
-      detail: 'Ngày 14/11/2026 ghi nhận nhịp tim thấp nhất 59 bpm trong các mẫu hợp lệ.',
+      detail: 'Ngày 14/11/2026 có nhịp tim thấp nhất 59 nhịp/phút.',
     },
   ],
   simulated: true,
@@ -415,7 +417,19 @@ export const CARE_RULE_DIGEST = {
   config: { enabled: false, time: '20:00' },
 };
 
-export function careRulePreview(kind: 'inactivity' | 'care_digest', time: string) {
+export const CARE_RULE_WEEKLY = {
+  ...CARE_RULE_DIGEST,
+  kind: 'care_digest_weekly' as const,
+  config: { enabled: false, weekday: 7, time: '20:00' },
+};
+
+/** Fixture theo loại quy tắc trong URL `/care-rules/:kind`. */
+export function careRuleFixture(url: string) {
+  if (url.includes('/inactivity')) return CARE_RULE_INACTIVITY;
+  return url.includes('/care_digest_weekly') ? CARE_RULE_WEEKLY : CARE_RULE_DIGEST;
+}
+
+export function careRulePreview(kind: CareRuleKind, time: string) {
   return {
     kind,
     generatedAt: '2026-11-20T11:10:00.000Z',
@@ -458,8 +472,8 @@ export function careApiHandler(options: CareApiOptions = {}): FetchHandler {
     const method = init?.method ?? 'GET';
     if (u.includes('/care-rules/')) {
       if (options.onCareRule) return options.onCareRule(u, init);
-      const kind = u.includes('/inactivity') ? ('inactivity' as const) : ('care_digest' as const);
-      const base = kind === 'inactivity' ? CARE_RULE_INACTIVITY : CARE_RULE_DIGEST;
+      const base = careRuleFixture(u);
+      const { kind } = base;
       if (u.endsWith('/previews')) {
         return mockResponse(careRulePreview(kind, kind === 'inactivity' ? '18:00' : '20:00'));
       }

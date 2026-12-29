@@ -15,8 +15,8 @@ import {
 } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  INCIDENT_OPEN_STATES,
-  hasCarePermission,
+  INCIDENT_ACTIVE_STATES,
+  REPORTED_INCIDENT_STATES,
   isSyntheticDataSource,
   type UserSummary,
 } from '@heart-iot/contracts';
@@ -250,8 +250,8 @@ export class StudioService {
    * - `windowStart = max(now - 24h, effectiveFrom)`, nên mọi truy vấn dùng
    *   `windowStart` đều đã bị cắt theo mốc chia sẻ. Các truy vấn không dùng
    *   `windowStart` (bản đo gần nhất theo thiết bị) cũng lọc `effectiveFrom`.
-   * - Caregiver thiếu `canReceiveAlerts` vẫn xem được widget khác; riêng alerts
-   *   và count trả rỗng/0, không 403 toàn view.
+   * - Caregiver thiếu `canReceiveAlerts` vẫn xem được widget khác; riêng cảnh báo
+   *   và việc bảo trì trả null để màn hình nói "chưa được chia sẻ", không phải 0.
    */
   private async renderSubjectData(userId: string, subjectId: string): Promise<StudioData> {
     const { access, effectiveFrom } = await this.access.requireMeasurementsHistory(
@@ -266,8 +266,7 @@ export class StudioService {
       Math.max(now.getTime() - PREVIEW_WINDOW_MS, effectiveFrom.getTime()),
     );
     const visibleFrom = access.role === 'owner' ? null : effectiveFrom;
-    const canReceiveAlerts =
-      access.role === 'owner' || hasCarePermission(access.permissions, 'receive_alerts');
+    const canReceiveAlerts = this.access.canReceiveAlerts(access);
 
     const assignments = await this.db
       .select()
@@ -364,7 +363,7 @@ export class StudioService {
     // xảy ra trước khi caregiver được chia sẻ. Studio không có cờ
     // `startedBeforeShare` trong hợp đồng nên cảnh báo đang mở trước mốc cũng
     // không hiển thị ở đây; trang Cảnh báo giữ trạng thái an toàn đó kèm cờ.
-    // Caregiver thiếu `canReceiveAlerts` → không truy vấn, trả rỗng thay vì 403.
+    // Caregiver thiếu `canReceiveAlerts` → không truy vấn, trả null thay vì 403.
     const alertWindow = and(
       eq(incidents.subjectId, subjectId),
       gte(incidents.detectedAt, effectiveFrom),
@@ -377,12 +376,12 @@ export class StudioService {
           .where(
             and(
               alertWindow,
-              inArray(incidents.state, [...INCIDENT_OPEN_STATES, 'resolved', 'cancelled']),
+              inArray(incidents.state, [...INCIDENT_ACTIVE_STATES, 'resolved', 'cancelled']),
             ),
           )
           .orderBy(desc(incidents.detectedAt), desc(incidents.id))
           .limit(ALERTS_LIMIT)
-      : [];
+      : null;
 
     const [aggregateRow, alertsTotalRow, alertsResolvedRow, syntheticRow] = await Promise.all([
       assignmentIds.length
@@ -406,14 +405,17 @@ export class StudioService {
             )
         : Promise.resolve([]),
       canReceiveAlerts
-        ? this.db.select({ total: count() }).from(incidents).where(alertWindow)
-        : Promise.resolve([{ total: 0 }]),
+        ? this.db
+            .select({ total: count() })
+            .from(incidents)
+            .where(and(alertWindow, inArray(incidents.state, [...REPORTED_INCIDENT_STATES])))
+        : Promise.resolve(null),
       canReceiveAlerts
         ? this.db
             .select({ resolved: count() })
             .from(incidents)
             .where(and(alertWindow, eq(incidents.state, 'resolved')))
-        : Promise.resolve([{ resolved: 0 }]),
+        : Promise.resolve(null),
       assignmentIds.length
         ? this.db
             .select({ source: telemetry.source })
@@ -438,18 +440,20 @@ export class StudioService {
       heartRateAvg: aggregate ? round1(aggregate.avg) : null,
       heartRateMin: aggregate ? round1(aggregate.min) : null,
       heartRateMax: aggregate ? round1(aggregate.max) : null,
-      alertsTotal: alertsTotalRow[0]?.total ?? 0,
-      alertsResolved: alertsResolvedRow[0]?.resolved ?? 0,
+      alertsTotal: alertsTotalRow && (alertsTotalRow[0]?.total ?? 0),
+      alertsResolved: alertsResolvedRow && (alertsResolvedRow[0]?.resolved ?? 0),
       lastSeenAt: latestPoint?.measuredAt ? latestPoint.measuredAt.toISOString() : null,
       source: syntheticRow.some((row) => isSyntheticDataSource(row.source)) ? 'synthetic' : 'device',
     };
 
-    const taskRows = await this.db
-      .select()
-      .from(maintenanceTasks)
-      .where(eq(maintenanceTasks.subjectId, subjectId))
-      .orderBy(desc(maintenanceTasks.createdAt))
-      .limit(TASKS_LIMIT);
+    const taskRows = canReceiveAlerts
+      ? await this.db
+          .select()
+          .from(maintenanceTasks)
+          .where(eq(maintenanceTasks.subjectId, subjectId))
+          .orderBy(desc(maintenanceTasks.createdAt))
+          .limit(TASKS_LIMIT)
+      : null;
 
     return {
       subject: {
@@ -466,14 +470,14 @@ export class StudioService {
           heartRateBpm: row.metrics.heart_rate_bpm,
           quality: row.quality.heart_rate,
         })),
-      alerts: alertRows.map((row) => ({
+      alerts: alertRows && alertRows.map((row) => ({
         id: row.id,
         type: row.type,
         state: row.state,
         detectedAt: row.detectedAt.toISOString(),
       })),
       summary,
-      tasks: taskRows.map((row) => ({
+      tasks: taskRows && taskRows.map((row) => ({
         id: row.id,
         kind: row.kind,
         title: row.title,
@@ -537,7 +541,7 @@ export class StudioService {
         throw AppError.notFound('Không tìm thấy hồ sơ hoặc bạn không có quyền truy cập.');
       }
       if (subjectAccess.role !== 'owner') {
-        throw AppError.forbidden('Chỉ chủ hồ sơ mới được tạo view cho hồ sơ đó.');
+        throw AppError.forbidden('Chỉ người quản lý mới được tạo view cho hồ sơ đó.');
       }
       subjectId = input.subjectId as string;
     } else if (input.scope === 'global') {

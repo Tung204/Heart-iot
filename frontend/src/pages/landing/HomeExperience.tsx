@@ -49,25 +49,25 @@ export function HomeReveal({ children, className, labelledBy }: {
 
 const FEATURES = [
   {
-    key: 'overview', title: 'Theo dõi',
-    text: 'Nhịp tim, vận động và kết nối thiết bị của người thân.',
-    heading: 'Biết điều gì đang diễn ra.',
-    detail: 'Xem tổng hợp hôm nay, xu hướng và thời điểm cập nhật. Khoảng thiếu dữ liệu được hiển thị rõ.',
-    alt: 'Trang Sức khỏe: tổng hợp nhịp tim, vận động và kết nối thiết bị từ dữ liệu mô phỏng',
+    key: 'today', title: 'Theo dõi',
+    text: 'Nhịp tim, bước chân và lịch nhắc trong ngày.',
+    heading: 'Cả ngày trên một màn.',
+    detail: 'Số đo mới nhất, việc đã làm và việc còn lại. Lúc không có số đo được đánh dấu rõ.',
+    alt: 'Trang Hôm nay: nhịp tim, việc trong ngày và vòng đeo, từ dữ liệu mẫu',
   },
   {
     key: 'alerts', title: 'Cảnh báo',
-    text: 'Cảnh báo do hệ thống tạo, không phụ thuộc trợ lý.',
-    heading: 'Cảnh báo rõ ràng, bước tiếp theo cũng vậy.',
-    detail: 'Xem trạng thái cảnh báo, người đang hỗ trợ và liên hệ khẩn cấp theo quyền được chia sẻ.',
-    alt: 'Trang Cảnh báo: sự kiện nghi ngã đang mở trong dữ liệu mô phỏng',
+    text: 'Nghi ngã hoặc bấm SOS là cả nhà thấy ngay.',
+    heading: 'Biết phải làm gì tiếp.',
+    detail: 'Có nút gọi, các bước xử lý khi bị ngã, và ai đang tới giúp.',
+    alt: 'Trang Cảnh báo: một cảnh báo nghi ngã kèm nút gọi và các bước xử lý, từ dữ liệu mẫu',
   },
   {
-    key: 'today', title: 'Trợ lý AI',
-    text: 'Hỏi trợ lý AI về số liệu của người thân.',
-    heading: 'Hỏi về dữ liệu đang được chia sẻ.',
-    detail: 'Hỏi về số liệu được chia sẻ. Câu trả lời ghi rõ nguồn và giới hạn của dữ liệu.',
-    alt: 'Trang Hôm nay: thông tin cần chú ý và ô hỏi trợ lý AI với hồ sơ mô phỏng',
+    key: 'assistant', title: 'Trợ lý AI',
+    text: 'Hỏi về số đo, hoặc nói một câu là đặt xong lịch.',
+    heading: 'Nói như nói với người nhà.',
+    detail: 'Hỏi tình hình, hỏi cách chăm sóc, nhờ đặt lịch nhắc hoặc chụp đơn thuốc.',
+    alt: 'Trang Trợ lý: một câu hỏi về nhịp tim và câu trả lời kèm biểu đồ, từ dữ liệu mẫu',
   },
 ] as const;
 
@@ -112,7 +112,7 @@ export function HomeFeatures() {
         <div className="home-explorer__description" key={`${feature.key}-copy`}>
           <h3>{feature.heading}</h3>
           <p>{feature.detail}</p>
-          <p className="home-explorer__caption">Ảnh chụp ứng dụng với dữ liệu mô phỏng.</p>
+          <p className="home-explorer__caption">Ảnh chụp ứng dụng với dữ liệu mẫu.</p>
         </div>
         <div className="home-explorer__screen">
           {FEATURES.map((item, index) => (

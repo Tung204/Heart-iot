@@ -69,6 +69,7 @@ export type StreamEffect =
   | { kind: 'refetch-alerts'; alert: AlertUpdatedEvent }
   | { kind: 'refetch-notifications' }
   | { kind: 'revoked' }
+  | { kind: 'refetch-subjects' }
   | { kind: 'none' };
 
 /**
@@ -88,6 +89,8 @@ export function handleRealtimeEvent(raw: {
       return { kind: 'refetch-notifications' };
     case 'revoked':
       return { kind: 'revoked' };
+    case 'care.permissions_changed':
+      return { kind: 'refetch-subjects' };
     default:
       return { kind: 'none' };
   }

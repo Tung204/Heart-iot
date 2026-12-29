@@ -4,11 +4,13 @@ import { CareRulesModule } from '../src/care-rules/care-rules.module';
 import { CareSchedulerService } from '../src/care-rules/care-scheduler.service';
 import { NotificationService } from '../src/notifications/notifications.service';
 import { NotificationsModule } from '../src/notifications/notifications.module';
-import { DB, type AppDb } from '../src/database/database';
 import { ENV, type AppEnv } from '../src/config/env';
+import { DB, type AppDb } from '../src/database/database';
 import {
   auditLogs,
   careLinks,
+  careReminderCompletions,
+  careReminders,
   deviceAssignments,
   devices,
   incidents,
@@ -27,9 +29,10 @@ import {
   type TestUser,
 } from './test-app';
 
-const PERMISSIONS = { ...DEFAULT_CARE_PERMISSIONS, canViewMeasurements: true };
+const PERMISSIONS = { ...DEFAULT_CARE_PERMISSIONS, canViewMeasurements: true, canViewAi: true };
 const OWNER_ONLY = { ...DEFAULT_CARE_PERMISSIONS, canViewMeasurements: true };
 const NOW = new Date('2026-11-20T11:10:00.000Z'); // 18:10 Asia/Ho_Chi_Minh
+const SHARED_FROM = new Date('2026-11-01T00:00:00.000Z');
 const DIGEST_NOW = new Date('2026-11-20T13:05:00.000Z'); // 20:05
 
 describe('Scheduler chăm sóc (V9.2)', () => {
@@ -65,7 +68,8 @@ describe('Scheduler chăm sóc (V9.2)', () => {
       invitedByUserId: owner.session.user.id,
       permissions: PERMISSIONS,
       status: 'active',
-      acceptedAt: new Date(),
+      acceptedAt: SHARED_FROM,
+      sharedFrom: SHARED_FROM,
     });
     const deviceRows = await db
       .insert(devices)
@@ -107,7 +111,7 @@ describe('Scheduler chăm sóc (V9.2)', () => {
       .where(eq(devices.id, deviceId));
     await db
       .update(careLinks)
-      .set({ permissions: PERMISSIONS, status: 'active', revokedAt: null })
+      .set({ permissions: PERMISSIONS, status: 'active', revokedAt: null, sharedFrom: SHARED_FROM })
       .where(and(eq(careLinks.subjectId, subjectId), eq(careLinks.caregiverUserId, caregiver.session.user.id)));
   });
 
@@ -162,9 +166,39 @@ describe('Scheduler chăm sóc (V9.2)', () => {
     });
   }
 
-  async function insertTwoSamples(steps = 20) {
-    await insertSample('2026-11-20T09:58:00.000Z', 0); // 16:58 local
-    await insertSample('2026-11-20T09:59:00.000Z', steps); // 16:59 local
+  /** Đeo máy suốt khung 09:00–18:00, mẫu mỗi 5 phút, tổng cộng đi `steps` bước. */
+  async function insertWornDay(steps = 20) {
+    const from = Date.parse('2026-11-20T02:00:00.000Z');
+    await db.insert(telemetry).values(
+      Array.from({ length: 109 }, (_, index) => {
+        const measuredAt = new Date(from + index * 5 * 60_000);
+        return {
+          messageId: crypto.randomUUID(),
+          deviceId,
+          assignmentId,
+          bootId: 'boot-day',
+          sequence: index,
+          measuredAt,
+          receivedAt: measuredAt,
+          clockStatus: 'synced' as const,
+          uptimeMs: 40 * 24 * 3_600_000,
+          metrics: { heart_rate_bpm: 70, steps_since_boot: index < 50 ? 0 : steps },
+          quality: { heart_rate: 'valid' as const, motion: 'valid' as const },
+          batteryPercent: 80,
+          firmwareVersion: '0.1.0-test',
+          payloadHash: crypto.randomUUID(),
+          source: 'test',
+        };
+      }),
+    );
+  }
+
+  async function notificationAudits(): Promise<number> {
+    const rows = await db
+      .select({ id: auditLogs.id })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, 'care_rule.notification'), eq(auditLogs.targetId, subjectId)));
+    return rows.length;
   }
 
   async function lastSkipReason(): Promise<string | null> {
@@ -178,7 +212,7 @@ describe('Scheduler chăm sóc (V9.2)', () => {
 
   it('gửi nhắc nhẹ khi ít bước, một lần/ngày, không tạo incident', async () => {
     await setInactivity();
-    await insertTwoSamples(20);
+    await insertWornDay(20);
 
     const first = await scheduler.runOnce(NOW);
     expect(first.skipped).toBe(false);
@@ -204,6 +238,7 @@ describe('Scheduler chăm sóc (V9.2)', () => {
     expect(second.skipped).toBe(false);
     const after = await db.select().from(notificationOutbox);
     expect(after).toHaveLength(2);
+    expect(await notificationAudits()).toBe(1);
 
     // Cùng phút: job_runs chặn xử lý lần hai.
     const sameMinute = await scheduler.runOnce(NOW);
@@ -238,7 +273,7 @@ describe('Scheduler chăm sóc (V9.2)', () => {
     expect(await lastSkipReason()).toBe('no_data');
 
     await db.delete(auditLogs);
-    await insertTwoSamples(200);
+    await insertWornDay(200);
     await db
       .update(devices)
       .set({ lastSeenAt: new Date(NOW.getTime() + 180_000) })
@@ -250,7 +285,7 @@ describe('Scheduler chăm sóc (V9.2)', () => {
 
   it('gửi bản tin cuối ngày bằng template, không có AI/incident', async () => {
     await setDigest();
-    await insertTwoSamples(120);
+    await insertWornDay(120);
     const result = await scheduler.runOnce(DIGEST_NOW);
     expect(result.digests).toBe(1);
     const rows = await db.select().from(notificationOutbox);
@@ -264,13 +299,170 @@ describe('Scheduler chăm sóc (V9.2)', () => {
     expect(rows[0]?.body).toContain('Cảnh báo đang mở: 0.');
     expect(await db.select().from(incidents)).toHaveLength(0);
 
-    await scheduler.runOnce(new Date(DIGEST_NOW.getTime() + 60_000));
+    expect(rows[0]?.body).toContain('Pin lần đo cuối: 80%.');
+
+    // Các phút sau trong tối: không gửi lại và không ghi thêm audit mỗi phút.
+    for (const minute of [1, 2, 3]) {
+      await scheduler.runOnce(new Date(DIGEST_NOW.getTime() + minute * 60_000));
+    }
     expect(await db.select().from(notificationOutbox)).toHaveLength(2);
+    expect(await notificationAudits()).toBe(1);
+  });
+
+  it('bản tin chỉ tới người thân có cả quyền xem số đo và quyền xem trợ lý (FR-20)', async () => {
+    await db
+      .update(careLinks)
+      .set({ permissions: { ...PERMISSIONS, canViewAi: false } })
+      .where(eq(careLinks.subjectId, subjectId));
+    await setDigest();
+    await insertWornDay(120);
+    await scheduler.runOnce(DIGEST_NOW);
+    const rows = await db.select().from(notificationOutbox);
+    expect(rows.map((row) => row.recipientUserId)).toEqual([owner.session.user.id]);
+  });
+
+  async function insertOpenFall() {
+    await db.insert(incidents).values({
+      subjectId,
+      assignmentId,
+      deviceId,
+      deviceIncidentId: crypto.randomUUID(),
+      type: 'fall',
+      state: 'open',
+      lastRevision: 1,
+      detectedAt: new Date('2026-11-20T03:00:00.000Z'),
+      lastEventAt: new Date('2026-11-20T03:00:00.000Z'),
+    });
+  }
+
+  async function digestBodies() {
+    const rows = await db.select().from(notificationOutbox);
+    const bodyOf = (userId: string) => rows.find((row) => row.recipientUserId === userId)?.body ?? '';
+    return {
+      rows,
+      owner: bodyOf(owner.session.user.id),
+      caregiver: bodyOf(caregiver.session.user.id),
+    };
+  }
+
+  it('bản tin cuối ngày: người thân chưa được chia sẻ cảnh báo không đọc được số cảnh báo', async () => {
+    await db
+      .update(careLinks)
+      .set({ permissions: { ...PERMISSIONS, canReceiveAlerts: false } })
+      .where(eq(careLinks.subjectId, subjectId));
+    await setDigest();
+    await insertWornDay(120);
+    await insertOpenFall();
+    await scheduler.runOnce(DIGEST_NOW);
+    const bodies = await digestBodies();
+    expect(bodies.owner).toContain('Cảnh báo đang mở: 1.');
+    expect(bodies.caregiver).toContain('Cảnh báo: người quản lý chưa chia sẻ phần này với bạn.');
+    expect(bodies.caregiver).not.toContain('Cảnh báo đang mở');
+  });
+
+  it('bản tin cuối tuần: gửi một lần đúng thứ, mỗi người một bản theo mốc chia sẻ của họ (FR-20)', async () => {
+    // Người thân mới được chia sẻ từ 00:00 ngày 19/11 giờ Việt Nam → chỉ thấy 2 ngày.
+    await db
+      .update(careLinks)
+      .set({ sharedFrom: new Date('2026-11-18T17:00:00.000Z') })
+      .where(eq(careLinks.subjectId, subjectId));
+    const response = await owner.agent
+      .put(`/api/v1/subjects/${subjectId}/care-rules/care_digest_weekly`)
+      .send({ enabled: true, weekday: 5, time: '20:00' });
+    expect(response.status).toBe(200);
+    await insertWornDay(1200);
+    await insertSample('2026-11-16T03:00:00.000Z', 0);
+    await insertOpenFall();
+
+    // Thứ Năm và trước giờ gửi: chưa gửi.
+    expect((await scheduler.runOnce(new Date(DIGEST_NOW.getTime() - 86_400_000))).digests).toBe(0);
+    expect((await scheduler.runOnce(NOW)).digests).toBe(0);
+    expect((await scheduler.runOnce(DIGEST_NOW)).digests).toBe(1);
+    await scheduler.runOnce(new Date(DIGEST_NOW.getTime() + 60_000));
+
+    const bodies = await digestBodies();
+    expect(bodies.rows).toHaveLength(2);
+    expect(bodies.rows[0]).toMatchObject({ kind: 'care_digest', title: 'Bản tin chăm sóc cuối tuần' });
+    expect(bodies.owner).toContain('Bản tin chăm sóc 7 ngày, từ 14/11/2026 đến 20/11/2026.');
+    expect(bodies.owner).toContain('Có số đo 2/7 ngày');
+    expect(bodies.owner).toContain('Bước chân: 1.200');
+    expect(bodies.owner).toContain('Cảnh báo ghi nhận: 1. Đang mở: 1.');
+    expect(bodies.owner).not.toContain('chỉ tính từ lúc');
+    expect(bodies.caregiver).toContain(
+      'Bản này chỉ tính từ lúc bạn được chia sẻ dữ liệu: 00:00 ngày 19/11/2026.',
+    );
+    expect(bodies.caregiver).toContain('Có số đo 1/2 ngày');
+  });
+
+  it('lịch nhắc: tới giờ báo chủ hồ sơ; quá 30 phút chưa đánh dấu mới báo người thân; đã làm thì thôi', async () => {
+    await db.delete(careReminders);
+    const [reminder] = await db
+      .insert(careReminders)
+      .values({
+        subjectId,
+        kind: 'medication',
+        title: 'Thuốc huyết áp',
+        times: ['08:00', '23:50'],
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        startsOn: '2026-11-01',
+        createdAt: new Date('2026-11-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-11-01T00:00:00.000Z'),
+      })
+      .returning();
+    const at = (time: string) => new Date(`2026-11-20T${time}:00.000+07:00`);
+    const sent = async () =>
+      (await db.select().from(notificationOutbox).orderBy(notificationOutbox.createdAt)).map((row) => [
+        row.recipientUserId === owner.session.user.id ? 'owner' : 'caregiver',
+        row.title,
+      ]);
+
+    await scheduler.runOnce(at('07:59'));
+    expect(await sent()).toEqual([]);
+    for (const time of ['08:00', '08:01', '08:14', '08:29']) await scheduler.runOnce(at(time));
+    expect(await sent()).toEqual([['owner', 'Đến giờ: Thuốc huyết áp']]);
+    for (const time of ['08:30', '08:31']) await scheduler.runOnce(at(time));
+    expect(await sent()).toEqual([
+      ['owner', 'Đến giờ: Thuốc huyết áp'],
+      ['caregiver', 'Chưa ghi nhận: Thuốc huyết áp'],
+    ]);
+
+    // Bật thông báo đẩy: nhận thêm qua kênh đó, màn hình khóa không lộ tên thuốc.
+    const env = ctx.app.get<AppEnv>(ENV);
+    Object.assign(env, { WEB_PUSH_ENABLED: true });
+    await db.insert(notificationPreferences).values({ userId: owner.session.user.id, webPushCareEnabled: true });
+    await db.insert(pushSubscriptions).values({
+      userId: owner.session.user.id,
+      endpoint: 'https://push.example.test/send/scheduler',
+      p256dh: 'k'.repeat(40),
+      auth: 'a'.repeat(20),
+    });
+    await db.delete(notificationOutbox);
+    await db.update(careReminders).set({ times: ['09:00', '23:50'] });
+    await scheduler.runOnce(at('09:00'));
+    const both = await db.select().from(notificationOutbox);
+    expect(both.map((row) => row.channel).sort()).toEqual(['in_app', 'web_push']);
+    const pushed = both.find((row) => row.channel === 'web_push')!;
+    expect(`${pushed.title} ${pushed.body}`).not.toContain('huyết áp');
+    Object.assign(env, { WEB_PUSH_ENABLED: false });
+
+    // Đã đánh dấu thì không báo "chưa ghi nhận", kể cả mốc 30 phút rơi sang hôm sau.
+    await db.delete(notificationOutbox);
+    await scheduler.runOnce(at('23:50'));
+    await db.insert(careReminderCompletions).values({
+      reminderId: reminder!.id,
+      subjectId,
+      occurrenceDate: '2026-11-20',
+      scheduledTime: '23:50',
+      status: 'done',
+    });
+    await scheduler.runOnce(new Date(at('23:50').getTime() + 31 * 60_000));
+    expect(await sent()).toEqual([['owner', 'Đến giờ: Thuốc huyết áp']]);
+    await db.delete(careReminders);
   });
 
   it('thu hồi quyền giữa lúc chờ → caregiver bị superseded', async () => {
     await setInactivity();
-    await insertTwoSamples(20);
+    await insertWornDay(20);
     await scheduler.runOnce(NOW);
     await db
       .update(careLinks)
@@ -289,6 +481,8 @@ describe('Scheduler chăm sóc (V9.2)', () => {
     const previous = env.WEB_PUSH_ENABLED;
     (env as { WEB_PUSH_ENABLED: boolean }).WEB_PUSH_ENABLED = true;
     try {
+      await db.delete(notificationPreferences);
+      await db.delete(pushSubscriptions);
       await db.insert(notificationPreferences).values([
         { userId: owner.session.user.id, webPushEnabled: true, webPushCareEnabled: true },
         { userId: caregiver.session.user.id, webPushEnabled: true, webPushCareEnabled: false },
@@ -309,7 +503,7 @@ describe('Scheduler chăm sóc (V9.2)', () => {
       ]);
 
       await setDigest();
-      await insertTwoSamples(120);
+      await insertWornDay(120);
       await scheduler.runOnce(DIGEST_NOW);
 
       const pushRows = await db

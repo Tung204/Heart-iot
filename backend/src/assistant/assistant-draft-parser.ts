@@ -12,11 +12,11 @@ import { isValidTimezone } from '../measurements/time-utils';
  * AssistantActionsService.confirm mới ghi `care_reminders`.
  *
  * Không suy luận liều lượng hoặc chẩn đoán. Câu có số viên/mg/ml bị từ chối để
- * tránh biến câu nói thành chỉ định y khoa. Ngày kết thúc chỉ nhận khi người
- * dùng nêu rõ ngày/tháng(/năm); khoảng thời gian tương đối vẫn bị từ chối.
+ * tránh biến câu nói thành chỉ định y khoa. Thời hạn nhận ngày/tháng(/năm)
+ * hoặc “trong N ngày/tuần”, tính cả ngày bắt đầu theo lịch địa phương.
  */
 
-export const PARSER_VERSION = 2;
+export const PARSER_VERSION = 3;
 
 const PREFIX_RE =
   /^\s*(?:hãy\s+)?(?:nhắc(?:\s+(?:tôi|mình|em|cháu|bạn|anh|chị))?|tạo\s+lịch|đặt\s+lịch|lên\s+lịch)\s*/iu;
@@ -33,19 +33,22 @@ const END_DATE_FOLDED_RE =
 const END_DATE_DISPLAY_RE =
   /(?:đến|tới|den|toi)\s+(?:hết\s+)?(?:ngày\s+)?\d{1,2}\s*[/-]\s*\d{1,2}(?:\s*[/-]\s*\d{4})?/giu;
 
+const DURATION_RE = /\btrong\s+(\S+?)\s*(ngày|ngay|tuần|tuan)(?![\p{L}\p{N}_])/giu;
+
+// Contract dùng ISO weekday, khác cách gọi “thứ 2 .. thứ 7” trong tiếng Việt.
 const WEEKDAY_WORDS: Record<string, number> = {
-  '2': 2,
-  hai: 2,
-  '3': 3,
-  ba: 3,
-  '4': 4,
-  tu: 4,
-  '5': 5,
-  nam: 5,
-  '6': 6,
-  sau: 6,
-  '7': 7,
-  bay: 7,
+  '2': 1,
+  hai: 1,
+  '3': 2,
+  ba: 2,
+  '4': 3,
+  tu: 3,
+  '5': 4,
+  nam: 4,
+  '6': 5,
+  sau: 5,
+  '7': 6,
+  bay: 6,
 };
 
 function timeRegex(): RegExp {
@@ -110,6 +113,39 @@ function stripEndDate(source: string): string {
   return source.replace(new RegExp(END_DATE_DISPLAY_RE.source, 'giu'), ' ');
 }
 
+/** Tách thời hạn khỏi tiêu đề và phần nhận diện ngày bắt đầu. */
+function parseDuration(source: string): { source: string; days: number | null } {
+  const matches = [...source.matchAll(new RegExp(DURATION_RE.source, 'giu'))];
+  if (matches.length > 1) {
+    validation('ambiguous_end_date', 'Câu có nhiều thời hạn; hãy chọn một thời hạn.');
+  }
+  const match = matches[0];
+  if (!match) return { source, days: null };
+  const suffix = fold(source.slice(match.index! + match[0].length));
+  if (/^\s+(?:ruoi|nua)\b/.test(suffix)) {
+    validation('unsupported_end', 'Hãy dùng thời hạn nguyên ngày/tuần; chưa hỗ trợ “rưỡi” hoặc “nữa”.');
+  }
+  const count = Number(match[1]);
+  const days = count * (fold(match[2]!) === 'tuan' ? 7 : 1);
+  if (!/^\d+$/.test(match[1]!) || !Number.isSafeInteger(days) || days <= 0) {
+    validation('invalid_duration', 'Thời hạn phải là số nguyên dương, dạng “trong 7 ngày” hoặc “trong 2 tuần”.');
+  }
+  return { source: source.replace(new RegExp(DURATION_RE.source, 'giu'), ' '), days };
+}
+
+function durationEndDate(startsOn: string, days: number): string {
+  let endsOn: string;
+  try {
+    endsOn = addDays(startsOn, days - 1);
+  } catch {
+    validation('invalid_duration', 'Thời hạn vượt phạm vi ngày được hỗ trợ.');
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) {
+    validation('invalid_duration', 'Thời hạn vượt phạm vi ngày được hỗ trợ.');
+  }
+  return endsOn;
+}
+
 function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
@@ -157,12 +193,14 @@ function resolveStartDate(
     validation('ambiguous_date', 'Câu có cả “hôm nay” và “mai”; hãy chọn một ngày bắt đầu.');
   }
   if (
-    /\b(?:trong|den)\s+\d+\s*(?:ngay|tuan)\b/.test(folded) ||
-    /\bden\s+(?:het|ngay)\b/.test(folded)
+    /\b\d+\s*(?:ngay|tuan|thang|nam)\b/.test(folded) ||
+    /\b(?:trong|den)\s+(?:het|ngay|tuan|thang|nam)\b/.test(folded) ||
+    /\btrong\s+(?:\S+\s+){0,2}(?:ngay|tuan|thang|nam)\b/.test(folded) ||
+    /\btoi\s+het\b/.test(folded)
   ) {
     validation(
       'unsupported_end',
-      'Trợ lý chưa hỗ trợ khoảng thời gian như “trong 7 ngày”; hãy nêu ngày kết thúc cụ thể hoặc dùng biểu mẫu.',
+      'Hãy dùng một thời hạn dạng “trong 7 ngày”, “trong 2 tuần” hoặc nêu ngày kết thúc cụ thể.',
     );
   }
   if (
@@ -298,7 +336,8 @@ export function parseAssistantDraftText(
   }
 
   const source = raw.replace(PREFIX_RE, '');
-  const dateSource = stripEndDate(source);
+  const duration = parseDuration(stripEndDate(source));
+  const dateSource = duration.source;
   const dateFolded = fold(dateSource);
   const matches = [...dateSource.matchAll(timeRegex())];
   if (matches.length === 0) {
@@ -316,7 +355,11 @@ export function parseAssistantDraftText(
   const title = parseTitle(dateSource, firstTimeIndex);
   const weekdays = parseWeekdays(dateFolded);
   const startsOn = resolveStartDate(dateFolded, times, options.now, options.timezone);
-  const endsOn = parseEndDate(folded, startsOn);
+  const explicitEnd = parseEndDate(folded, startsOn);
+  if (duration.days !== null && explicitEnd !== null) {
+    validation('ambiguous_end_date', 'Hãy chọn thời hạn hoặc ngày kết thúc, không dùng cả hai.');
+  }
+  const endsOn = duration.days === null ? explicitEnd : durationEndDate(startsOn, duration.days);
 
   const parsed = createReminderSchema.safeParse({
     kind: inferKind(title),

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Đối chiếu v17 và v18 · Theo dõi sức khỏe</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0 auto;max-width:1850px;padding:clamp(1rem,3vw,3rem);font:1rem/1.55 'Segoe UI',sans-serif;color:#152f30;background:#f5f7f3}
+    h1,h2,p,figure{margin:0}h1{font-size:clamp(1.8rem,4vw,3rem);line-height:1.2;letter-spacing:-.045em}p{color:#49605e;margin-top:.6rem}
+    nav,.views{display:flex;flex-wrap:wrap;gap:.5rem;margin:1.25rem 0}a{color:#096b5d;text-underline-offset:4px}
+    nav a,label{display:inline-flex;align-items:center;min-height:44px;padding:.5rem .9rem;border-radius:.9rem;font-weight:600;cursor:pointer;background:white;color:#096b5d;text-decoration:none}
+    .views{position:sticky;top:0;background:#f5f7f3;padding:.65rem 0;margin:0;border-bottom:1px solid #c9dcd3;z-index:1}
+    .views a{margin-left:auto;align-self:center}input{accent-color:#096b5d;margin:0 .45rem 0 0}
+    nav a:hover,label:hover{background:#d9f2e9}label:has(:checked){background:#096b5d;color:white}a:focus-visible,label:has(:focus-visible){outline:3px solid #096b5d;outline-offset:3px}
+    section{padding:1.4rem 0;scroll-margin-top:5rem}section+section{border-top:1px solid #c9dcd3}
+    .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem;margin-top:.5rem}
+    figcaption{margin-bottom:.6rem;color:#2056c8;font-weight:600}figure+figure figcaption{color:#096b5d}
+    img{display:block;width:100%;height:auto;border-radius:1rem;box-shadow:0 0 0 1px #c9dcd3}
+    figure a{display:block;border-radius:1rem}main .mobile,.views:has(#phone:checked)~main .desktop{display:none}
+    .views:has(#phone:checked)~main .mobile{display:grid;max-width:51rem;margin-inline:auto}
+    @media(max-width:760px){.pair{grid-template-columns:1fr}.mobile figure{width:min(100%,390px);justify-self:center}.views{gap:.4rem}.views a{font-size:.875rem}label{padding:.5rem .55rem}section{scroll-margin-top:7rem}}
+  </style>
+</head>
+<body id="top">
+  <header><h1>Theo dõi sức khỏe · v17 và v18</h1>
+    <p>11 màn hình từ dữ liệu mô phỏng. Ảnh đầu trang chụp tại hai thời điểm khác nhau. Chọn ảnh để xem kích thước gốc.</p>
+  </header>
+  <nav aria-label="Chọn màn hình"><a href="#app">Hôm nay</a><a href="#app-assistant">Trợ lý</a><a href="#app-alerts">Cảnh báo</a><a href="#app-overview">Sức khỏe</a><a href="#app-history">Lịch sử đo</a><a href="#app-care">Lịch nhắc</a><a href="#app-subjects">Người thân</a><a href="#app-devices">Thiết bị</a><a href="#home">Trang chủ</a><a href="#login">Đăng nhập</a><a href="#app-admin">Quản trị</a></nav>
+  <div class="views" role="group" aria-label="Kích thước ảnh">
+    <label><input type="radio" name="view" checked>Máy tính</label>
+    <label><input type="radio" name="view" id="phone">Điện thoại</label>
+    <a href="#top">Lên đầu</a>
+  </div>
+  <main>
+    <section id="app"><h2>Hôm nay</h2>
+      <div class="pair desktop">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-1366.webp"><img src="../v17-design/app-1366.webp" width="1366" height="900" alt="Hôm nay v17, 1366 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-1366.webp"><img src="app-1366.webp" width="1366" height="900" alt="Hôm nay v18, 1366 px"></a></figure>
+      </div>
+      <div class="pair mobile">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-390.webp"><img src="../v17-design/app-390.webp" width="390" height="844" alt="Hôm nay v17, 390 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-390.webp"><img src="app-390.webp" width="390" height="844" alt="Hôm nay v18, 390 px"></a></figure>
+      </div>
+    </section>
+    <section id="app-assistant"><h2>Trợ lý</h2>
+      <div class="pair desktop">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-assistant-1366.webp"><img src="../v17-design/app-assistant-1366.webp" width="1366" height="900" alt="Trợ lý v17, 1366 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-assistant-1366.webp"><img src="app-assistant-1366.webp" width="1366" height="900" alt="Trợ lý v18, 1366 px"></a></figure>
+      </div>
+      <div class="pair mobile">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-assistant-390.webp"><img src="../v17-design/app-assistant-390.webp" width="390" height="844" alt="Trợ lý v17, 390 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-assistant-390.webp"><img src="app-assistant-390.webp" width="390" height="844" alt="Trợ lý v18, 390 px"></a></figure>
+      </div>
+    </section>
+    <section id="app-alerts"><h2>Cảnh báo</h2>
+      <div class="pair desktop">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-alerts-1366.webp"><img src="../v17-design/app-alerts-1366.webp" width="1366" height="900" alt="Cảnh báo v17, 1366 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-alerts-1366.webp"><img src="app-alerts-1366.webp" width="1366" height="900" alt="Cảnh báo v18, 1366 px"></a></figure>
+      </div>
+      <div class="pair mobile">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-alerts-390.webp"><img src="../v17-design/app-alerts-390.webp" width="390" height="844" alt="Cảnh báo v17, 390 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-alerts-390.webp"><img src="app-alerts-390.webp" width="390" height="844" alt="Cảnh báo v18, 390 px"></a></figure>
+      </div>
+    </section>
+    <section id="app-overview"><h2>Sức khỏe</h2>
+      <div class="pair desktop">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-overview-1366.webp"><img src="../v17-design/app-overview-1366.webp" width="1366" height="900" alt="Sức khỏe v17, 1366 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-overview-1366.webp"><img src="app-overview-1366.webp" width="1366" height="900" alt="Sức khỏe v18, 1366 px"></a></figure>
+      </div>
+      <div class="pair mobile">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-overview-390.webp"><img src="../v17-design/app-overview-390.webp" width="390" height="844" alt="Sức khỏe v17, 390 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-overview-390.webp"><img src="app-overview-390.webp" width="390" height="844" alt="Sức khỏe v18, 390 px"></a></figure>
+      </div>
+    </section>
+    <section id="app-history"><h2>Lịch sử đo</h2>
+      <div class="pair desktop">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-history-1366.webp"><img src="../v17-design/app-history-1366.webp" width="1366" height="900" alt="Lịch sử đo v17, 1366 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-history-1366.webp"><img src="app-history-1366.webp" width="1366" height="900" alt="Lịch sử đo v18, 1366 px"></a></figure>
+      </div>
+      <div class="pair mobile">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-history-390.webp"><img src="../v17-design/app-history-390.webp" width="390" height="844" alt="Lịch sử đo v17, 390 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-history-390.webp"><img src="app-history-390.webp" width="390" height="844" alt="Lịch sử đo v18, 390 px"></a></figure>
+      </div>
+    </section>
+    <section id="app-care"><h2>Lịch nhắc</h2>
+      <div class="pair desktop">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-care-1366.webp"><img src="../v17-design/app-care-1366.webp" width="1366" height="900" alt="Lịch nhắc v17, 1366 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-care-1366.webp"><img src="app-care-1366.webp" width="1366" height="900" alt="Lịch nhắc v18, 1366 px"></a></figure>
+      </div>
+      <div class="pair mobile">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-care-390.webp"><img src="../v17-design/app-care-390.webp" width="390" height="844" alt="Lịch nhắc v17, 390 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-care-390.webp"><img src="app-care-390.webp" width="390" height="844" alt="Lịch nhắc v18, 390 px"></a></figure>
+      </div>
+    </section>
+    <section id="app-subjects"><h2>Người thân</h2>
+      <div class="pair desktop">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-subjects-1366.webp"><img src="../v17-design/app-subjects-1366.webp" width="1366" height="900" alt="Người thân v17, 1366 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-subjects-1366.webp"><img src="app-subjects-1366.webp" width="1366" height="900" alt="Người thân v18, 1366 px"></a></figure>
+      </div>
+      <div class="pair mobile">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-subjects-390.webp"><img src="../v17-design/app-subjects-390.webp" width="390" height="844" alt="Người thân v17, 390 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-subjects-390.webp"><img src="app-subjects-390.webp" width="390" height="844" alt="Người thân v18, 390 px"></a></figure>
+      </div>
+    </section>
+    <section id="app-devices"><h2>Thiết bị</h2>
+      <div class="pair desktop">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-devices-1366.webp"><img src="../v17-design/app-devices-1366.webp" width="1366" height="900" alt="Thiết bị v17, 1366 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-devices-1366.webp"><img src="app-devices-1366.webp" width="1366" height="900" alt="Thiết bị v18, 1366 px"></a></figure>
+      </div>
+      <div class="pair mobile">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-devices-390.webp"><img src="../v17-design/app-devices-390.webp" width="390" height="844" alt="Thiết bị v17, 390 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-devices-390.webp"><img src="app-devices-390.webp" width="390" height="844" alt="Thiết bị v18, 390 px"></a></figure>
+      </div>
+    </section>
+    <section id="home"><h2>Trang chủ</h2>
+      <div class="pair desktop">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/home-1366.webp"><img src="../v17-design/home-1366.webp" width="1366" height="900" alt="Trang chủ v17, 1366 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="home-1366.webp"><img src="home-1366.webp" width="1366" height="900" alt="Trang chủ v18, 1366 px"></a></figure>
+      </div>
+      <div class="pair mobile">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/home-390.webp"><img src="../v17-design/home-390.webp" width="390" height="844" alt="Trang chủ v17, 390 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="home-390.webp"><img src="home-390.webp" width="390" height="844" alt="Trang chủ v18, 390 px"></a></figure>
+      </div>
+    </section>
+    <section id="login"><h2>Đăng nhập</h2>
+      <div class="pair desktop">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/login-1366.webp"><img src="../v17-design/login-1366.webp" width="1366" height="900" alt="Đăng nhập v17, 1366 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="login-1366.webp"><img src="login-1366.webp" width="1366" height="900" alt="Đăng nhập v18, 1366 px"></a></figure>
+      </div>
+      <div class="pair mobile">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/login-390.webp"><img src="../v17-design/login-390.webp" width="390" height="844" alt="Đăng nhập v17, 390 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="login-390.webp"><img src="login-390.webp" width="390" height="844" alt="Đăng nhập v18, 390 px"></a></figure>
+      </div>
+    </section>
+    <section id="app-admin"><h2>Quản trị</h2>
+      <div class="pair desktop">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-admin-1366.webp"><img src="../v17-design/app-admin-1366.webp" width="1366" height="900" alt="Quản trị v17, 1366 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-admin-1366.webp"><img src="app-admin-1366.webp" width="1366" height="900" alt="Quản trị v18, 1366 px"></a></figure>
+      </div>
+      <div class="pair mobile">
+        <figure><figcaption>v17 · Xanh dương</figcaption><a href="../v17-design/app-admin-390.webp"><img src="../v17-design/app-admin-390.webp" width="390" height="844" alt="Quản trị v17, 390 px"></a></figure>
+        <figure><figcaption>v18 · Xanh ngọc</figcaption><a href="app-admin-390.webp"><img src="app-admin-390.webp" width="390" height="844" alt="Quản trị v18, 390 px"></a></figure>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

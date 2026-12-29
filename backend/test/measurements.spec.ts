@@ -1,3 +1,4 @@
+import { inflateRawSync } from 'node:zlib';
 import request from 'supertest';
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
@@ -32,6 +33,29 @@ import {
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })
 class TestFiltersModule {}
+
+/**
+ * Ngày mẫu tính lùi từ hôm nay. Ngày viết cứng từng làm bộ test này tự hỏng khi
+ * lùi quá mốc gán thiết bị 35 ngày. 03:00–07:00Z luôn nằm trong ngày này ở Việt Nam.
+ */
+const DAY = localDateKey(new Date(Date.now() - 3 * 24 * 3600 * 1000), 'Asia/Ho_Chi_Minh');
+/** Máy đã bật từ lâu: bộ đếm có sẵn không thuộc ngày đang xét. */
+const LONG_UPTIME_MS = 40 * 24 * 3600 * 1000;
+
+/** Gộp chữ trong mọi tệp XML của .xlsx (zip) để kiểm nội dung mà không cần thêm thư viện đọc. */
+function unzipText(zip: Buffer): string {
+  let text = '';
+  let at = zip.indexOf(Buffer.from('PK\x01\x02', 'latin1'));
+  while (at !== -1 && zip.readUInt32LE(at) === 0x02014b50) {
+    const size = zip.readUInt32LE(at + 20);
+    const local = zip.readUInt32LE(at + 42);
+    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    const data = zip.subarray(start, start + size);
+    text += (zip.readUInt16LE(at + 10) === 8 ? inflateRawSync(data) : data).toString('utf8');
+    at += 46 + zip.readUInt16LE(at + 28) + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+  }
+  return text;
+}
 
 let serialCounter = 0;
 const nextSerial = () => `DEV-${String(++serialCounter).padStart(4, '0')}`;
@@ -94,7 +118,7 @@ function makeEnvelope(deviceId: string, overrides: Partial<TelemetryEnvelope> = 
     sequence: 0,
     measured_at: new Date().toISOString(),
     clock_status: 'synced',
-    uptime_ms: 5_000,
+    uptime_ms: LONG_UPTIME_MS,
     metrics: { heart_rate_bpm: 75, steps_since_boot: 10 },
     quality: { heart_rate: 'valid', motion: 'valid' },
     battery_percent: 60,
@@ -194,7 +218,7 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
     await send(ctx, fixture, makeEnvelope(fixture.deviceId, { sequence: 0, measured_at: t(0) }));
     await send(ctx, fixture, makeEnvelope(fixture.deviceId, { sequence: 1, measured_at: t(15) }));
     await send(ctx, fixture, makeEnvelope(fixture.deviceId, { sequence: 2, measured_at: t(30) }));
-    await send(ctx, fixture, makeEnvelope(fixture.deviceId, { sequence: 3, measured_at: t(300) }));
+    await send(ctx, fixture, makeEnvelope(fixture.deviceId, { sequence: 3, measured_at: t(600) }));
     // Bản ghi không có đồng hồ tin cậy (đến ngay bây giờ).
     await send(ctx, fixture, makeEnvelope(fixture.deviceId, {
       sequence: 4,
@@ -204,14 +228,14 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
       quality: { heart_rate: 'not_worn', motion: 'valid' },
     }));
 
-    // Cửa sổ chứa các snapshot → gap giữa t+30 và t+300.
+    // Cửa sổ chứa các snapshot → gap giữa t+30 và t+600.
     const windowRes = await owner.agent.get(
-      `/api/v1/subjects/${fixture.subjectId}/measurements?from=${encodeURIComponent(t(-1))}&to=${encodeURIComponent(t(305))}`,
+      `/api/v1/subjects/${fixture.subjectId}/measurements?from=${encodeURIComponent(t(-1))}&to=${encodeURIComponent(t(605))}`,
     );
     expect(windowRes.status).toBe(200);
     expect(windowRes.body.items).toHaveLength(4);
     expect(windowRes.body.gaps).toHaveLength(1);
-    expect(windowRes.body.gaps[0]).toMatchObject({ from: t(30), to: t(300), reason: 'no_data' });
+    expect(windowRes.body.gaps[0]).toMatchObject({ from: t(30), to: t(600), reason: 'no_data' });
 
     // Cửa sổ chỉ có bản ghi unsynced (quanh "bây giờ"): không có mốc tin cậy → gap clock_unsynced.
     const nowFrom = new Date(Date.now() - 30_000).toISOString();
@@ -290,7 +314,7 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
     const to = new Date().toISOString();
     const endpoints = [
       `/api/v1/subjects/${fixture.subjectId}/measurements?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=2026-11-13`,
+      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=${DAY}`,
       `/api/v1/subjects/${fixture.subjectId}/export.csv?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
       `/api/v1/subjects/${fixture.subjectId}/insights?days=7`,
     ];
@@ -299,7 +323,7 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
       expect(denied.status).toBe(403);
       expect(denied.body.code).toBe('FORBIDDEN');
       // 403 nghiệp vụ, không phải 404 giả như thể hồ sơ không tồn tại.
-      expect(denied.body.message).toBe('Chủ hồ sơ không chia sẻ số đo và lịch sử với bạn.');
+      expect(denied.body.message).toBe('Người quản lý không chia sẻ số đo và lịch sử với bạn.');
       expect(denied.body.details).toMatchObject({ reason: 'measurements_not_shared' });
     }
 
@@ -316,7 +340,7 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
     expect(ownerList.body.items).toHaveLength(1);
     expect(ownerList.body.items[0].heartRateBpm).toBe(81);
     const ownerSummary = await owner.agent.get(
-      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=2026-11-13`,
+      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=${DAY}`,
     );
     expect(ownerSummary.status).toBe(200);
     const ownerInsights = await owner.agent.get(
@@ -364,8 +388,8 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
 
   it('daily-summary: HR chỉ mẫu valid, steps delta trong boot, incidents và coverage', async () => {
     const fixture = await createClaimedDevice(ctx, admin, owner, 'Hồ sơ tổng hợp');
-    // Ngày 2026-11-13 theo Asia/Ho_Chi_Minh = 2026-11-12T17:00Z → 2026-11-13T17:00Z.
-    const dayTimes = ['2026-11-13T03:00:00Z', '2026-11-13T03:00:15Z', '2026-11-13T03:00:30Z'];
+    // Một ngày ở Asia/Ho_Chi_Minh bắt đầu lúc 17:00Z của ngày UTC hôm trước.
+    const dayTimes = [`${DAY}T03:00:00Z`, `${DAY}T03:00:15Z`, `${DAY}T03:00:30Z`];
     const hr = [70, 80, 90];
     const steps = [100, 140, 190];
     for (let i = 0; i < dayTimes.length; i += 1) {
@@ -389,7 +413,7 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
         type: 'fall',
         state: 'open',
         lastRevision: 1,
-        detectedAt: new Date('2026-11-13T04:00:00Z'),
+        detectedAt: new Date(`${DAY}T04:00:00Z`),
       },
       {
         subjectId: fixture.subjectId,
@@ -399,34 +423,60 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
         type: 'fall',
         state: 'resolved',
         lastRevision: 2,
-        detectedAt: new Date('2026-11-13T04:30:00Z'),
+        detectedAt: new Date(`${DAY}T04:30:00Z`),
       },
     ]);
 
     const response = await owner.agent.get(
-      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=2026-11-13`,
+      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=${DAY}`,
     );
     expect(response.status).toBe(200);
-    expect(response.body.date).toBe('2026-11-13');
+    expect(response.body.date).toBe(DAY);
     expect(response.body.timezone).toBe('Asia/Ho_Chi_Minh');
     expect(response.body.heartRate).toEqual({ avg: 80, min: 70, max: 90, validSamples: 3, invalidSamples: 0 });
-    expect(response.body.steps).toEqual({ total: 90, completeness: 'complete', notes: [] });
+    expect(response.body.steps).toMatchObject({ total: 90, completeness: 'partial' });
+    // Ba mẫu trong 24 giờ: số cộng được là đúng nhưng không thể gọi là "đủ ngày".
+    expect(response.body.steps.notes.join(' ')).toMatch(/không gửi dữ liệu/);
     expect(response.body.incidents).toEqual({ total: 2, resolved: 1 });
     expect(response.body.coverage.observedCount).toBe(3);
     expect(response.body.coverage.expectedCount).toBe(5760);
-    expect(response.body.lastSeenAt).toBe('2026-11-13T03:00:30.000Z');
+    expect(response.body.lastSeenAt).toBe(`${DAY}T03:00:30.000Z`);
     expect(response.body.batteryPercent).toBe(60);
     expect(response.body.source).toBe('device');
+
+    // Có số đo nhưng chưa được chia sẻ cảnh báo: null, không phải 0 lần.
+    const viewer = await registerUser(ctx.app);
+    await ctx.db.insert(careLinks).values({
+      subjectId: fixture.subjectId,
+      caregiverUserId: viewer.session.user.id,
+      invitedByUserId: owner.session.user.id,
+      permissions: {
+        historyDays: 3650,
+        canReceiveAlerts: false,
+        canAcknowledge: false,
+        canResolve: false,
+        canViewAi: false,
+        canViewMeasurements: true,
+      },
+      status: 'active',
+      sharedFrom: new Date(`${DAY}T00:00:00Z`),
+    });
+    const hidden = await viewer.agent.get(
+      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=${DAY}`,
+    );
+    expect(hidden.status).toBe(200);
+    expect(hidden.body.incidents).toBeNull();
+    expect(hidden.body.heartRate).toMatchObject({ avg: 80 });
   });
 
-  it('daily-summary steps: khoảng mất dữ liệu dài → partial, không cộng bước bắc gap', async () => {
+  it('daily-summary steps: mất mạng trong ngày rồi có lại → bộ đếm tích lũy vẫn cho đủ số bước', async () => {
     const fixture = await createClaimedDevice(ctx, admin, owner, 'Hồ sơ bước qua gap');
     const points = [
-      { at: '2026-11-13T03:00:00Z', steps: 100 },
-      { at: '2026-11-13T03:00:15Z', steps: 120 },
-      // Cách mốc trước 2h55 — dài hơn ngưỡng gap; delta 300 không được cộng.
-      { at: '2026-11-13T06:00:00Z', steps: 420 },
-      { at: '2026-11-13T06:00:15Z', steps: 440 },
+      { at: `${DAY}T03:00:00Z`, steps: 100 },
+      { at: `${DAY}T03:00:15Z`, steps: 120 },
+      // Mất mạng 2h55: counter cùng boot, cùng ngày nên 300 bước này là có thật.
+      { at: `${DAY}T06:00:00Z`, steps: 420 },
+      { at: `${DAY}T06:00:15Z`, steps: 440 },
     ];
     for (let index = 0; index < points.length; index += 1) {
       const point = points[index]!;
@@ -443,12 +493,98 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
     }
 
     const response = await owner.agent.get(
-      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=2026-11-13`,
+      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=${DAY}`,
     );
     expect(response.status).toBe(200);
-    expect(response.body.steps.total).toBe(40);
-    expect(response.body.steps.completeness).toBe('partial');
-    expect(response.body.steps.notes.join(' ')).toMatch(/mất dữ liệu/i);
+    expect(response.body.steps.total).toBe(340);
+    expect(response.body.gaps.length).toBeGreaterThan(0);
+  });
+
+  it('daily-summary: lần người đeo tự hủy không bị đếm là cảnh báo', async () => {
+    const fixture = await createClaimedDevice(ctx, admin, owner, 'Hồ sơ báo nhầm');
+    for (const [index, state] of (['cancelled', 'suspected', 'unconfirmed'] as const).entries()) {
+      await ctx.db.insert(incidents).values({
+        subjectId: fixture.subjectId,
+        assignmentId: fixture.assignmentId,
+        deviceId: fixture.deviceId,
+        deviceIncidentId: `inc-state-${index}`,
+        type: 'fall',
+        state,
+        lastRevision: 1,
+        detectedAt: new Date(`${DAY}T04:00:00Z`),
+      });
+    }
+    const response = await owner.agent.get(
+      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=${DAY}`,
+    );
+    expect(response.body.incidents).toEqual({ total: 1, resolved: 0 });
+  });
+
+  it('series: gộp trong DB, giữ thấp nhất/cao nhất, không nội suy ô trống, đúng quyền', async () => {
+    const fixture = await createClaimedDevice(ctx, admin, owner, 'Hồ sơ biểu đồ');
+    const from = new Date(`${DAY}T00:00:00Z`);
+    const at = (minute: number) => new Date(from.getTime() + minute * 60_000);
+    const rows = Array.from({ length: 600 }, (_, index) => ({
+      messageId: crypto.randomUUID(),
+      deviceId: fixture.deviceId,
+      assignmentId: fixture.assignmentId,
+      bootId: 'boot-series',
+      sequence: index,
+      // 0–100 phút đo đều mỗi 10 giây; nghỉ; không có gì sau đó.
+      measuredAt: new Date(from.getTime() + index * 10_000),
+      receivedAt: at(120),
+      clockStatus: 'synced' as const,
+      uptimeMs: index * 10_000,
+      metrics: { heart_rate_bpm: index === 300 ? 140 : 70, steps_since_boot: 0 },
+      quality: {
+        heart_rate: index < 60 ? ('not_worn' as const) : ('valid' as const),
+        motion: 'valid' as const,
+      },
+      batteryPercent: 80,
+      firmwareVersion: 'test',
+      payloadHash: crypto.randomUUID(),
+      source: 'test',
+    }));
+    await ctx.db.insert(telemetry).values(rows);
+
+    const url = (points: number) =>
+      `/api/v1/subjects/${fixture.subjectId}/measurements/series?from=${from.toISOString()}&to=${at(1440).toISOString()}&points=${points}`;
+    const response = await owner.agent.get(url(144));
+    expect(response.status).toBe(200);
+    expect(response.body.bucketSeconds).toBe(600);
+    // 10 phút đầu chưa đeo → không có ô; 90 phút còn lại → 9 ô; phần trống không bịa ô.
+    expect(response.body.points).toHaveLength(9);
+    expect(response.body.points[0]).toEqual({
+      from: at(10).toISOString(),
+      to: at(20).toISOString(),
+      avgBpm: 70,
+      minBpm: 70,
+      maxBpm: 70,
+      validSamples: 60,
+    });
+    const spike = response.body.points.find((point: { maxBpm: number }) => point.maxBpm === 140);
+    expect(spike).toMatchObject({ from: at(50).toISOString(), minBpm: 70, avgBpm: 71.2 });
+    expect(response.body.coverage.observedCount).toBe(600);
+    expect(response.body.source).toBe('device');
+
+    // Bảng số đo: mới nhất trước, sang trang không lặp và không sót.
+    const list = (cursor?: string) =>
+      owner.agent.get(
+        `/api/v1/subjects/${fixture.subjectId}/measurements?order=desc&limit=400&from=${from.toISOString()}&to=${at(1440).toISOString()}${cursor ? `&cursor=${cursor}` : ''}`,
+      );
+    const first = await list();
+    expect(first.body.items[0].measuredAt).toBe(rows[599]!.measuredAt.toISOString());
+    const second = await list(first.body.nextCursor);
+    expect(second.body.items).toHaveLength(200);
+    expect(second.body.items[0].measuredAt).toBe(rows[199]!.measuredAt.toISOString());
+    expect(second.body.items.at(-1).measuredAt).toBe(rows[0]!.measuredAt.toISOString());
+    expect(response.body.gaps).toEqual([
+      { from: rows[599]!.measuredAt.toISOString(), to: at(1440).toISOString(), reason: 'no_data' },
+    ]);
+
+    const outsider = await registerUser(ctx.app, { displayName: 'Người ngoài biểu đồ' });
+    expect((await outsider.agent.get(url(144))).status).toBe(404);
+    expect((await owner.agent.get(url(5))).status).toBe(422);
   });
 
   it('daily-summary: không mẫu HR hợp lệ → heartRate null; ngày tương lai bị 422', async () => {
@@ -460,14 +596,14 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
         makeEnvelope(fixture.deviceId, {
           sequence: i,
           boot_id: 'boot-hr',
-          measured_at: `2026-11-13T05:0${i}:00Z`,
+          measured_at: `${DAY}T05:0${i}:00Z`,
           metrics: { heart_rate_bpm: null, steps_since_boot: 10 * i },
           quality: { heart_rate: 'poor_signal', motion: 'valid' },
         }),
       );
     }
     const response = await owner.agent.get(
-      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=2026-11-13`,
+      `/api/v1/subjects/${fixture.subjectId}/daily-summary?date=${DAY}`,
     );
     expect(response.status).toBe(200);
     expect(response.body.heartRate).toBeNull();
@@ -493,14 +629,14 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
         makeEnvelope(resetFixture.deviceId, {
           sequence: i,
           boot_id: 'boot-r',
-          measured_at: `2026-11-13T06:0${i}:00Z`,
+          measured_at: `${DAY}T06:0${i}:00Z`,
           metrics: { heart_rate_bpm: null, steps_since_boot: resetSteps[i]! },
           quality: { heart_rate: 'sensor_error', motion: 'valid' },
         }),
       );
     }
     const resetRes = await owner.agent.get(
-      `/api/v1/subjects/${resetFixture.subjectId}/daily-summary?date=2026-11-13`,
+      `/api/v1/subjects/${resetFixture.subjectId}/daily-summary?date=${DAY}`,
     );
     expect(resetRes.status).toBe(200);
     expect(resetRes.body.steps.total).toBe(80);
@@ -522,17 +658,17 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
         makeEnvelope(multiFixture.deviceId, {
           sequence: i,
           boot_id: multiRows[i]!.boot,
-          measured_at: `2026-11-13T07:0${i}:00Z`,
+          measured_at: `${DAY}T07:0${i}:00Z`,
           metrics: { heart_rate_bpm: null, steps_since_boot: multiRows[i]!.steps },
           quality: { heart_rate: 'sensor_error', motion: 'valid' },
         }),
       );
     }
     const multiRes = await owner.agent.get(
-      `/api/v1/subjects/${multiFixture.subjectId}/daily-summary?date=2026-11-13`,
+      `/api/v1/subjects/${multiFixture.subjectId}/daily-summary?date=${DAY}`,
     );
     expect(multiRes.status).toBe(200);
-    expect(multiRes.body.steps).toEqual({ total: 70, completeness: 'complete', notes: [] });
+    expect(multiRes.body.steps).toMatchObject({ total: 70, completeness: 'partial' });
   });
 
   it('export.csv: đúng header, có BOM, có audit, từ chối khi không quyền', async () => {
@@ -590,6 +726,41 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
       `/api/v1/subjects/${fixture.subjectId}/export.csv?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
     );
     expect(denied.status).toBe(404);
+  });
+
+  it('export.xlsx: hai trang tiếng Việt theo giờ hồ sơ, tên tệp đọc được, có audit, người ngoài không tải được', async () => {
+    const fixture = await createClaimedDevice(ctx, admin, owner, 'Bà Tư');
+    const at = new Date(Date.now() - 3600 * 1000);
+    await send(ctx, fixture, makeEnvelope(fixture.deviceId, {
+      sequence: 0,
+      measured_at: at.toISOString(),
+      metrics: { heart_rate_bpm: 66, steps_since_boot: 7 },
+      firmware_version: '0.0.0-sim',
+    }));
+    const query = `from=${encodeURIComponent(new Date(at.getTime() - 2_000).toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`;
+    const url = `/api/v1/subjects/${fixture.subjectId}/export.xlsx?${query}`;
+    const response = await owner.agent.get(url).buffer(true).parse((res, done) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => done(null, Buffer.concat(chunks)));
+    });
+    expect(response.status).toBe(200);
+    const name = decodeURIComponent(String(response.headers['content-disposition']).split("UTF-8''")[1] ?? '');
+    expect(name).toMatch(/^Số đo Bà Tư \d{2}-\d{2}-\d{4} đến \d{2}-\d{2}-\d{4}\.xlsx$/);
+
+    const text = unzipText(response.body as Buffer);
+    for (const word of ['Theo ngày', 'Từng lần đo', 'Số đo của Bà Tư', 'Nhịp tim', 'Mô phỏng', 'Có dữ liệu mô phỏng']) {
+      expect(text).toContain(word);
+    }
+    const local = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).format(at);
+    expect(text).toContain(local);
+
+    const audits = await ctx.db.select().from(auditLogs).where(and(
+      eq(auditLogs.action, 'measurement.export'), eq(auditLogs.targetId, fixture.subjectId)));
+    expect(audits.map((row) => (row.metadata as { format?: string }).format)).toEqual(['xlsx']);
+    expect((await (await registerUser(ctx.app)).agent.get(url)).status).toBe(404);
   });
 
   it('mẫu tương lai: quá dung sai bị cách ly, trong dung sai chưa được tính; list/daily/export không vượt hiện tại', async () => {

@@ -9,7 +9,31 @@ import {
   renderPage,
   stubFetch,
   SUBJECT,
+  SUBJECT_STATUS,
 } from '../../test/utils';
+
+/** Biểu đồ dùng API gộp ô riêng, tách khỏi bảng phân trang. */
+function seriesResponse(
+  points: unknown[] = [],
+  source: 'synthetic' | 'device' = 'device',
+  gaps: unknown[] = [],
+) {
+  return mockResponse({
+    bucketSeconds: 240,
+    points,
+    coverage: {
+      from: '2026-11-13T09:00:00.000Z',
+      to: '2026-11-14T09:00:00.000Z',
+      expectedIntervalSeconds: 15,
+      observedCount: 40,
+      expectedCount: 5760,
+      percent: 50,
+    },
+    gaps,
+    excludedUnsyncedCount: 0,
+    source,
+  });
+}
 
 // FR-05 / lịch sử đo — chưa có dữ liệu phải ghi rõ bằng chữ, không hiện số 0 giả.
 describe('HistoryPage — chưa có dữ liệu', () => {
@@ -17,6 +41,7 @@ describe('HistoryPage — chưa có dữ liệu', () => {
     renderPage(<HistoryPage />, (url) => {
       const u = String(url);
       if (u.endsWith('/subjects')) return mockResponse({ items: [SUBJECT] });
+      if (u.includes('/measurements/series')) return seriesResponse();
       if (u.includes(`/subjects/${SUBJECT.id}/measurements`)) {
         return mockResponse({
           items: [],
@@ -42,22 +67,59 @@ describe('HistoryPage — chưa có dữ liệu', () => {
       return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
     });
 
-    expect(await screen.findByText('Chưa có dữ liệu')).toBeInTheDocument();
+    expect(await screen.findByText('Chưa có số đo')).toBeInTheDocument();
     expect(
-      screen.getByText(/Chưa nhận dữ liệu từ thiết bị trong khoảng thời gian này/),
+      screen.getByText(/Vòng đeo chưa gửi gì trong khoảng này/),
     ).toBeInTheDocument();
     // Không có bảng/biểu đồ, không có số 0 mạo nhận dữ liệu.
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Xem trạng thái thiết bị' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Kiểm tra vòng đeo' })).toHaveAttribute(
       'href',
       '/app/devices',
     );
+  });
+
+  it('24 giờ trống nhưng có số đo cũ hơn → nói lần đo gần nhất và mở thẳng khoảng có số đo', async () => {
+    const user = userEvent.setup();
+    renderPage(<HistoryPage />, (url) => {
+      const u = String(url);
+      if (u.endsWith('/subjects')) return mockResponse({ items: [SUBJECT] });
+      if (u.endsWith('/status')) {
+        const device = { ...SUBJECT_STATUS.devices[0]!, lastMeasuredAt: new Date(Date.now() - 3 * 86_400_000).toISOString() };
+        return mockResponse({ ...SUBJECT_STATUS, devices: [device] });
+      }
+      if (u.includes('/measurements/series')) return seriesResponse();
+      if (u.includes(`/subjects/${SUBJECT.id}/measurements`)) {
+        return mockResponse({
+          items: [],
+          nextCursor: null,
+          coverage: {
+            from: '2026-11-13T09:00:00.000Z',
+            to: '2026-11-14T09:00:00.000Z',
+            expectedIntervalSeconds: 15,
+            observedCount: 0,
+            expectedCount: 5760,
+            percent: 0,
+          },
+          gaps: [],
+          excludedUnsyncedCount: 0,
+        });
+      }
+      return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
+    });
+
+    expect(await screen.findByText('24 giờ qua chưa có số đo')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xem 7 ngày' }));
+    expect(screen.getByRole('button', { name: '7 ngày' })).toHaveAttribute('aria-pressed', 'true');
+    // Đang ở khoảng đã bao gồm lần đo cuối thì không mời mở rộng nữa.
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Xem / })).not.toBeInTheDocument());
   });
 
   it('có mẫu đồng hồ chưa đồng bộ → nêu rõ số mẫu bị loại khỏi trục thời gian', async () => {
     renderPage(<HistoryPage />, (url) => {
       const u = String(url);
       if (u.endsWith('/subjects')) return mockResponse({ items: [SUBJECT] });
+      if (u.includes('/measurements/series')) return seriesResponse();
       if (u.includes(`/subjects/${SUBJECT.id}/measurements`)) {
         return mockResponse({
           items: [],
@@ -77,8 +139,8 @@ describe('HistoryPage — chưa có dữ liệu', () => {
       return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
     });
 
-    expect(await screen.findByText('Chưa có dữ liệu')).toBeInTheDocument();
-    expect(screen.getByText(/7 mẫu đồng hồ chưa đồng bộ/)).toBeInTheDocument();
+    expect(await screen.findByText('Chưa có số đo')).toBeInTheDocument();
+    expect(screen.getByText(/Có 7 lần đo nhưng vòng đeo chưa chỉnh giờ/)).toBeInTheDocument();
   });
 });
 
@@ -107,13 +169,27 @@ describe('HistoryPage — cửa sổ chia sẻ của người thân', () => {
     permissions: { ...SUBJECT.permissions, historyDays },
   });
 
-  function renderWithSubject(subject: Record<string, unknown>, onMeasurements: (url: string) => void) {
+  const oneMeasurement = () => ({
+    ...emptyMeasurements(),
+    items: [{
+      measuredAt: '2026-11-19T08:00:00.000Z', receivedAt: '2026-11-19T08:00:00.000Z', heartRateBpm: 72,
+      heartRateQuality: 'valid', motionQuality: 'valid', stepsSinceBoot: 100, batteryPercent: 80,
+      isLate: false, isQuarantined: false,
+    }],
+  });
+
+  function renderWithSubject(
+    subject: Record<string, unknown>,
+    onMeasurements: (url: string) => void,
+    response: () => object = emptyMeasurements,
+  ) {
     return renderPage(<HistoryPage />, (url) => {
       const u = String(url);
       if (u.endsWith('/subjects')) return mockResponse({ items: [subject] });
+      if (u.includes('/measurements/series')) return seriesResponse();
       if (u.includes(`/subjects/${SUBJECT.id}/measurements`)) {
         onMeasurements(u);
-        return mockResponse(emptyMeasurements());
+        return mockResponse(response());
       }
       return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
     });
@@ -122,18 +198,18 @@ describe('HistoryPage — cửa sổ chia sẻ của người thân', () => {
   it('sharedFrom trong 24 giờ: from và CSV bắt đầu tại sharedFrom, không gửi sớm hơn', async () => {
     const sharedFrom = new Date(Date.now() - 6 * 3600 * 1000).toISOString();
     const measurementUrls: string[] = [];
-    renderWithSubject(caregiver(sharedFrom, 7), (url) => measurementUrls.push(url));
+    renderWithSubject(caregiver(sharedFrom, 7), (url) => measurementUrls.push(url), oneMeasurement);
 
-    expect(await screen.findByText('Chưa có dữ liệu')).toBeInTheDocument();
+    expect(await screen.findByText('Từng lần đo')).toBeInTheDocument();
     expect(measurementUrls.length).toBeGreaterThan(0);
 
     const measurementUrl = new URL(measurementUrls[0]!, 'http://localhost');
     const from = new Date(measurementUrl.searchParams.get('from')!).getTime();
     expect(from).toBeGreaterThanOrEqual(new Date(sharedFrom).getTime());
     expect(from - new Date(sharedFrom).getTime()).toBeLessThan(5_000);
-    expect(screen.getByText(/Dữ liệu chỉ bắt đầu từ/)).toBeInTheDocument();
+    expect(screen.getByText(/Bạn xem được từ .* lúc được mời/)).toBeInTheDocument();
 
-    const csvLink = screen.getByRole('link', { name: 'Tải CSV' });
+    const csvLink = screen.getByRole('link', { name: 'Tải Excel' });
     const csvUrl = new URL(csvLink.getAttribute('href')!, 'http://localhost');
     expect(csvUrl.searchParams.get('from')).toBe(measurementUrl.searchParams.get('from'));
     expect(csvUrl.searchParams.get('to')).toBe(measurementUrl.searchParams.get('to'));
@@ -144,7 +220,10 @@ describe('HistoryPage — cửa sổ chia sẻ của người thân', () => {
     const measurementUrls: string[] = [];
     renderWithSubject(caregiver(sharedFrom, 7), (url) => measurementUrls.push(url));
 
-    expect(await screen.findByText('Chưa có dữ liệu')).toBeInTheDocument();
+    expect(await screen.findByText('Chưa có số đo')).toBeInTheDocument();
+    // Không có gì để tải hay in thì không bày hai nút đó.
+    expect(screen.queryByRole('link', { name: 'Tải Excel' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Phiếu đi khám' })).not.toBeInTheDocument();
 
     const sevenDays = screen.getByRole('button', { name: '7 ngày' });
     expect(sevenDays).toBeDisabled();
@@ -187,7 +266,11 @@ describe('HistoryPage — không reset mỗi phút và giới hạn số dòng h
     };
   }
 
-  function measurementsPage(items: ReturnType<typeof measurementItem>[], nextCursor: string | null) {
+  function measurementsPage(
+    items: ReturnType<typeof measurementItem>[],
+    nextCursor: string | null,
+    observedCount = items.length,
+  ) {
     return {
       items,
       nextCursor,
@@ -195,7 +278,7 @@ describe('HistoryPage — không reset mỗi phút và giới hạn số dòng h
         from: '2026-11-13T09:00:00.000Z',
         to: '2026-11-14T09:00:00.000Z',
         expectedIntervalSeconds: 15,
-        observedCount: items.length,
+        observedCount,
         expectedCount: 5760,
         percent: 50,
       },
@@ -209,6 +292,7 @@ describe('HistoryPage — không reset mỗi phút và giới hạn số dòng h
     return (url: string) => {
       const u = String(url);
       if (u.endsWith('/subjects')) return mockResponse({ items: [SUBJECT] });
+      if (u.includes('/measurements/series')) return seriesResponse();
       if (u.includes(`/subjects/${SUBJECT.id}/measurements`)) {
         const parsed = new URL(u, 'http://localhost');
         const cursor = parsed.searchParams.get('cursor') ?? 'first';
@@ -226,38 +310,40 @@ describe('HistoryPage — không reset mỗi phút và giới hạn số dòng h
     const user = userEvent.setup();
     const fetchMock = stubFetch(
       measurementsHandler({
-        first: measurementsPage(Array.from({ length: 40 }, (_, i) => measurementItem(i)), 'p2'),
+        first: measurementsPage(Array.from({ length: 40 }, (_, i) => measurementItem(i)), 'p2', 65),
         p2: measurementsPage(Array.from({ length: 25 }, (_, i) => measurementItem(40 + i)), null),
       }),
     );
     renderPage(<HistoryPage />);
 
     const table = await screen.findByRole('table');
-    expect(captionOf(table)).toHaveTextContent('Đang hiển thị 10/40 dòng');
+    expect(captionOf(table)).toHaveTextContent('Đang hiện 10/65 lần đo');
 
     // Một nút duy nhất: mở hết 40 dòng đã tải trước…
     await user.click(screen.getByRole('button', { name: 'Hiện thêm 30 dòng' }));
     await waitFor(() => {
       expect(captionOf(screen.getByRole('table'))).toHaveTextContent(
-        'Đang hiển thị 40/40 dòng',
+        'Đang hiện 40/65 lần đo',
       );
     });
     // …rồi mới tải trang tiếp theo từ máy chủ, không có hai nút cạnh nhau.
-    const loadMoreButtons = screen.getAllByRole('button', { name: /Tải thêm từ máy chủ/ });
+    const loadMoreButtons = screen.getAllByRole('button', { name: /^Hiện thêm$/ });
     expect(loadMoreButtons).toHaveLength(1);
     await user.click(loadMoreButtons[0]!);
     await waitFor(() => {
       expect(captionOf(screen.getByRole('table'))).toHaveTextContent(
-        'Đang hiển thị 65/65 dòng',
+        'Đang hiện 65/65 lần đo',
       );
     });
 
     const measurementCalls = () =>
       fetchMock.mock.calls
         .map((call) => String(call[0]))
-        .filter((url) => url.includes('/measurements'));
+        .filter((url) => url.includes('/measurements') && !url.includes('/series'));
     const urlsBefore = measurementCalls();
     expect(urlsBefore).toHaveLength(2);
+    // Bảng phải bắt đầu từ lần đo mới nhất, không phải mẫu cũ nhất của khoảng.
+    expect(urlsBefore.every((url) => url.includes('order=desc'))).toBe(true);
 
     await act(async () => {
       vi.advanceTimersByTime(61_000);
@@ -265,7 +351,7 @@ describe('HistoryPage — không reset mỗi phút và giới hạn số dòng h
 
     // Không có request mới: mốc "bây giờ" chỉ đổi nhãn, không đổi queryKey.
     expect(measurementCalls()).toEqual(urlsBefore);
-    expect(screen.getByRole('table')).toHaveTextContent('Đang hiển thị 65/65 dòng');
+    expect(screen.getByRole('table')).toHaveTextContent('Đang hiện 65/65 lần đo');
     expect(screen.getAllByRole('row')).toHaveLength(66);
   });
 
@@ -282,7 +368,7 @@ describe('HistoryPage — không reset mỗi phút và giới hạn số dòng h
     );
 
     const table = await screen.findByRole('table');
-    expect(captionOf(table)).toHaveTextContent('Đang hiển thị 10/450 dòng');
+    expect(captionOf(table)).toHaveTextContent('Đang hiện 10/450 lần đo');
     expect(screen.getAllByRole('row')).toHaveLength(11);
 
     // Chỉ còn một nút "Hiện thêm"; mỗi lần 50 dòng tới trần 400.
@@ -296,15 +382,48 @@ describe('HistoryPage — không reset mỗi phút và giới hạn số dòng h
     expect(screen.queryByRole('button', { name: /Hiện thêm/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Hiện tới/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Hiện tất cả/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/Dùng nút “Tải CSV” ở trên để xem toàn bộ 450 dòng đã tải/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Tải CSV' }).getAttribute('href')).toContain(
-      '/export.csv',
+    expect(screen.getByText(/Bảng hiện tối đa 400 lần đo gần nhất.*lấy đủ 450 lần đo/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Tải Excel' }).getAttribute('href')).toContain(
+      '/export.xlsx',
     );
 
     // Desktop chỉ render bảng, không render thêm danh sách thẻ.
     expect(
       screen.queryByRole('list', { name: 'Dữ liệu đo trong khoảng đã chọn' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('biểu đồ vẽ cả khoảng từ dữ liệu gộp, dù bảng mới tải trang đầu; nhãn mô phỏng theo nguồn thật', async () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 10, 13, 9, minute)).toISOString();
+    const points = Array.from({ length: 300 }, (_, index) => ({
+      from: at(index * 4),
+      to: at(index * 4 + 4),
+      avgBpm: 70,
+      minBpm: index === 10 ? 51 : 66,
+      maxBpm: index === 200 ? 133 : 74,
+      validSamples: 16,
+    }));
+    const table = measurementsHandler({
+      first: measurementsPage(Array.from({ length: 20 }, (_, i) => measurementItem(i)), 'p2', 5000),
+    });
+    const { unmount } = renderPage(<HistoryPage />, (url) =>
+      String(url).includes('/series') ? seriesResponse(points, 'device') : table(String(url)),
+    );
+    expect(
+      await screen.findByRole('img', { name: /thấp nhất 51, cao nhất 133 nhịp\/phút/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/mô phỏng/)).not.toBeInTheDocument();
+    unmount();
+    renderPage(<HistoryPage />, (url) =>
+      String(url).includes('/series') ? seriesResponse(points, 'synthetic', [
+            { from: at(1200), to: at(1440), reason: 'no_data' },
+          ])
+        : table(String(url)),
+    );
+    expect(await screen.findByText(/Dữ liệu mô phỏng/)).toBeInTheDocument();
+    // Trống 4 giờ cuối thì có số đo 20 giờ, dù số lần đo chỉ đạt 50%.
+    expect(screen.getByText('Có số đo').nextElementSibling).toHaveTextContent('20/ 24 giờ');
+    expect(screen.getByRole('link', { name: 'Nhờ trợ lý giải thích số đo này' }).getAttribute('href')).toContain('/app/assistant?q=');
   });
 
   it('màn hình hẹp chỉ render danh sách thẻ, không render bảng', async () => {
@@ -359,12 +478,13 @@ describe('HistoryPage — thiếu quyền xem số đo', () => {
       return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
     });
 
-    expect(await screen.findByText('Chủ hồ sơ không chia sẻ số đo')).toBeInTheDocument();
+    expect(await screen.findByText('Bạn chưa được xem số đo')).toBeInTheDocument();
     expect(
-      screen.getByText(/Chủ hồ sơ không chia sẻ số đo và lịch sử với bạn/),
+      screen.getByText(/Bạn vẫn nhận cảnh báo nếu được cho phép/),
     ).toBeInTheDocument();
     expect(screen.queryByText('Không tải được dữ liệu đo')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Tải CSV' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Tải Excel' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Nhờ trợ lý/ })).not.toBeInTheDocument();
     expect(requested).toHaveLength(0);
   });
 
@@ -374,7 +494,7 @@ describe('HistoryPage — thiếu quyền xem số đo', () => {
       if (u.endsWith('/subjects')) return mockResponse({ items: [SUBJECT] });
       if (u.includes('/measurements')) {
         return mockResponse(
-          errorEnvelope('Chủ hồ sơ không chia sẻ số đo và lịch sử với bạn.', 'FORBIDDEN'),
+          errorEnvelope('Bạn chưa được xem số đo và lịch sử với bạn.', 'FORBIDDEN'),
           403,
         );
       }
@@ -382,10 +502,10 @@ describe('HistoryPage — thiếu quyền xem số đo', () => {
     });
 
     expect(
-      await screen.findByText('Chủ hồ sơ không chia sẻ số đo', {}, { timeout: 5000 }),
+      await screen.findByText('Bạn chưa được xem số đo', {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.queryByText('Không tải được dữ liệu đo')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Tải CSV' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Tải Excel' })).not.toBeInTheDocument();
   });
 });
 // v7 lane H — khoảng lọc nằm trong URL: reload/back không mất lựa chọn.
@@ -454,6 +574,9 @@ describe('HistoryPage — lựa chọn khoảng nằm trong URL', () => {
       'false',
     );
 
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some((call) => String(call[0]).includes('/measurements'))).toBe(true),
+    );
     const measurementUrl = new URL(
       fetchMock.mock.calls
         .map((call) => String(call[0]))
@@ -463,7 +586,7 @@ describe('HistoryPage — lựa chọn khoảng nằm trong URL', () => {
     const from = new Date(measurementUrl.searchParams.get('from')!).getTime();
     const to = new Date(measurementUrl.searchParams.get('to')!).getTime();
     expect(to - from).toBeGreaterThanOrEqual(30 * 24 * 3600 * 1000 - 5_000);
-    expect(screen.getByText('Dữ liệu hiển thị là dữ liệu mô phỏng.')).toBeInTheDocument();
+    expect(await screen.findByRole('table')).toBeInTheDocument();
   });
 
   it('đổi khoảng ghi vào URL; Back của trình duyệt trả lại khoảng trước', async () => {
@@ -489,5 +612,88 @@ describe('HistoryPage — lựa chọn khoảng nằm trong URL', () => {
       'aria-pressed',
       'true',
     );
+  });
+});
+
+// Bốn ô số ở đầu trang Sức khỏe: trung bình có trọng số, bước chân, thời gian có số đo.
+describe('HistoryPage — ô số tóm tắt', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 10, 14, 1, minute)).toISOString();
+  const item = {
+    measuredAt: at(0),
+    receivedAt: at(0),
+    heartRateBpm: 70,
+    heartRateQuality: 'valid',
+    motionQuality: 'valid',
+    stepsSinceBoot: 10,
+    batteryPercent: 80,
+    isLate: false,
+    isQuarantined: false,
+  };
+  const day = (completeness: 'complete' | 'unavailable', total: number) => ({
+    date: '2026-11-14',
+    hasData: true,
+    source: 'device',
+    heartRate: null,
+    steps: { total, completeness },
+    coverage: { percent: 50, observedCount: 1, expectedCount: 2 },
+    incidents: { total: 0, resolved: 0 },
+  });
+  const handler = (insightDay: ReturnType<typeof day>) => (url: string) => {
+    if (url.endsWith('/subjects')) return mockResponse({ items: [SUBJECT] });
+    if (url.includes('/measurements/series')) {
+      return seriesResponse(
+        [
+          { from: at(0), to: at(5), avgBpm: 60, minBpm: 55, maxBpm: 65, validSamples: 30 },
+          { from: at(5), to: at(10), avgBpm: 100, minBpm: 90, maxBpm: 120, validSamples: 10 },
+        ],
+        'device',
+      );
+    }
+    if (url.includes('/insights')) {
+      return mockResponse({
+        subjectId: SUBJECT.id,
+        timezone: 'Asia/Ho_Chi_Minh',
+        from: at(0),
+        to: at(10),
+        days: [insightDay],
+        summary: {
+          dataDays: 1,
+          avgHeartRate: null,
+          totalSteps: insightDay.steps.total,
+          avgCoveragePercent: 50,
+          incidentsTotal: 0,
+          incidentsResolved: 0,
+          syntheticDays: 0,
+        },
+        notes: [],
+      });
+    }
+    if (url.includes(`/subjects/${SUBJECT.id}/measurements`)) {
+      return mockResponse({
+        items: [item],
+        nextCursor: null,
+        coverage: { from: at(0), to: at(10), expectedIntervalSeconds: 15, observedCount: 1, expectedCount: 2, percent: 50 },
+        gaps: [],
+        excludedUnsyncedCount: 0,
+      });
+    }
+    return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
+  };
+  const tile = (label: string) => screen.getByText(label).closest('div')!;
+
+  it('trung bình tính theo số lần đo, không phải trung bình của từng ô', async () => {
+    renderPage(<HistoryPage />, handler(day('complete', 1680)));
+    await screen.findByText('Nhịp tim trung bình');
+    // (60×30 + 100×10) / 40 = 70, không phải 80.
+    await waitFor(() => expect(tile('Nhịp tim trung bình')).toHaveTextContent('70nhịp/phút'));
+    expect(tile('Thấp nhất – cao nhất')).toHaveTextContent('55 – 120');
+    await waitFor(() => expect(tile('Bước hôm nay')).toHaveTextContent('1.680'));
+  });
+
+  it('không đủ dữ liệu bước thì ghi "—", không ghi 0', async () => {
+    renderPage(<HistoryPage />, handler(day('unavailable', 0)));
+    await screen.findByText('Bước hôm nay');
+    await waitFor(() => expect(tile('Nhịp tim trung bình')).toHaveTextContent('70'));
+    expect(tile('Bước hôm nay')).toHaveTextContent('Bước hôm nay—');
   });
 });

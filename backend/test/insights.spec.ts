@@ -93,7 +93,8 @@ function makeEnvelope(
     sequence: 0,
     measured_at: new Date().toISOString(),
     clock_status: 'synced',
-    uptime_ms: 5_000,
+    // Máy đã bật từ lâu: bộ đếm có sẵn không thuộc ngày đang xét.
+    uptime_ms: 40 * 24 * 3600 * 1000,
     metrics: { heart_rate_bpm: 75, steps_since_boot: 10 },
     quality: { heart_rate: 'valid', motion: 'valid' },
     battery_percent: 60,
@@ -267,7 +268,7 @@ describe('Xu hướng: GET /subjects/:id/insights', () => {
       incidentsResolved: 0,
     });
     expect(response.body.notes.length).toBeLessThanOrEqual(3);
-    expect(response.body.notes.join(' ')).toMatch(/5\/7 ngày không có mẫu đo/);
+    expect(response.body.notes.join(' ')).toMatch(/5\/7 ngày không có số đo/);
   });
 
   it('ngày theo timezone hồ sơ (Asia/Ho_Chi_Minh), không theo ngày UTC của máy chủ', async () => {
@@ -506,6 +507,24 @@ describe('Xu hướng: GET /subjects/:id/insights', () => {
     expect(dayByDate(response.body, today).incidents).toEqual({ total: 1, resolved: 1 });
     expect(response.body.summary.incidentsTotal).toBe(1);
 
+    // Chưa được chia sẻ cảnh báo → null ở mọi ngày và ở tổng, không phải 0.
+    await ctx.db
+      .update(careLinks)
+      .set({ permissions: { ...DEFAULT_CARE_PERMISSIONS, historyDays: 30, canReceiveAlerts: false } })
+      .where(eq(careLinks.caregiverUserId, caregiver.session.user.id));
+    const noAlerts = await caregiver.agent.get(
+      `/api/v1/subjects/${fixture.subjectId}/insights?days=7`,
+    );
+    expect(noAlerts.status).toBe(200);
+    expect(noAlerts.body.days.map((day: InsightDayBody) => day.incidents)).toEqual(
+      Array(7).fill(null),
+    );
+    expect(noAlerts.body.summary).toMatchObject({
+      incidentsTotal: null,
+      incidentsResolved: null,
+      avgHeartRate: 80,
+    });
+
     // 4) historyDays = 1 cắt thêm: today-2 trở về trước rỗng dù sharedFrom cũ.
     const shortHistory = await registerUser(ctx.app);
     await ctx.db.insert(careLinks).values({
@@ -688,13 +707,13 @@ describe('Xu hướng: GET /subjects/:id/insights', () => {
     // today-4: chỉ một mốc → không suy ra delta, partial.
     const day4 = addDays(today, -4);
     await push('boot-single', at(day4, '01:00:00'), 500);
-    // today-3: gap > 4 nhịp tim (60s) → bỏ đoạn nhảy, vẫn cộng phần trước, partial.
+    // today-3: mất mạng 10 phút trong ngày → counter cùng boot vẫn cho đủ số bước.
     const day3 = addDays(today, -3);
     await push('boot-gap', at(day3, '02:00:00'), 20);
     await push('boot-gap', at(day3, '02:00:15'), 50);
     await push('boot-gap', at(day3, '02:00:30'), 60);
     await push('boot-gap', at(day3, '02:10:30'), 500);
-    // today-2: đổi boot (reset hợp lệ) → cộng delta trong từng boot, complete.
+    // today-2: đổi boot → cộng delta trong từng boot; vài mẫu/ngày nên vẫn partial.
     const day2 = addDays(today, -2);
     await push('boot-x', at(day2, '03:00:00'), 100);
     await push('boot-x', at(day2, '03:00:15'), 140);
@@ -726,19 +745,19 @@ describe('Xu hướng: GET /subjects/:id/insights', () => {
       completeness: 'partial',
     });
     expect(dayByDate(response.body, day3).steps).toEqual({
-      total: 40,
+      total: 480,
       completeness: 'partial',
     });
     expect(dayByDate(response.body, day2).steps).toEqual({
       total: 60,
-      completeness: 'complete',
+      completeness: 'partial',
     });
     expect(dayByDate(response.body, day1).steps).toEqual({
       total: 80,
       completeness: 'partial',
     });
-    expect(response.body.summary.totalSteps).toBe(180);
-    expect(response.body.notes.join(' ')).toMatch(/ước tính một phần/);
+    expect(response.body.summary.totalSteps).toBe(620);
+    expect(response.body.notes.join(' ')).toMatch(/4 ngày đếm thiếu bước/);
     expect(response.body.summary.dataDays).toBe(5);
   });
 

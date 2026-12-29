@@ -160,7 +160,7 @@ export class SubjectsService {
     const subject = await this.resolveSubjectForOwnerAction(
       user.id,
       subjectId,
-      'Chỉ chủ hồ sơ được lưu trữ hồ sơ.',
+      'Chỉ người quản lý được lưu trữ hồ sơ.',
     );
     if (subject.archivedAt) {
       throw AppError.conflict('Hồ sơ đã được lưu trữ trước đó.');
@@ -241,7 +241,7 @@ export class SubjectsService {
     const subject = await this.resolveSubjectForOwnerAction(
       user.id,
       subjectId,
-      'Chỉ chủ hồ sơ được ghi nhận yêu cầu xóa dữ liệu.',
+      'Chỉ người quản lý được ghi nhận yêu cầu xóa dữ liệu.',
     );
     this.assertConfirmationName(subject.displayName, input.confirmationName);
 
@@ -319,7 +319,7 @@ export class SubjectsService {
   }
 
   private assertOwner(role: SubjectRole): void {
-    if (role !== 'owner') throw AppError.forbidden('Chỉ chủ hồ sơ được thực hiện thao tác này.');
+    if (role !== 'owner') throw AppError.forbidden('Chỉ người quản lý được thực hiện thao tác này.');
   }
 
   private assertValidTimezone(timezone: string): void {

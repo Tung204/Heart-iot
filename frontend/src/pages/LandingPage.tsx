@@ -11,27 +11,28 @@ import '../styles/public.css';
 import '../styles/public-identity.css';
 import '../styles/home.css';
 
+/** Dòng an toàn ngay dưới CTA: cần có mạng, không tự gọi cấp cứu, nguy cấp thì gọi 115. */
 export const HERO_SAFETY_NOTE =
-  'Dữ liệu mô phỏng · cảnh báo chỉ hiện khi web đang kết nối · không tự gọi cấp cứu · không thay thế cấp cứu.';
+  'Cần có mạng để nhận cảnh báo. Ứng dụng không tự gọi cấp cứu, khi nguy cấp hãy gọi 115.';
 
 const FLOW_STEPS = [
-  { label: 'Thiết bị', hint: 'Nhịp tim, vận động, kết nối', symbol: 'device' },
-  { label: 'Dữ liệu · Cảnh báo', hint: 'Theo người được chọn', symbol: 'data' },
-  { label: 'Người hỗ trợ · Trợ lý AI', hint: 'Cùng xem và phối hợp', symbol: 'people' },
+  { label: 'Vòng đeo', hint: 'Nhịp tim, bước chân, té ngã', symbol: 'device' },
+  { label: 'Ứng dụng', hint: 'Lưu số đo, phát hiện việc cần chú ý', symbol: 'data' },
+  { label: 'Cả nhà', hint: 'Cùng xem, ai rảnh thì giúp', symbol: 'people' },
 ] as const;
 
 const QUESTIONS = [
   {
     title: 'Người thân được xem những gì?',
-    text: 'Chủ hồ sơ chọn quyền khi mời người thân. Quyền xem số đo và quyền nhận cảnh báo được chia sẻ riêng.',
+    text: 'Người quản lý chọn khi mời: xem số đo, nhận cảnh báo, hỏi trợ lý. Đổi hoặc thu hồi lúc nào cũng được.',
   },
   {
     title: 'Đóng trình duyệt có nhận được cảnh báo không?',
-    text: 'Hiện tại, cảnh báo chỉ cập nhật khi web đang mở và còn kết nối. Hệ thống không tự gọi cấp cứu.',
+    text: 'Có, nếu bật Thông báo trong mục Tài khoản. Máy vẫn cần có mạng, và ứng dụng không tự gọi cấp cứu.',
   },
   {
-    title: 'Trợ lý AI hỗ trợ như thế nào?',
-    text: 'Trợ lý giải thích số liệu được chia sẻ. Khi chưa kết nối dịch vụ AI, ứng dụng dùng tóm tắt theo mẫu và ghi rõ nguồn.',
+    title: 'Trợ lý AI giúp được gì?',
+    text: 'Hỏi về số đo, cách chăm sóc, hoặc nhờ đặt lịch nhắc bằng lời hay ảnh đơn thuốc. Trợ lý có thể sai và không thay bác sĩ.',
   },
 ] as const;
 
@@ -49,7 +50,7 @@ export function LandingPage() {
       <SkipLink />
       <SiteHeader>
         <nav className="home-nav" aria-label="Nội dung trang chủ">
-          <a href="#landing-rows-title">Khám phá</a>
+          <a href="#landing-rows-title">Tính năng</a>
           <a href="#home-connection-title">Kết nối</a>
           <a href="#home-questions-title">Câu hỏi</a>
         </nav>
@@ -59,17 +60,16 @@ export function LandingPage() {
         <section className="landing-hero home-hero" aria-labelledby="hero-title">
           <div className="container home-hero__inner">
             <div className="landing-hero__copy home-hero__copy">
-              <p className="home-kicker">Sức khỏe gia đình, được kết nối.</p>
               <h1 id="hero-title" className="home-hero__title" aria-label="Hiểu sức khỏe. Gần người thân.">
                 <span>Hiểu sức khỏe.</span><span>Gần người thân.</span>
               </h1>
-              <p className="home-hero__lead">Theo dõi sức khỏe, nhận cảnh báo và cùng chăm sóc người thân trên một giao diện.</p>
+              <p className="home-hero__lead">Xem nhịp tim, nhận cảnh báo té ngã và nhắc thuốc cho ông bà, cha mẹ từ xa.</p>
               <div className="landing-hero__actions home-hero__actions">
                 {user ? <ButtonLink to="/app">Mở ứng dụng <span aria-hidden="true">↗</span></ButtonLink> : null}
                 {guest ? <><ButtonLink className="home-hero__primary-action" to="/register">Tạo tài khoản <span aria-hidden="true">↗</span></ButtonLink><ButtonLink to="/login" variant="secondary">Đăng nhập <span aria-hidden="true">→</span></ButtonLink></> : null}
               </div>
-              {me.isPending ? <p className="home-session--loading" role="status" aria-busy="true">Đang kiểm tra phiên đăng nhập…</p> : null}
-              {sessionFailed ? <div className="landing-session"><p role="status">Không kiểm tra được phiên đăng nhập.</p><div className="landing-session__actions"><ButtonLink to="/login" variant="secondary">Đăng nhập</ButtonLink><ButtonLink to="/register" variant="secondary">Tạo tài khoản</ButtonLink><Button variant="subtle" onClick={() => void me.refetch()} disabled={me.isFetching}>{me.isFetching ? 'Đang thử lại…' : 'Thử lại'}</Button></div></div> : null}
+              {me.isPending ? <p className="landing-session" role="status" aria-busy="true">Đang kiểm tra phiên đăng nhập…</p> : null}
+              {sessionFailed ? <div className="landing-session"><p role="status">Không kiểm tra được phiên đăng nhập.</p><div className="landing-session__actions">{user ? null : <><ButtonLink to="/login" variant="secondary">Đăng nhập</ButtonLink><ButtonLink to="/register" variant="secondary">Tạo tài khoản</ButtonLink></>}<Button variant="subtle" onClick={() => void me.refetch()} disabled={me.isFetching}>{me.isFetching ? 'Đang thử lại…' : 'Thử lại'}</Button></div></div> : null}
               <p className="home-hero__note">{HERO_SAFETY_NOTE}</p>
             </div>
             <div className="home-hero__visual"><PublicProductVisual /></div>
@@ -79,8 +79,7 @@ export function LandingPage() {
         <HomeReveal className="home-features" labelledBy="landing-rows-title">
           <div className="container">
             <div className="home-section-heading">
-              <h2 id="landing-rows-title">Một góc nhìn chung.{' '}<br /><span>Nhiều cách để quan tâm.</span></h2>
-              <p>Số đo, cảnh báo và trợ lý được đặt đúng ngữ cảnh, để bạn biết điều gì cần chú ý.</p>
+              <h2 id="landing-rows-title">Mở ra là biết{' '}<br /><span>người thân có ổn không.</span></h2>
             </div>
             <HomeFeatures />
           </div>
@@ -90,7 +89,7 @@ export function LandingPage() {
           <div className="container">
             <div className="home-connection__heading">
               <h2 id="home-connection-title">Kết nối người thân.{' '}<br /><span>Giữ quyền riêng tư.</span></h2>
-              <p>Chủ hồ sơ quyết định ai được xem số đo và ai được nhận cảnh báo.</p>
+              <p>Mỗi người chỉ thấy phần được chia sẻ.</p>
             </div>
             <div className="home-connection__inner">
               <figure className="landing-map home-flow" aria-labelledby="landing-map-caption">
@@ -103,11 +102,11 @@ export function LandingPage() {
                     </li>
                   ))}
                 </ol>
-                <figcaption id="landing-map-caption">Dữ liệu từ thiết bị tới người hỗ trợ và trợ lý AI.</figcaption>
+                <figcaption id="landing-map-caption">Số đo đi từ vòng đeo tới cả nhà.</figcaption>
               </figure>
               <div className="home-permissions">
-                <div><span className="home-permissions__check" aria-hidden="true">✓</span><div><h3>Chia sẻ theo từng quyền</h3><p>Xem số đo và nhận cảnh báo là hai quyền riêng biệt.</p></div></div>
-                <div><span className="home-permissions__check" aria-hidden="true">✓</span><div><h3>Chủ động thay đổi</h3><p>Chủ hồ sơ có thể thu hồi quyền chia sẻ khi cần.</p></div></div>
+                <div><span className="home-permissions__check" aria-hidden="true">✓</span><div><h3>Chia sẻ từng phần</h3><p>Xem số đo và nhận cảnh báo là hai quyền riêng.</p></div></div>
+                <div><span className="home-permissions__check" aria-hidden="true">✓</span><div><h3>Đổi ý lúc nào cũng được</h3><p>Sửa hoặc thu hồi quyền chỉ bằng một nút.</p></div></div>
               </div>
             </div>
           </div>
@@ -115,7 +114,7 @@ export function LandingPage() {
 
         <HomeReveal className="home-questions" labelledBy="home-questions-title">
           <div className="container home-questions__inner">
-            <div><p className="home-questions__label">Trước khi bắt đầu</p><h2 id="home-questions-title">Những điều{' '}<br /><span>bạn muốn biết.</span></h2></div>
+            <div><h2 id="home-questions-title">Những điều{' '}<br /><span>bạn muốn biết.</span></h2></div>
             <div className="home-questions__list">
               {QUESTIONS.map((question) => <details key={question.title}><summary>{question.title}<span className="home-question-mark" aria-hidden="true" /></summary><p>{question.text}</p></details>)}
             </div>
@@ -124,7 +123,7 @@ export function LandingPage() {
       </main>
       <footer className="home-footer">
         <div className="container home-footer__top"><p>Cùng chăm sóc.{' '}<br /><span>Theo cách của gia đình.</span></p><a href="#main" aria-label="Về đầu trang">↑</a></div>
-        <div className="container home-footer__inner"><p className="home-footer__brand">Theo dõi sức khỏe</p><p>Kết nối dữ liệu. Gắn kết người thân.</p><span>Heart IoT</span></div>
+        <div className="container home-footer__inner"><p className="home-footer__brand">Theo dõi sức khỏe</p></div>
       </footer>
     </div>
   );

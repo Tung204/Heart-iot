@@ -22,6 +22,7 @@ import {
 const PERMISSIONS = {
   ...DEFAULT_CARE_PERMISSIONS,
   canViewMeasurements: true,
+  canViewAi: true,
 };
 
 const LIMITED_PERMISSIONS = {
@@ -124,7 +125,7 @@ describe('Thông báo theo hồ sơ (V9.2a)', () => {
     expect(typeof item.body).toBe('string');
   });
 
-  it('caregiver có canViewMeasurements thấy và đánh dấu đọc được', async () => {
+  it('caregiver có quyền xem số đo + trợ lý thấy bản tin và đánh dấu đọc được', async () => {
     const row = await insertCareNotification({ recipientUserId: caregiver.session.user.id });
     const list = await caregiver.agent.get('/api/v1/notifications');
     expect(list.status).toBe(200);

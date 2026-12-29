@@ -13,5 +13,6 @@
 - Luồng cảnh báo không phụ thuộc lời trả lời AI. Cần xử lý gửi trùng, dữ liệu cũ, mất kết nối và quyền truy cập dữ liệu sức khỏe.
 - Chỉ đưa dữ liệu tổng hợp vào ví dụ/fixture. Không commit credentials, thông tin cá nhân hay dữ liệu đo thật chưa được phép.
 - Bắt đầu bằng lint/type-check liên quan khi đã có toolchain, rồi chạy test nhỏ nhất bao phủ hành vi thay đổi. Mở rộng khi có lý do; test chạy tuần tự mặc định. Không nới hoặc bỏ test hợp lệ để làm xanh kết quả.
+- **Không push thẳng vào nhánh chính `master`.** Mọi thay đổi đi qua nhánh riêng và pull request, chờ CI đạt rồi mới gộp. GitHub cũng chặn việc này bằng ruleset “Chỉ gộp vào nhánh chính qua PR”, áp dụng cho cả chủ repo; không tắt hoặc vượt luật khi người dùng chưa yêu cầu.
 - Khi mới sửa tài liệu: kiểm liên kết, JSON minh họa và sự nhất quán; không báo đã chạy test ứng dụng khi chưa có ứng dụng.
 - `docs/html/index.html` được sinh từ Markdown/JSON bằng `tools/docs/build.py`. Sau khi sửa nguồn được đưa vào HTML, sinh lại và chạy `--check`; đọc `tools/docs/README.md`. Không sửa trực tiếp HTML đầu ra.

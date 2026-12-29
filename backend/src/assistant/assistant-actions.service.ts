@@ -57,6 +57,8 @@ const CAN: AssistantCapabilities['can'] = [
   },
 ];
 
+import { ASSISTANT_AI_ADAPTER, type AssistantAiAdapter } from './assistant-adapter';
+
 /**
  * Việc trợ lý web không được tự làm. Danh sách này vừa là tài liệu sản phẩm,
  * vừa là contract để UI hiển thị ranh giới; backend vẫn kiểm quyền ở từng API.
@@ -85,7 +87,7 @@ const CANNOT: AssistantCapabilities['cannot'] = [
   {
     id: 'access.grant',
     label: 'Cấp hoặc thu quyền chia sẻ',
-    reason: 'Quyền riêng tư do chủ hồ sơ quản lý, không tự động qua hội thoại.',
+    reason: 'Quyền riêng tư do người quản lý quyết định, không tự động qua hội thoại.',
   },
   {
     id: 'data.delete',
@@ -137,6 +139,7 @@ export class AssistantActionsService {
     private readonly audit: AuditService,
     private readonly reminders: RemindersService,
     private readonly maintenance: MaintenanceService,
+    @Inject(ASSISTANT_AI_ADAPTER) private readonly ai: AssistantAiAdapter,
   ) {}
 
   async capabilities(user: UserSummary, subjectId: string): Promise<AssistantCapabilities> {
@@ -144,10 +147,16 @@ export class AssistantActionsService {
     const owner = access.role === 'owner';
     return assistantCapabilitiesSchema.parse({
       subjectId,
+      commands: {
+        // Hiểu câu tự nhiên cần model; chưa cấu hình thì UI dùng luồng nháp theo mẫu câu.
+        careReminderCreate: owner && this.ai.isConfigured(),
+        authorization: 'explicit_request',
+        undoWindowMinutes: 15,
+      },
       can: CAN.map((capability) => ({
         ...capability,
         available: owner,
-        unavailableReason: owner ? null : 'Chỉ chủ hồ sơ mới được tạo hành động này.',
+        unavailableReason: owner ? null : 'Chỉ người quản lý mới được tạo hành động này.',
       })),
       cannot: CANNOT,
     });
@@ -160,7 +169,7 @@ export class AssistantActionsService {
   ): Promise<AssistantDraft> {
     const access = await this.access.requireSubject(user.id, subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới được tạo nháp hành động.');
+      throw AppError.forbidden('Chỉ người quản lý mới được tạo nháp hành động.');
     }
     const parsed = createAssistantDraftSchema.parse(input);
     const payload = parseDraftPayload(parsed.capability, parsed.input);
@@ -185,7 +194,7 @@ export class AssistantActionsService {
   ): Promise<AssistantDraft> {
     const access = await this.access.requireSubject(user.id, subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới được tạo nháp hành động.');
+      throw AppError.forbidden('Chỉ người quản lý mới được tạo nháp hành động.');
     }
     const parsed = assistantDraftFromTextSchema.parse(input);
     const payload = parseAssistantDraftText(parsed.text, {
@@ -315,7 +324,7 @@ export class AssistantActionsService {
     const initial = await this.requireOwnedDraft(user, draftId);
     const access = await this.access.requireSubject(user.id, initial.subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới được sửa nháp này.');
+      throw AppError.forbidden('Chỉ người quản lý mới được sửa nháp này.');
     }
     const parsed = updateAssistantDraftSchema.parse(input);
     const payload = parseDraftPayload(initial.capability, parsed.input);
@@ -392,7 +401,7 @@ export class AssistantActionsService {
   ): Promise<AssistantDraft[]> {
     const access = await this.access.requireSubject(user.id, subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới được xem nháp hành động.');
+      throw AppError.forbidden('Chỉ người quản lý mới được xem nháp hành động.');
     }
     const rows = await this.db
       .select()
@@ -416,14 +425,12 @@ export class AssistantActionsService {
     return toDraft(row);
   }
 
-  async confirm(user: UserSummary, draftId: string): Promise<AssistantDraft> {
+  async confirm(user: UserSummary, draftId: string, previewDigest: string): Promise<AssistantDraft> {
     const initial = await this.requireOwnedDraft(user, draftId);
     const access = await this.access.requireSubject(user.id, initial.subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới được xác nhận nháp này.');
+      throw AppError.forbidden('Chỉ người quản lý mới được xác nhận nháp này.');
     }
-    const payload = parseStoredPayload(initial);
-    const expectedDigest = computeDraftDigest(initial.capability, initial.subjectId, payload);
     const now = new Date();
 
     const outcome = await this.db.transaction(async (tx): Promise<ConfirmOutcome> => {
@@ -436,6 +443,10 @@ export class AssistantActionsService {
       const row = lockedRows[0];
       if (!row) return { kind: 'missing' };
 
+      // Đối chiếu nội dung client đã xem, kể cả khi tab khác đã confirm.
+      if (previewDigest !== row.previewDigest) {
+        return { kind: 'conflict', message: 'Nội dung nháp đã thay đổi; hãy tải lại và xem trước khi lưu.' };
+      }
       if (row.status === 'confirmed') return { kind: 'ok', row };
       if (row.status !== 'draft') {
         return {
@@ -454,7 +465,7 @@ export class AssistantActionsService {
 
       const storedPayload = parseStoredPayload(row);
       const storedDigest = computeDraftDigest(row.capability, row.subjectId, storedPayload);
-      if (storedDigest !== row.previewDigest || expectedDigest !== row.previewDigest) {
+      if (storedDigest !== row.previewDigest) {
         return { kind: 'conflict', message: 'Nội dung nháp đã thay đổi hoặc không còn hợp lệ.' };
       }
 
@@ -662,6 +673,10 @@ function canonicalDraftPayload(
       startsOn: reminder.startsOn,
       endsOn: reminder.endsOn ?? null,
       active: reminder.active,
+      // Chỉ thêm khi có đặt riêng: nháp tạo trước khi có trường này giữ nguyên digest.
+      ...(reminder.overdueAfterMinutes == null
+        ? {}
+        : { overdueAfterMinutes: reminder.overdueAfterMinutes }),
     };
   }
   if (capability === TASK_CAPABILITY) {

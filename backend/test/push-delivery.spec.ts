@@ -131,7 +131,7 @@ describe('Worker gửi Web Push', () => {
     const parsedPayload = JSON.parse(payload);
     expect(parsedPayload).toMatchObject({
       title: 'Bản tin chăm sóc',
-      body: 'Có bản tin chăm sóc cuối ngày — mở ứng dụng để xem.',
+      body: 'Có bản tin chăm sóc mới. Mở ứng dụng để xem.',
       url: `/app/care?subjectId=${fx.subjectId}`,
       target: { kind: 'care', subjectId: fx.subjectId },
     });

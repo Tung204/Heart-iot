@@ -179,6 +179,27 @@ describe('Ingest telemetry', () => {
     await ctx.close();
   });
 
+  it('vòng đeo chưa có chủ tự xin mã ghép bằng khóa của nó; đã có chủ thì 409, sai khóa thì 401', async () => {
+    const created = await admin.agent
+      .post('/api/v1/admin/devices')
+      .set('Origin', TEST_ORIGIN)
+      .send({ serial: nextSerial(), label: 'Vòng ghép Bluetooth' });
+    const headers = { 'x-device-id': created.body.device.id as string, 'x-device-key': created.body.deviceKey as string };
+    const pair = (sent: Record<string, string>) =>
+      request(ctx.app.getHttpServer()).post('/api/v1/ingest/pairing-code').set(sent);
+
+    expect((await pair({ ...headers, 'x-device-key': 'sai-khoa' })).status).toBe(401);
+    const code = await pair(headers);
+    expect(code.status).toBe(200);
+    const subject = await createSubject(ctx, owner.session.user.id);
+    const claim = (claimCode: string) =>
+      owner.agent.post(`/api/v1/subjects/${subject.id}/devices/claim`).set('Origin', TEST_ORIGIN).send({ claimCode });
+    // Mã mới thay mã quản trị cấp lúc tạo thiết bị.
+    expect((await claim(created.body.claimCode)).status).toBeGreaterThanOrEqual(400);
+    expect((await claim(code.body.claimCode)).status).toBe(201);
+    expect((await pair(headers)).status).toBe(409);
+  });
+
   it('telemetry hợp lệ → 202 accepted, DB có row đúng trường', async () => {
     const { fixture } = await createClaimedDevice(ctx, admin, owner);
     const envelope = makeEnvelope(fixture.deviceId, {
@@ -209,6 +230,17 @@ describe('Ingest telemetry', () => {
     });
     expect(rows[0]?.payloadHash).toMatch(/^[0-9a-f]{64}$/);
     expect(rows[0]?.metrics.heart_rate_bpm).toBe(68);
+  });
+
+  it('số đo từ bộ giả lập (firmware đuôi -sim) lưu nguồn simulator để giao diện gắn nhãn mô phỏng', async () => {
+    const { fixture } = await createClaimedDevice(ctx, admin, owner);
+    const sent = await ingest(ctx, fixture, makeEnvelope(fixture.deviceId, { firmware_version: '0.0.0-sim' }));
+    expect(sent.status).toBe(202);
+    const rows = await ctx.db
+      .select({ source: telemetry.source })
+      .from(telemetry)
+      .where(eq(telemetry.deviceId, fixture.deviceId));
+    expect(rows).toEqual([{ source: 'simulator' }]);
   });
 
   it('gửi lặp cùng message + payload → duplicate, không thêm row; cùng message khác payload → 409', async () => {

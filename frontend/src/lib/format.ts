@@ -32,6 +32,27 @@ const DATE_FORMAT = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' });
 
 const TIME_FORMAT = new Intl.DateTimeFormat('vi-VN', { timeStyle: 'short' });
 
+const NUMBER = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
+
+/** Số theo cách viết tiếng Việt: 1.680 và 66,7. */
+export function formatNumber(value: number): string {
+  return NUMBER.format(value);
+}
+
+/** Giờ trong ngày; khác ngày hôm nay thì nói rõ "hôm qua" hoặc ngày, để không tưởng là vừa xảy ra. */
+export function formatMoment(iso: string, timeZone: string, now = new Date()): string {
+  const day = todayInTimeZone(timeZone, new Date(iso));
+  const time = formatTime(iso);
+  if (day === todayInTimeZone(timeZone, now)) return time;
+  if (day === todayInTimeZone(timeZone, new Date(now.getTime() - 24 * 3600 * 1000))) return `${time} hôm qua`;
+  return `${time} ngày ${formatDayKey(day)}`;
+}
+
+/** Tên múi giờ cho người đọc; vùng khác Việt Nam giữ tên chuẩn để không đoán sai. */
+export function timeZoneLabel(timeZone: string): string {
+  return timeZone === 'Asia/Ho_Chi_Minh' ? 'giờ Việt Nam' : timeZone;
+}
+
 export function formatDateTime(iso: string): string {
   const date = toDate(iso);
   if (!date) return iso;

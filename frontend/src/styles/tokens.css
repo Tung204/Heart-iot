@@ -71,6 +71,11 @@
   --hazard-a: #111111; /* sọc cảnh báo khẩn cấp */
   --hazard-b: #ffc21a;
 
+  /* ---------- Số đo ---------- */
+  --data-heart: #a93509; /* chữ; đường biểu đồ dùng --signal trên màn tối */
+  --data-heart-soft: #fbe4d8;
+  --data-reminder: #7a5100;
+
   /* ---------- Focus ---------- */
   --focus: #151513; /* ring 3px + offset 3px — 14.4:1 trên panel */
   --focus-on-dark: #ff7a45; /* 7.1:1 trên mực */
@@ -80,16 +85,18 @@
   --font-ui: 'Space Grotesk Variable', 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Consolas, monospace;
 
-  /* Cỡ chữ — rem, co giãn theo html font-size (chế độ chữ lớn 20px) */
-  --text-xs: 0.8125rem; /* 13px — chỉ nhãn phụ rất nhỏ, không cho lỗi/giới hạn */
-  --text-sm: 0.875rem; /* 14px */
-  --text-md: 1rem; /* 16px — body */
-  --text-lg: 1.125rem; /* 18px */
-  --text-xl: 1.3125rem; /* 21px — H2 */
-  --text-2xl: 1.75rem; /* 28px */
-  --text-3xl: 2.75rem; /* 44px — H1 sản phẩm desktop */
-  --text-hero: 4.25rem; /* H1 landing desktop */
-  --text-label: 0.75rem; /* 12px — nhãn mono viết hoa ngắn, không dùng cho câu */
+  /* Cỡ chữ chung cho cả ứng dụng, không đặt cỡ bằng số trong CSS của từng màn.
+     Nhỏ nhất 13px: người dùng chính gồm cả người lớn tuổi. */
+  --text-xs: 0.8125rem; /* 13px — vạch trục, nhãn thanh dưới */
+  --text-label: 0.8125rem; /* 13px — số thứ tự, đơn vị */
+  --text-sm: 0.9375rem; /* 15px — chữ phụ */
+  --text-md: 1.0625rem; /* 17px — chữ thường, nút, ô nhập */
+  --text-lg: 1.25rem; /* 20px — tiêu đề khung */
+  --text-xl: 1.75rem; /* 28px — số phụ */
+  --text-2xl: 2rem; /* 32px — tiêu đề trang */
+  --text-3xl: 2.75rem; /* 44px — tiêu đề khu ở trang chủ */
+  --text-num: 3rem; /* 48px — một con số chính mỗi khung */
+  --text-hero: 4.25rem; /* H1 trang chủ */
   --leading-tight: 1.1;
   --leading-title: 1.2;
   --leading-body: 1.55;
@@ -114,7 +121,7 @@
   --space-8: 4rem;
 
   /* ---------- Bán kính ---------- */
-  --radius-chip: 6px; /* nhãn trạng thái, bộ đếm */
+  --radius-chip: 8px; /* nhãn trạng thái, bộ đếm */
   --radius-s: 10px; /* control */
   --radius-key: 12px; /* phím bấm */
   --radius-m: 16px; /* mô-đun */
@@ -132,14 +139,13 @@
   --shadow-pop: 0 18px 40px -12px rgb(30 24 12 / 0.35), 0 0 0 1px #d2cdc3;
 
   /* ---------- Kích thước khung ---------- */
-  --shell-rail-width: 13.5rem; /* giữ cho tương thích; hướng B dùng header ngang */
-  --shell-topbar-height: 4.5rem; /* 72px */
+    --shell-topbar-height: 4.5rem; /* 72px */
   --shell-bottomnav-height: 4.25rem; /* 68px */
   --target-min: 2.75rem; /* 44px — target tối thiểu cho nút/link độc lập */
   --control-min: 3rem; /* 48px — control mặc định */
-  --max-content: 78rem; /* 1248px — vùng làm việc desktop */
+  --max-content: 100rem; /* màn rộng thì khung giãn theo, không bỏ trống hai bên */
   --max-page: 78rem;
-  --max-today: 78rem; /* Hôm nay dùng lưới 2 cột với panel đo */
+  --max-today: 100rem;
 
   /* ---------- Chuyển động "cơ khí" ---------- */
   --ease-mech: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -156,36 +162,20 @@
   --z-bottomnav: 30;
   --z-popup: 50;
   --z-skip-link: 100;
-
-  /* ============================================================
-     Alias tương thích (W2). Chỉ đổi tên -> token; CSS nghiệp vụ cũ
-     dùng các tên này sẽ nhận bảng màu hướng B.
-     ============================================================ */
-  --color-paper: var(--bg-app);
-  --color-paper-deep: var(--bg-subtle);
-  --color-surface: var(--bg-surface);
-  --color-surface-2: var(--bg-subtle);
-  --color-ink: var(--text-primary);
-  --color-ink-soft: var(--text-secondary);
-  --color-ink-muted: var(--text-secondary);
-  --color-line: var(--border-subtle);
-  --color-line-strong: var(--border-control);
-  --color-teal: var(--action);
-  --color-teal-deep: var(--action-hover);
-  --color-teal-soft: var(--action-soft);
-  --color-brick: var(--danger);
-  --color-brick-deep: var(--danger);
-  --color-brick-soft: var(--danger-soft);
-  --color-sand-ink: var(--warning);
-  --color-sand-soft: var(--warning-soft);
-  --color-focus: var(--focus);
-  --font-body: var(--font-ui);
 }
 
 html {
+  background: var(--bg-app);
   font-size: 100%; /* 16px mặc định */
   /* Chừa chỗ cho thanh điều hướng dưới khi trình duyệt cuộn tới phần tử focus. */
   scroll-padding-bottom: 5.5rem;
+}
+
+/* Màn rộng: thanh cuộn có chỗ sẵn, đổi trang dài/ngắn không làm nội dung xê dịch. */
+@media (min-width: 1024px) {
+  html {
+    scrollbar-gutter: stable;
+  }
 }
 
 /* Chế độ "chữ lớn" — bật qua nút trong menu tài khoản, lưu localStorage. */

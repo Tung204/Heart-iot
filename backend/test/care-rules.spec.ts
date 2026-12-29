@@ -165,6 +165,26 @@ describe('Quy tắc chăm sóc (V9.2)', () => {
     expect((await caregiver.agent.post(`${url('care_digest')}/previews`)).status).toBe(403);
   });
 
+  it('bản tin cuối tuần: mặc định tắt vào Chủ nhật, lưu được, từ chối thứ sai', async () => {
+    const initial = await owner.agent.get(url('care_digest_weekly'));
+    expect(initial.body).toMatchObject({
+      kind: 'care_digest_weekly',
+      version: 0,
+      config: { enabled: false, weekday: 7, time: '20:00' },
+    });
+    const put = await owner.agent
+      .put(url('care_digest_weekly'))
+      .send({ enabled: true, weekday: 6, time: '19:00' });
+    expect(put.status).toBe(200);
+    expect(put.body).toMatchObject({ version: 1, config: { enabled: true, weekday: 6, time: '19:00' } });
+    for (const bad of [{ enabled: true, weekday: 8, time: '19:00' }, { enabled: true, time: '19:00' }]) {
+      expect((await owner.agent.put(url('care_digest_weekly')).send(bad)).status).toBe(422);
+    }
+    const preview = await owner.agent.post(`${url('care_digest_weekly')}/previews`);
+    expect(preview.body.days.filter((day: { applies: boolean }) => day.applies)).toHaveLength(1);
+    expect((await caregiver.agent.get(url('care_digest_weekly'))).status).toBe(403);
+  });
+
   it('preview nhận cấu hình nháp trong body không ghi DB và chặn nháp sai bằng 422', async () => {
     const before = await db
       .select({ id: subjectRules.id })

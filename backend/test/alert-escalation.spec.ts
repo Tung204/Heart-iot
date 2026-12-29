@@ -123,7 +123,9 @@ describe('Leo thang cảnh báo trong ứng dụng (V10a)', () => {
 
   async function insertIncident(
     detectedAt: Date,
-    state: 'open' | 'acknowledged' | 'suspected' = 'open',
+    state: 'open' | 'acknowledged' | 'suspected' | 'unconfirmed' = 'open',
+    /** Lúc máy chủ biết; mặc định thiết bị báo ngay. */
+    createdAt: Date = detectedAt,
   ): Promise<string> {
     const rows = await db
       .insert(incidents)
@@ -136,7 +138,8 @@ describe('Leo thang cảnh báo trong ứng dụng (V10a)', () => {
         state,
         lastRevision: 1,
         detectedAt,
-        lastEventAt: detectedAt,
+        lastEventAt: createdAt,
+        createdAt,
       })
       .returning({ id: incidents.id });
     return rows[0]!.id;
@@ -196,6 +199,20 @@ describe('Leo thang cảnh báo trong ứng dụng (V10a)', () => {
     expect(afterAck.notifications).toBe(0);
     expect(afterAck.incidents).toBe(0);
     expect(await escalationRows()).toHaveLength(4);
+  });
+
+  it('nghi ngã rồi mất liên lạc cũng được nhắc lại như cảnh báo mở', async () => {
+    await enablePolicy([5]);
+    await insertIncident(BASE, 'unconfirmed');
+    await scheduler.runOnce(new Date(BASE.getTime() + 6 * 60_000));
+    expect((await escalationRows()).length).toBeGreaterThan(0);
+  });
+
+  it('tin đến muộn vì mất mạng: đếm từ lúc máy chủ nhận, không nhảy ngay lên bậc cuối', async () => {
+    await enablePolicy([5, 15]);
+    await insertIncident(new Date(BASE.getTime() - 120 * 60_000), 'open', BASE);
+    await scheduler.runOnce(new Date(BASE.getTime() + 60_000));
+    expect(await escalationRows()).toHaveLength(0);
   });
 
   it('chỉ leo thang incident open; suspected/acknowledged không gửi', async () => {

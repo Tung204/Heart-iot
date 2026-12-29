@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { isIP } from 'node:net';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import {
   notificationPreferencesSchema,
   pushSubscriptionListSchema,
@@ -10,15 +10,19 @@ import {
   type PushSubscriptionInput,
   type PushSubscriptionList,
   type PushSubscriptionView,
+  type PushTestResult,
 } from '@heart-iot/contracts/notification-preferences';
 import { DB, type AppDb } from '../database/database';
-import { notificationPreferences, pushSubscriptions } from '../database/schema';
+import { notificationPreferences, pushSubscriptions, sessions } from '../database/schema';
 import { AuditService } from '../access/audit.service';
 import { AppError } from '../common/app-error';
 import { ENV, type AppEnv } from '../config/env';
 import { isUniqueViolation } from '../database/errors';
+import { PUSH_TRANSPORT, PushTransportError, type PushTransport } from './push-transport';
 
 const MAX_SUBSCRIPTIONS = 20;
+/** Gửi thử gọi ra dịch vụ đẩy bên ngoài nên giới hạn nhẹ, trong bộ nhớ một tiến trình. */
+const TESTS_PER_MINUTE = 5;
 
 function assertSafePushEndpoint(endpoint: string): void {
   const url = new URL(endpoint);
@@ -49,7 +53,10 @@ export class NotificationSettingsService {
     @Inject(DB) private readonly db: AppDb,
     @Inject(ENV) private readonly env: AppEnv,
     private readonly audit: AuditService,
+    @Inject(PUSH_TRANSPORT) private readonly push: PushTransport,
   ) {}
+
+  private readonly tests = new Map<string, number[]>();
 
   async getPreferences(userId: string): Promise<NotificationPreferences> {
     const rows = await this.db
@@ -126,7 +133,8 @@ export class NotificationSettingsService {
         lastUsedAt: pushSubscriptions.lastUsedAt,
       })
       .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.userId, userId))
+      .leftJoin(sessions, eq(sessions.id, pushSubscriptions.sessionId))
+      .where(and(eq(pushSubscriptions.userId, userId), isNull(sessions.revokedAt)))
       .orderBy(desc(pushSubscriptions.createdAt));
     return pushSubscriptionListSchema.parse({
       available: this.env.WEB_PUSH_ENABLED,
@@ -137,6 +145,7 @@ export class NotificationSettingsService {
   async addSubscription(
     userId: string,
     input: PushSubscriptionInput,
+    sessionId: string | null,
     userAgent: string | undefined,
   ): Promise<PushSubscriptionView> {
     if (!this.env.WEB_PUSH_ENABLED) {
@@ -144,11 +153,21 @@ export class NotificationSettingsService {
     }
     assertSafePushEndpoint(input.endpoint);
     const existing = await this.db
-      .select({ id: pushSubscriptions.id, userId: pushSubscriptions.userId })
+      .select({
+        id: pushSubscriptions.id,
+        userId: pushSubscriptions.userId,
+        revokedAt: sessions.revokedAt,
+      })
       .from(pushSubscriptions)
+      .leftJoin(sessions, eq(sessions.id, pushSubscriptions.sessionId))
       .where(eq(pushSubscriptions.endpoint, input.endpoint))
       .limit(1);
-    const found = existing[0];
+    let found = existing[0];
+    if (found && found.userId !== userId && found.revokedAt !== null) {
+      // Người trước đã đăng xuất khỏi trình duyệt này: gỡ đăng ký cũ của họ.
+      await this.db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, found.id));
+      found = undefined;
+    }
     if (found && found.userId !== userId) {
       // Endpoint là capability URL của một trình duyệt; không chuyển chủ âm thầm.
       throw AppError.conflict('Không thể đăng ký thiết bị nhận thông báo này.');
@@ -157,6 +176,7 @@ export class NotificationSettingsService {
       const updated = await this.db
         .update(pushSubscriptions)
         .set({
+          sessionId,
           p256dh: input.keys.p256dh,
           auth: input.keys.auth,
           userAgent: userAgent?.slice(0, 300) ?? null,
@@ -190,6 +210,7 @@ export class NotificationSettingsService {
         .insert(pushSubscriptions)
         .values({
           userId,
+          sessionId,
           endpoint: input.endpoint,
           p256dh: input.keys.p256dh,
           auth: input.keys.auth,
@@ -236,6 +257,39 @@ export class NotificationSettingsService {
       outcome: 'success',
       metadata: { host: endpointHost(row.endpoint) },
     });
+  }
+
+  /** Gửi thử để người dùng biết chắc máy này nhận được, thay vì đợi tới lúc có sự cố. */
+  async testSubscription(userId: string, subscriptionId: string): Promise<PushTestResult> {
+    if (!this.env.WEB_PUSH_ENABLED) {
+      throw AppError.conflict('Web Push chưa được bật trên máy chủ.');
+    }
+    const now = Date.now();
+    const recent = (this.tests.get(userId) ?? []).filter((time) => now - time < 60_000);
+    if (recent.length >= TESTS_PER_MINUTE) {
+      throw AppError.rateLimited('Bạn vừa gửi thử nhiều lần. Đợi một phút rồi thử lại.');
+    }
+    const [row] = await this.db
+      .select()
+      .from(pushSubscriptions)
+      .where(and(eq(pushSubscriptions.id, subscriptionId), eq(pushSubscriptions.userId, userId)))
+      .limit(1);
+    if (!row) throw AppError.notFound('Không tìm thấy thiết bị nhận thông báo.');
+    this.tests.set(userId, [...recent, now]);
+    try {
+      await this.push.send(row, {
+        title: 'Thông báo thử',
+        body: 'Máy này sẽ nhận cảnh báo cả khi bạn đóng ứng dụng.',
+        url: '/app/alerts',
+        tag: 'push-test',
+      });
+      return { status: 'sent' };
+    } catch (error) {
+      const code = error instanceof PushTransportError ? error.statusCode : null;
+      if (code !== 404 && code !== 410) return { status: 'failed' };
+      await this.db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, row.id));
+      return { status: 'gone' };
+    }
   }
 
   private toView(row: {

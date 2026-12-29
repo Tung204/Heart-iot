@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { idSchema, isoDateTimeSchema } from './core';
 import { measurementGapReasonSchema } from './measurements';
-import { createReminderSchema } from './reminders';
+import { careGuideSchema } from './care-guides';
+import { createReminderSchema, plannedReminderSchema, reminderSchema } from './reminders';
 import { createTaskSchema } from './tasks';
 
 /**
@@ -45,7 +46,7 @@ export const assistantSectionSchema = z.object({
 export type AssistantSection = z.infer<typeof assistantSectionSchema>;
 
 export const assistantSourceSchema = z.object({
-  type: z.enum(['measurements', 'incidents', 'maintenance_tasks']),
+  type: z.enum(['measurements', 'incidents', 'maintenance_tasks', 'reminders']),
   id: idSchema.optional(),
   label: z.string().min(1).max(120),
   at: isoDateTimeSchema.optional(),
@@ -91,7 +92,11 @@ export type AssistantSummary = z.infer<typeof assistantSummarySchema>;
 
 /** POST /subjects/:id/assistant/ask — câu hỏi 3..500 ký tự. */
 export const assistantAskSchema = z
-  .object({ question: z.string().trim().min(3).max(500) })
+  .object({
+    question: z.string().trim().min(3).max(500),
+    /** Có thì lượt này được lưu vào cuộc trò chuyện đó (máy khách tự sinh mã). */
+    conversationId: idSchema.optional(),
+  })
   .strict();
 export type AssistantAsk = z.infer<typeof assistantAskSchema>;
 
@@ -102,9 +107,15 @@ export const assistantAnswerSchema = z.object({
   model: z.string().min(1).max(200).nullable(),
   disclaimer: z.literal(ASSISTANT_DISCLAIMER),
   sources: z.array(assistantSourceSchema).max(20),
+  /** Khoảng thời gian mà câu trả lời nói tới, hiểu từ câu hỏi. */
+  period: z
+    .object({ from: isoDateTimeSchema, to: isoDateTimeSchema, label: z.string().min(1).max(60) })
+    .optional(),
   /** Có khi câu trả lời dựa trên aggregate; câu hỏi bị từ chối trước khi đọc dữ liệu thì bỏ trống. */
   dataQuality: assistantDataQualitySchema.optional(),
   degradedReason: z.string().min(1).max(500).optional(),
+  /** Câu hỏi chăm sóc chung (FR-23): nội dung soạn sẵn kèm nguồn, không do model viết. */
+  guide: careGuideSchema.optional(),
 });
 export type AssistantAnswer = z.infer<typeof assistantAnswerSchema>;
 
@@ -152,6 +163,8 @@ export type AssistantBlockedAction = z.infer<typeof assistantBlockedActionSchema
 
 export const assistantCapabilitiesSchema = z.object({
   subjectId: idSchema,
+  /** Đường command riêng; requiresConfirmation trong can mô tả đường nháp. */
+  commands: z.object({ careReminderCreate: z.boolean(), authorization: z.literal('explicit_request'), undoWindowMinutes: z.literal(15) }).optional(),
   can: z.array(assistantActionCapabilitySchema).max(20),
   cannot: z.array(assistantBlockedActionSchema).max(20),
 });
@@ -224,6 +237,12 @@ export const updateAssistantDraftSchema = z.union([
 ]);
 export type UpdateAssistantDraftInput = z.infer<typeof updateAssistantDraftSchema>;
 
+/** Confirm chỉ lưu đúng preview client đã hiển thị; nháp đổi trả 409. */
+export const confirmAssistantDraftSchema = z.object({
+  previewDigest: assistantDraftBaseSchema.shape.previewDigest,
+}).strict();
+export type ConfirmAssistantDraftInput = z.infer<typeof confirmAssistantDraftSchema>;
+
 /** GET /subjects/:id/assistant/drafts — danh sách nháp đang chờ của chủ hồ sơ. */
 export const assistantDraftListQuerySchema = z
   .object({
@@ -245,3 +264,111 @@ export const assistantDraftFromTextSchema = z
   })
   .strict();
 export type AssistantDraftFromTextInput = z.infer<typeof assistantDraftFromTextSchema>;
+
+// Hội thoại lập lịch v1. Chỉ diễn giải, chưa tạo nháp hay ghi lịch.
+export const ASSISTANT_PLAN_MAX_TURNS = 6;
+export const ASSISTANT_PLAN_MAX_REMINDERS = 6;
+export const assistantPlanContentSchema = z.object({
+  schemaVersion: z.literal(1),
+  status: z.enum(['ready', 'clarification', 'unsupported']),
+  message: z.string().trim().min(1).max(1000),
+  reminders: z.array(plannedReminderSchema).max(ASSISTANT_PLAN_MAX_REMINDERS),
+}).strict().superRefine((value, ctx) => {
+  if ((value.status === 'ready') !== (value.reminders.length > 0)) {
+    ctx.addIssue({ code: 'custom', path: ['reminders'], message: 'Chỉ ready mới có lịch đề xuất; ready phải có ít nhất một lịch.' });
+  }
+});
+export type AssistantPlanContent = z.infer<typeof assistantPlanContentSchema>;
+
+export const assistantPlanTurnSchema = z.object({
+  text: z.string().trim().min(1).max(1500),
+  reply: assistantPlanContentSchema,
+}).strict();
+export const assistantPlanRequestSchema = z.object({
+  text: z.string().trim().min(1).max(1500),
+  history: z.array(assistantPlanTurnSchema).max(ASSISTANT_PLAN_MAX_TURNS).default([]),
+}).strict();
+export type AssistantPlanRequest = z.infer<typeof assistantPlanRequestSchema>;
+export type AssistantPlanTurn = z.infer<typeof assistantPlanTurnSchema>;
+
+export const assistantPlanResponseSchema = z.object({
+  schemaVersion: z.literal(1),
+  context: z.object({ today: z.string().date(), timezone: z.string().min(1).max(100) }).strict(),
+  /** `rules`: câu nói rõ việc và giờ, máy chủ tự hiểu mà không gọi model. */
+  provider: z.enum(['openai-compatible', 'rules']),
+  model: z.string().min(1).max(200).nullable(),
+  result: z.union([
+    assistantPlanContentSchema,
+    z.object({
+      schemaVersion: z.literal(1),
+      status: z.literal('unavailable'),
+      reason: z.enum(['not_configured', 'timeout', 'provider_error', 'invalid_output']),
+      message: z.string().min(1).max(1000),
+      reminders: z.array(plannedReminderSchema).length(0),
+    }).strict(),
+  ]),
+}).strict();
+export type AssistantPlanResponse = z.infer<typeof assistantPlanResponseSchema>;
+
+/** Diễn giải ý định; không phải quyền hoặc kết quả thực thi. */
+export const assistantCommandDecisionSchema = z.object({
+  intent: z.enum(['execute', 'propose']),
+  plan: assistantPlanContentSchema,
+}).strict();
+export const assistantCommandRequestSchema = assistantPlanRequestSchema.extend({
+  schemaVersion: z.literal(1),
+  requestKey: idSchema,
+  /** `photo`: chữ đọc từ ảnh đơn thuốc, chỉ đề xuất. `accept`: tạo đúng đề xuất ở lượt cuối của history. */
+  mode: z.enum(['photo', 'accept']).optional(),
+  conversationId: idSchema.optional(),
+}).strict();
+export type AssistantCommandRequest = z.infer<typeof assistantCommandRequestSchema>;
+export const assistantCommandResponseSchema = z.object({
+  schemaVersion: z.literal(1),
+  requestKey: idSchema,
+  subjectId: idSchema,
+  status: z.enum(['processing', 'created', 'proposal', 'clarification', 'unsupported', 'unavailable', 'undone']),
+  message: z.string().min(1).max(1000),
+  plan: assistantPlanResponseSchema.nullable(),
+  reminders: z.array(reminderSchema).max(ASSISTANT_PLAN_MAX_REMINDERS),
+  createdAt: isoDateTimeSchema,
+  undoUntil: isoDateTimeSchema.nullable(),
+}).strict();
+export type AssistantCommandResponse = z.infer<typeof assistantCommandResponseSchema>;
+
+// Lịch sử trò chuyện: riêng của từng tài khoản với từng người được theo dõi.
+/** Quá số này thì cuộc cũ nhất bị xóa khi mở cuộc mới. */
+export const ASSISTANT_CONVERSATION_LIMIT = 50;
+export const ASSISTANT_CONVERSATION_TITLE_MAX = 80;
+
+export const assistantConversationSummarySchema = z.object({
+  id: idSchema,
+  /** Câu hỏi đầu tiên, rút gọn. */
+  title: z.string().min(1).max(ASSISTANT_CONVERSATION_TITLE_MAX),
+  updatedAt: isoDateTimeSchema,
+}).strict();
+export type AssistantConversationSummary = z.infer<typeof assistantConversationSummarySchema>;
+
+export const assistantConversationListSchema = z.object({
+  items: z.array(assistantConversationSummarySchema).max(ASSISTANT_CONVERSATION_LIMIT),
+}).strict();
+
+export const assistantConversationMessageSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('answer'), id: idSchema, question: z.string().min(1).max(1500),
+    createdAt: isoDateTimeSchema, answer: assistantAnswerSchema,
+  }).strict(),
+  z.object({
+    kind: z.literal('command'), id: idSchema, question: z.string().min(1).max(1500),
+    createdAt: isoDateTimeSchema,
+    /** Kết quả hiện tại của yêu cầu, gồm cả khi lịch đã được gỡ. */
+    response: assistantCommandResponseSchema,
+  }).strict(),
+]);
+export type AssistantConversationMessage = z.infer<typeof assistantConversationMessageSchema>;
+
+/** Cuộc trò chuyện kèm các lượt gần nhất, cũ trước mới sau. */
+export const assistantConversationSchema = assistantConversationSummarySchema.extend({
+  messages: z.array(assistantConversationMessageSchema).max(200),
+}).strict();
+export type AssistantConversation = z.infer<typeof assistantConversationSchema>;

@@ -16,6 +16,7 @@ import { formatDate, formatDateTime } from '../../lib/format';
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { zodFieldErrorMap } from '../../lib/validation';
 import { useMe } from '../auth/useAuth';
+import { SystemHealth } from './SystemHealth';
 import { AdminDevicesTab } from './AdminDevicesTab';
 import {
   adminQueryKeys,
@@ -35,7 +36,7 @@ const AUDIT_OUTCOME_LABELS = {
   success: 'Thành công',
   failed: 'Thất bại',
   denied: 'Từ chối',
-  conflict: 'Xung đột',
+  conflict: 'Không khớp',
 } as const;
 const AUDIT_OUTCOME_TONES: Record<keyof typeof AUDIT_OUTCOME_LABELS, 'teal' | 'brick' | 'sand' | 'neutral'> = {
   success: 'teal',
@@ -51,67 +52,70 @@ const AUDIT_OUTCOME_TONES: Record<keyof typeof AUDIT_OUTCOME_LABELS, 'teal' | 'b
 const AUDIT_ACTION_LABELS: Record<string, string> = {
   'auth.login': 'Đăng nhập',
   'auth.register': 'Đăng ký tài khoản',
-  'auth.profile_update': 'Cập nhật hồ sơ cá nhân',
+  'auth.profile_update': 'Sửa thông tin tài khoản',
   'auth.password_change': 'Đổi mật khẩu',
-  'auth.session_revoke': 'Thu hồi phiên đăng nhập',
-  'auth.sessions_revoke_others': 'Thu hồi các phiên khác',
+  'auth.password_recover': 'Đặt lại mật khẩu bằng mã',
+  'auth.recovery_code_create': 'Tạo mã khôi phục',
+  'auth.session_revoke': 'Đăng xuất một máy',
+  'auth.sessions_revoke_others': 'Đăng xuất các máy khác',
   'assistant.ask': 'Hỏi trợ lý',
   'assistant.summary': 'Tóm tắt bằng trợ lý',
   'incident.acknowledge': 'Xác nhận cảnh báo',
   'incident.resolve': 'Kết thúc cảnh báo',
   'incident.ingest': 'Nhận sự kiện cảnh báo',
-  'incident.quarantined': 'Cảnh báo bị cách ly',
+  'incident.quarantined': 'Cảnh báo bị giữ lại để kiểm tra',
   'admin.user.disable': 'Khóa tài khoản',
   'admin.user.enable': 'Kích hoạt tài khoản',
-  'policy.publish': 'Phát hành chính sách',
-  'device.create': 'Đăng ký thiết bị',
-  'device.claim': 'Gắn thiết bị vào hồ sơ',
-  'device.release': 'Gỡ thiết bị khỏi hồ sơ',
-  'device.rotate_key': 'Đổi khóa thiết bị',
-  'device.claim_code_issued': 'Cấp mã gắn thiết bị',
-  'maintenance_task.create': 'Tạo việc bảo trì',
-  'maintenance_task.close': 'Đóng việc bảo trì',
+  'policy.publish': 'Đổi cài đặt vòng đeo',
+  'device.create': 'Thêm vòng đeo',
+  'device.claim': 'Gắn vòng đeo',
+  'device.release': 'Gỡ vòng đeo',
+  'device.rotate_key': 'Đổi khóa vòng đeo',
+  'device.claim_code_issued': 'Cấp mã gắn vòng đeo',
+  'maintenance_task.create': 'Tạo việc sửa chữa',
+  'maintenance_task.close': 'Đóng việc sửa chữa',
   'emergency_contact.create': 'Thêm liên hệ khẩn cấp',
   'emergency_contact.update': 'Cập nhật liên hệ khẩn cấp',
   'emergency_contact.delete': 'Xóa liên hệ khẩn cấp',
   'emergency_contact.primary_change': 'Đổi liên hệ chính',
-  'workspace_view.create': 'Tạo màn hình Studio',
-  'workspace_view.draft': 'Lưu nháp Studio',
-  'workspace_view.preview': 'Xem trước Studio',
-  'workspace_view.publish': 'Phát hành Studio',
-  'workspace_view.rollback': 'Khôi phục Studio',
+  'workspace_view.create': 'Tạo bảng theo dõi',
+  'workspace_view.draft': 'Sửa bảng theo dõi',
+  'workspace_view.preview': 'Xem trước bảng theo dõi',
+  'workspace_view.publish': 'Công bố bảng theo dõi',
+  'workspace_view.rollback': 'Dùng lại bảng theo dõi cũ',
   'care_link.revoke': 'Thu hồi quyền xem',
+  'care_link.update': 'Đổi quyền người thân',
   'subject.deletion_request': 'Yêu cầu xóa dữ liệu',
-  'incident.suspected_timeout': 'Cảnh báo nghi ngờ quá hạn',
-  'subject.create': 'Tạo hồ sơ',
-  'subject.update': 'Cập nhật hồ sơ',
-  'subject.archive': 'Lưu trữ hồ sơ',
+  'incident.suspected_timeout': 'Nghi ngã quá hạn phản hồi',
+  'subject.create': 'Thêm người được theo dõi',
+  'subject.update': 'Sửa người được theo dõi',
+  'subject.archive': 'Ngừng theo dõi',
   'invitation.create': 'Tạo lời mời',
   'invitation.accept': 'Nhận lời mời',
-  'measurement.export': 'Xuất dữ liệu đo',
-  'telemetry.quarantined': 'Dữ liệu telemetry bị cách ly',
+  'invitation.update': 'Sửa quyền trong lời mời',
+  'invitation.cancel': 'Hủy lời mời',
+  'permission_request.create': 'Xin thêm quyền',
+  'permission_request.decide': 'Trả lời yêu cầu xin quyền',
+  'permission_request.withdraw': 'Rút yêu cầu xin quyền',
+  'measurement.export': 'Tải số đo',
+  'telemetry.quarantined': 'Số đo bị giữ lại để kiểm tra',
 };
 
-/** Gợi ý mã hành động cho bộ lọc Nhật ký (datalist, không gọi API mới). */
-const AUDIT_ACTION_SUGGESTIONS = [
-  'auth.login',
-  'assistant.summary',
-  'incident.acknowledge',
-  'admin.user.disable',
-  'policy.publish',
-  'device.claim',
-] as const;
+/** Việc để lọc Nhật ký, xếp theo tên tiếng Việt; giá trị gửi đi vẫn là mã gốc. */
+const AUDIT_ACTION_OPTIONS = Object.entries(AUDIT_ACTION_LABELS).sort((a, b) =>
+  a[1].localeCompare(b[1], 'vi'),
+);
 
 const AUDIT_TARGET_LABELS: Record<string, string> = {
   user: 'Tài khoản',
-  subject: 'Hồ sơ',
+  subject: 'Người được theo dõi',
   incident: 'Cảnh báo',
-  device: 'Thiết bị',
-  policy: 'Chính sách',
+  device: 'Vòng đeo',
+  policy: 'Cài đặt',
   invitation: 'Lời mời',
-  session: 'Phiên',
-  workspace_view: 'Màn hình',
-  maintenance_task: 'Việc bảo trì',
+  session: 'Lần đăng nhập',
+  workspace_view: 'Bảng theo dõi',
+  maintenance_task: 'Việc sửa chữa',
   emergency_contact: 'Liên hệ',
   care_link: 'Chia sẻ',
 };
@@ -125,54 +129,22 @@ function auditTargetLabel(targetType: string): string {
 }
 
 const POLICY_FIELDS = [
-  {
-    key: 'heartbeatIntervalSeconds',
-    label: 'Gửi nhịp tim mỗi (giây)',
-    hint: 'Khoảng cách giữa hai mẫu nhịp tim do thiết bị gửi lên.',
-    group: 'heartbeat',
-  },
+  { key: 'heartbeatIntervalSeconds', label: 'Gửi số đo mỗi (giây)', hint: undefined },
   {
     key: 'dataFreshAfterSeconds',
-    label: 'Dữ liệu được coi là mới trong (giây)',
-    hint: 'Dữ liệu cũ hơn mốc này hiển thị là chưa cập nhật, không phải dữ liệu trực tuyến.',
-    group: 'heartbeat',
+    label: 'Số đo còn mới trong (giây)',
+    hint: 'Cũ hơn thì ghi “chưa cập nhật”.',
   },
-  {
-    key: 'offlineAfterSeconds',
-    label: 'Ngoại tuyến khi không nhận dữ liệu (giây)',
-    hint: 'Quá mốc này mà chưa nhận mẫu mới thì thiết bị được coi là ngoại tuyến.',
-    group: 'connection',
-  },
+  { key: 'offlineAfterSeconds', label: 'Báo mất kết nối sau (giây)', hint: undefined },
   {
     key: 'lateEventMinutes',
-    label: 'Nhận sự kiện trễ trong (phút)',
-    hint: 'Sự kiện cảnh báo đến muộn trong khoảng này vẫn được nhận và ghi rõ là trễ.',
-    group: 'connection',
+    label: 'Nhận cảnh báo gửi muộn trong (phút)',
+    hint: 'Vẫn nhận và ghi rõ là đến muộn.',
   },
   {
     key: 'maxTelemetryPerMinute',
-    label: 'Giới hạn số mẫu mỗi phút',
-    hint: 'Chặn thiết bị gửi vượt ngưỡng này trong một phút để bảo vệ hệ thống.',
-    group: 'limits',
-  },
-] as const;
-
-/** Nhóm field theo ý nghĩa vận hành — form dài nhưng không thành một khối số liệu. */
-const POLICY_GROUPS = [
-  {
-    id: 'heartbeat',
-    title: 'Nhịp gửi và độ mới của dữ liệu',
-    description: 'Thiết bị gửi nhịp tim bao lâu một lần và dữ liệu còn được coi là mới trong bao lâu.',
-  },
-  {
-    id: 'connection',
-    title: 'Kết nối và sự kiện trễ',
-    description: 'Khi nào một thiết bị bị coi là ngoại tuyến và sự kiện đến muộn còn được nhận.',
-  },
-  {
-    id: 'limits',
-    title: 'Giới hạn tải',
-    description: 'Ngưỡng chặn thiết bị gửi quá nhiều mẫu.',
+    label: 'Số đo tối đa mỗi phút',
+    hint: 'Gửi nhiều hơn sẽ bị chặn.',
   },
 ] as const;
 
@@ -180,7 +152,7 @@ type PolicyValue = Record<(typeof POLICY_FIELDS)[number]['key'], number>;
 
 const POLICY_STATUS_LABELS = {
   draft: 'nháp',
-  active: 'đang hoạt động',
+  active: 'đang dùng',
   retired: 'đã thay thế',
 } as const;
 
@@ -193,8 +165,8 @@ type Tab = 'overview' | 'users' | 'devices' | 'policy' | 'audit';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'overview', label: 'Tổng quan' },
   { value: 'users', label: 'Người dùng' },
-  { value: 'devices', label: 'Thiết bị' },
-  { value: 'policy', label: 'Chính sách' },
+  { value: 'devices', label: 'Vòng đeo' },
+  { value: 'policy', label: 'Cài đặt' },
   { value: 'audit', label: 'Nhật ký' },
 ];
 
@@ -258,7 +230,7 @@ function focusById(id: string): void {
   }
 }
 
-function OverviewTab({ onSelectTab }: { onSelectTab: (tab: Tab) => void }) {
+function OverviewTab() {
   const overview = useQuery({
     queryKey: adminQueryKeys.overview,
     queryFn: ({ signal }) => fetchAdminOverview(signal),
@@ -277,87 +249,48 @@ function OverviewTab({ onSelectTab }: { onSelectTab: (tab: Tab) => void }) {
   }
   const data = overview.data;
 
-  // Tín hiệu cần xử lý, ưu tiên thứ chưa hiện thành dòng số bên dưới.
-  const attention = [
-    data.outbox.failed > 0 ? `${data.outbox.failed} thông báo gửi lỗi` : null,
-    data.outbox.pending > 0 ? `${data.outbox.pending} thông báo đang chờ gửi` : null,
-    data.tasks.open > 0 ? `${data.tasks.open} công việc đang mở` : null,
-    data.devices.offline > 0 ? `${data.devices.offline} thiết bị ngoại tuyến` : null,
-    data.alerts.open > 0 ? `${data.alerts.open} cảnh báo đang mở` : null,
-  ]
-    .filter((line): line is string => line !== null)
-    .slice(0, 3);
-
-  // Toàn bộ số vận hành hiển thị thành hàng — không giấu phần lớn sau “chi tiết”.
-  const operations = [
+  // Ba ô đầu là việc cần xem và đổi màu khi khác 0; lỗi gửi thông báo nằm ở khung bên dưới.
+  const numbers = [
+    { label: 'Cảnh báo chưa đóng', value: data.alerts.open, attention: true, sub: '' },
+    { label: 'Yêu cầu sửa chữa', value: data.tasks.open, attention: true, sub: '' },
+    {
+      label: 'Vòng đeo mất kết nối',
+      value: data.devices.offline,
+      attention: true,
+      sub: `trong ${data.devices.online + data.devices.offline}`,
+    },
+    { label: 'Người được theo dõi', value: data.subjects.total, attention: false, sub: '' },
     {
       label: 'Tài khoản',
-      value: `${data.users.active} đang hoạt động · ${data.users.disabled} đã khóa`,
-    },
-    { label: 'Hồ sơ', value: String(data.subjects.total) },
-    {
-      label: 'Thiết bị',
-      value: `${data.devices.online} trực tuyến · ${data.devices.offline} ngoại tuyến`,
-    },
-    { label: 'Cảnh báo đang mở', value: String(data.alerts.open) },
-    { label: 'Công việc đang mở', value: String(data.tasks.open) },
-    {
-      label: 'Thông báo',
-      value: `${data.outbox.pending} chờ gửi · ${data.outbox.failed} gửi lỗi`,
+      value: data.users.active,
+      attention: false,
+      sub: data.users.disabled ? `${data.users.disabled} đã khóa` : '',
     },
   ];
 
   return (
     <div className="admin-overview">
-      {attention.length > 0 ? (
-        <section className="admin-attention" aria-labelledby="admin-attention-title">
-          <h2 id="admin-attention-title" className="admin-attention__title">
-            Cần chú ý
-          </h2>
-          <ul className="admin-attention__list">
-            {attention.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       <section aria-labelledby="admin-operations-title">
-        <h2 id="admin-operations-title" className="admin-section-title">
-          Số vận hành
+        <h2 id="admin-operations-title" className="visually-hidden">
+          Con số chính
         </h2>
-        <dl className="admin-ops" aria-label="Chi tiết số vận hành">
-          {operations.map((item) => (
-            <div key={item.label} className="admin-ops__row">
+        <dl className="tiles" aria-label="Con số chính">
+          {numbers.map((item) => (
+            <div
+              key={item.label}
+              className={`tile${item.attention && item.value > 0 ? ' tile--attention' : ''}`}
+            >
               <dt>{item.label}</dt>
-              <dd>{item.value}</dd>
+              <dd>
+                {item.value}
+                {item.sub ? <small>{item.sub}</small> : null}
+              </dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <section aria-labelledby="admin-actions-title">
-        <h2 id="admin-actions-title" className="admin-section-title">
-          Đi thẳng tới việc cần làm
-        </h2>
-        <div className="admin-action-links">
-          <Button variant="secondary" onClick={() => onSelectTab('users')}>
-            Xem người dùng
-          </Button>
-          <Button variant="secondary" onClick={() => onSelectTab('devices')}>
-            Xem thiết bị
-          </Button>
-          <Button variant="secondary" onClick={() => onSelectTab('policy')}>
-            Sửa chính sách thiết bị
-          </Button>
-          <Button variant="secondary" onClick={() => onSelectTab('audit')}>
-            Xem nhật ký
-          </Button>
-          <ButtonLink to="/app/tasks" variant="secondary">
-            Công việc bảo trì
-          </ButtonLink>
-        </div>
-      </section>
+      <SystemHealth />
     </div>
   );
 }
@@ -521,16 +454,12 @@ function UsersTab({ currentUserId }: { currentUserId: string }) {
             id="admin-user-status"
             className="field__input"
             value={statusFilter}
-            aria-describedby="admin-user-status-hint"
             onChange={(event) => setStatusFilter(event.target.value)}
           >
             <option value="">Tất cả</option>
             <option value="active">Hoạt động</option>
             <option value="disabled">Đã khóa</option>
           </select>
-          <p className="field__hint" id="admin-user-status-hint">
-            “Tất cả” gồm cả tài khoản đã khóa.
-          </p>
         </div>
         <Button type="submit" variant="secondary">
           Lọc
@@ -771,7 +700,7 @@ function PolicyTab() {
 
   const preview = useMutation({
     mutationFn: () => {
-      if (!value || !active) throw new Error('Chưa đủ dữ liệu để xem trước.');
+      if (!value || !active) throw new Error('Chưa đủ dữ liệu để kiểm tra.');
       const previewed = { ...value };
       return previewPolicy(POLICY_KEY, { value: previewed, expectedVersion: active.version }).then(
         (result) => ({ result, previewed }),
@@ -795,7 +724,7 @@ function PolicyTab() {
         const details = (error.details ?? {}) as { currentVersion?: unknown };
         setStaleInfo({
           kind: 'version',
-          message: `Phiên bản chính sách đã thay đổi (hiện tại: v${String(details.currentVersion ?? '?')}). Hãy tải lại trước khi phát hành.`,
+          message: `Có người vừa đổi cài đặt (bản ${String(details.currentVersion ?? '?')}). Hãy tải lại rồi sửa tiếp.`,
         });
       }
     },
@@ -805,7 +734,7 @@ function PolicyTab() {
     mutationFn: () => {
       // Chỉ phát hành đúng nội dung đã xem trước và digest server trả về cho nó.
       if (!value || !previewResult) {
-        throw new Error('Cần xem trước đúng nội dung hiện tại trước khi phát hành.');
+        throw new Error('Cần kiểm tra đúng nội dung hiện tại trước khi áp dụng.');
       }
       return publishPolicy(POLICY_KEY, {
         value,
@@ -815,7 +744,7 @@ function PolicyTab() {
       });
     },
     onSuccess: (result) => {
-      setPublishNotice(`Đã phát hành chính sách phiên bản ${result.version}.`);
+      setPublishNotice(`Đã áp dụng cài đặt bản ${result.version}.`);
       setPreviewResult(null);
       setStaleInfo(null);
       setNote('');
@@ -827,11 +756,11 @@ function PolicyTab() {
         setPreviewResult(null);
         const details = (error.details ?? {}) as { currentVersion?: unknown; reason?: unknown };
         if (details.reason === 'preview_mismatch' || details.reason === 'preview_missing') {
-          setStaleInfo({ kind: 'content', message: getApiErrorMessage(error) });
+          setStaleInfo({ kind: 'content', message: 'Nội dung khác lần kiểm tra trước. Hãy bấm Kiểm tra lại.' });
         } else {
           setStaleInfo({
             kind: 'version',
-            message: `Phiên bản chính sách đã thay đổi (hiện tại: v${String(details.currentVersion ?? '?')}). Hãy tải lại trước khi phát hành.`,
+            message: `Có người vừa đổi cài đặt (bản ${String(details.currentVersion ?? '?')}). Hãy tải lại rồi sửa tiếp.`,
           });
         }
       }
@@ -926,11 +855,11 @@ function PolicyTab() {
     policyHeadingRef.current?.focus();
   };
 
-  if (policy.isPending) return <PageLoader label="Đang tải chính sách…" />;
+  if (policy.isPending) return <PageLoader label="Đang tải cài đặt…" />;
   if (policy.isError) {
     return (
       <ErrorState
-        title="Không tải được chính sách"
+        title="Không tải được cài đặt"
         message={getApiErrorMessage(policy.error)}
         onRetry={() => void policy.refetch()}
       />
@@ -938,10 +867,10 @@ function PolicyTab() {
   }
   const policyData = policy.data as PolicyState;
   const updatedMeta = policyData.active.updatedAt
-    ? `cập nhật ${formatDateTime(policyData.active.updatedAt)}${
+    ? `đổi lúc ${formatDateTime(policyData.active.updatedAt)}${
         policyData.active.updatedBy ? ` · ${policyData.active.updatedBy.displayName}` : ''
       }`
-    : 'bản mặc định';
+    : 'giá trị ban đầu';
   const errorEntries = POLICY_FIELDS.flatMap((field) => {
     const message = fieldErrors[field.key];
     return message ? [{ key: field.key, message }] : [];
@@ -949,55 +878,45 @@ function PolicyTab() {
 
   return (
     <div className="admin-tab-body">
-      <section className="admin-panel" aria-labelledby="policy-heading">
+      <section className="panel" aria-labelledby="policy-heading">
         <div className="admin-panel__head">
           <h2 id="policy-heading" className="admin-panel__title" tabIndex={-1} ref={policyHeadingRef}>
-            Chính sách thiết bị
+            Cài đặt vòng đeo
           </h2>
           <p className="admin-panel__meta">
-            Phiên bản {policyData.active.version} · {updatedMeta}
+            Bản {policyData.active.version} · {updatedMeta}
           </p>
         </div>
 
         <form className="admin-policy-form" onSubmit={(event) => event.preventDefault()} noValidate>
-          {POLICY_GROUPS.map((group) => (
-            <fieldset key={group.id} className="admin-policy-group">
-              <legend className="admin-policy-group__legend">{group.title}</legend>
-              <p className="admin-policy-group__desc">{group.description}</p>
-              <div className="admin-policy-group__fields">
-                {POLICY_FIELDS.filter((field) => field.group === group.id).map((field) => (
-                  <TextField
-                    key={field.key}
-                    id={`policy-${field.key}`}
-                    label={field.label}
-                    hint={field.hint}
-                    type="number"
-                    value={value ? String(value[field.key]) : ''}
-                    error={fieldErrors[field.key]}
-                    onChange={(event) => {
-                      const next = Number(event.target.value);
-                      setValue((current) => (current ? { ...current, [field.key]: next } : current));
-                      // Sửa giá trị là lỗi cũ của chính ô đó không còn đúng: xoá ngay
-                      // (không bắt người dùng bấm “Xem trước” mới thấy trạng thái đúng).
-                      setFieldErrors((current) => {
-                        if (!(field.key in current)) return current;
-                        const nextErrors = { ...current };
-                        delete nextErrors[field.key];
-                        return nextErrors;
-                      });
-                      // Đổi nội dung là preview cũ hết hiệu lực — không để phát hành giá trị chưa duyệt.
-                      clearPreview();
-                    }}
-                  />
-                ))}
-              </div>
-            </fieldset>
-          ))}
-          <div className="admin-policy-note-field">
+          <div className="admin-policy-fields">
+            {POLICY_FIELDS.map((field) => (
+              <TextField
+                key={field.key}
+                id={`policy-${field.key}`}
+                label={field.label}
+                hint={field.hint}
+                type="number"
+                value={value ? String(value[field.key]) : ''}
+                error={fieldErrors[field.key]}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  setValue((current) => (current ? { ...current, [field.key]: next } : current));
+                  // Sửa giá trị là lỗi cũ của chính ô đó không còn đúng: xoá ngay.
+                  setFieldErrors((current) => {
+                    if (!(field.key in current)) return current;
+                    const nextErrors = { ...current };
+                    delete nextErrors[field.key];
+                    return nextErrors;
+                  });
+                  // Đổi nội dung là lần kiểm tra cũ hết hiệu lực — không áp dụng giá trị chưa kiểm.
+                  clearPreview();
+                }}
+              />
+            ))}
             <TextField
               id="policy-note"
-              label="Ghi chú phát hành"
-              hint="Tùy chọn — nêu lý do thay đổi để người sau đối chiếu."
+              label="Lý do đổi (tùy chọn)"
               value={note}
               onChange={(event) => setNote(event.target.value)}
               maxLength={500}
@@ -1005,10 +924,10 @@ function PolicyTab() {
           </div>
           <div className="admin-policy-actions">
             <Button variant="secondary" onClick={handlePreview} disabled={preview.isPending}>
-              {preview.isPending ? 'Đang kiểm tra…' : 'Xem trước'}
+              {preview.isPending ? 'Đang kiểm tra…' : 'Kiểm tra'}
             </Button>
             <Button onClick={handlePublish} disabled={!canPublish}>
-              {publish.isPending ? 'Đang phát hành…' : 'Phát hành'}
+              {publish.isPending ? 'Đang áp dụng…' : 'Áp dụng'}
             </Button>
           </div>
           {errorEntries.length > 0 ? (
@@ -1022,7 +941,7 @@ function PolicyTab() {
               aria-labelledby="policy-errors-title"
             >
               <p className="admin-policy-errors__title" id="policy-errors-title">
-                {errorEntries.length} giá trị chưa hợp lệ. Sửa ô được đánh dấu rồi xem trước lại.
+                {errorEntries.length} giá trị chưa hợp lệ. Sửa ô được đánh dấu rồi kiểm tra lại.
               </p>
               <ul>
                 {errorEntries.map((entry) => (
@@ -1041,7 +960,7 @@ function PolicyTab() {
               </ul>
             </div>
           ) : null}
-          {!canPublish ? <p className="admin-policy-hint">Xem trước để bật Phát hành.</p> : null}
+          {!canPublish ? <p className="admin-policy-hint">Bấm Kiểm tra trước khi áp dụng.</p> : null}
 
           {/*
             Cảnh báo 409 / kết quả preview nằm ngay dưới nút vừa bấm để luôn ở
@@ -1053,8 +972,8 @@ function PolicyTab() {
                 tone="warning"
                 title={
                   staleInfo.kind === 'version'
-                    ? 'Chính sách đã thay đổi'
-                    : 'Nội dung chưa khớp bản xem trước'
+                    ? 'Cài đặt vừa bị đổi'
+                    : 'Cần kiểm tra lại'
                 }
               >
                 {staleInfo.message}
@@ -1074,7 +993,7 @@ function PolicyTab() {
               </Alert>
             ) : null}
             {publish.isError && !staleInfo ? (
-              <Alert tone="error" title="Không phát hành được">
+              <Alert tone="error" title="Không áp dụng được">
                 {getApiErrorMessage(publish.error)}
               </Alert>
             ) : null}
@@ -1082,19 +1001,15 @@ function PolicyTab() {
               <div className="admin-policy-preview">
                 {previewResult.valid ? (
                   <Alert tone="success" title="Giá trị hợp lệ">
-                    Có thể phát hành bản này.
+                    Bấm Áp dụng để dùng.
                   </Alert>
                 ) : (
                   <Alert tone="error" title="Giá trị không hợp lệ">
-                    Giá trị nhập chưa đạt điều kiện kiểm tra.
+                    Hãy xem lại các ô đã nhập.
                   </Alert>
                 )}
-                <p className="admin-policy-preview__evidence">
-                  Bản xem trước cho v{previewResult.expectedVersion} · digest{' '}
-                  <code>{previewResult.digest.slice(0, 12)}</code> · không ghi dữ liệu
-                </p>
                 {previewResult.warnings.length > 0 ? (
-                  <Alert tone="warning" title="Cảnh báo khi áp dụng">
+                  <Alert tone="warning" title="Lưu ý khi áp dụng">
                     <ul>
                       {previewResult.warnings.map((warning) => (
                         <li key={warning}>{warning}</li>
@@ -1104,11 +1019,12 @@ function PolicyTab() {
                 ) : null}
                 {previewResult.diff.length > 0 ? (
                   <div className="admin-policy-diff">
-                    <p className="admin-policy-diff__title">Thay đổi so với bản đang hoạt động</p>
+                    <p className="admin-policy-diff__title">Sẽ thay đổi</p>
                     <ul>
                       {previewResult.diff.map((entry) => (
                         <li key={entry.field}>
-                          <code>{entry.field}</code>: {String(entry.from)} → {String(entry.to)}
+                          {POLICY_FIELDS.find((field) => field.key === entry.field)?.label ?? entry.field}:{' '}
+                          {String(entry.from)} → {String(entry.to)}
                         </li>
                       ))}
                     </ul>
@@ -1120,11 +1036,13 @@ function PolicyTab() {
         </form>
       </section>
 
-      <details className="admin-policy-history">
-        <summary>Lịch sử phiên bản ({policyData.history.length})</summary>
+      <details className="more">
+        <summary>
+          Các lần thay đổi <small>{policyData.history.length}</small>
+        </summary>
         <div className="admin-policy-history__body">
           <p className="admin-policy-history__default">
-            <span>Giá trị mặc định (dùng khi chưa có bản phát hành)</span>
+            <span>Giá trị ban đầu của hệ thống</span>
             <Button
               variant="subtle"
               onClick={() => {
@@ -1132,17 +1050,17 @@ function PolicyTab() {
                 clearPreview();
               }}
             >
-              Điền giá trị mặc định
+              Điền giá trị ban đầu
             </Button>
           </p>
           {policyData.history.length === 0 ? (
-            <EmptyState title="Chưa có bản phát hành nào" />
+            <EmptyState title="Chưa đổi lần nào" />
           ) : (
             <ul className="admin-history-list">
               {policyData.history.map((entry) => (
                 <li key={entry.version} className="admin-history-row">
                   <span>
-                    v{entry.version} · {POLICY_STATUS_LABELS[entry.status]}
+                    Bản {entry.version} · {POLICY_STATUS_LABELS[entry.status]}
                   </span>
                   <span>
                     {formatDateTime(entry.updatedAt)}
@@ -1160,7 +1078,6 @@ function PolicyTab() {
 
 function AuditTab() {
   const [action, setAction] = useState('');
-  const [appliedAction, setAppliedAction] = useState('');
   const [actorUserId, setActorUserId] = useState('');
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const tableWrapRef = useRef<HTMLDivElement | null>(null);
@@ -1178,11 +1095,11 @@ function AuditTab() {
   });
 
   const audit = useInfiniteQuery({
-    queryKey: adminQueryKeys.audit(appliedAction, actorUserId || null),
+    queryKey: adminQueryKeys.audit(action, actorUserId || null),
     queryFn: ({ signal, pageParam }) =>
       fetchAdminAudit(
         {
-          action: appliedAction || undefined,
+          action: action || undefined,
           actorUserId: actorUserId || undefined,
           cursor: pageParam,
           limit: 20,
@@ -1221,7 +1138,7 @@ function AuditTab() {
   const actorLabel = (entry: AuditEntry): string => {
     if (entry.actorKind !== 'user') {
       return entry.actorKind === 'device'
-        ? 'Thiết bị'
+        ? 'Vòng đeo'
         : entry.actorKind === 'ai'
           ? 'Trợ lý'
           : 'Hệ thống';
@@ -1281,30 +1198,28 @@ function AuditTab() {
   return (
     <div className="admin-tab-body">
       <h2 className="admin-section-title">Nhật ký hoạt động</h2>
-      <form
-        className="admin-filter-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setExpandedId(null);
-          setAppliedAction(action.trim());
-        }}
-      >
-        <TextField
-          id="audit-action"
-          label="Hành động"
-          hint="Mã hành động, ví dụ auth.login hoặc assistant.summary."
-          list="audit-action-suggestions"
-          value={action}
-          onChange={(event) => setAction(event.target.value)}
-          maxLength={120}
-        />
-        <datalist id="audit-action-suggestions">
-          {AUDIT_ACTION_SUGGESTIONS.map((code) => (
-            <option key={code} value={code}>
-              {auditActionLabel(code)}
-            </option>
-          ))}
-        </datalist>
+      <div className="admin-filter-form" role="group" aria-label="Lọc nhật ký">
+        <div className="field">
+          <label className="field__label" htmlFor="audit-action">
+            Hành động
+          </label>
+          <select
+            id="audit-action"
+            className="field__input"
+            value={action}
+            onChange={(event) => {
+              setExpandedId(null);
+              setAction(event.target.value);
+            }}
+          >
+            <option value="">Tất cả</option>
+            {AUDIT_ACTION_OPTIONS.map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="field">
           <label className="field__label" htmlFor="audit-actor">
             Người thực hiện
@@ -1313,7 +1228,10 @@ function AuditTab() {
             id="audit-actor"
             className="field__input"
             value={actorUserId}
-            onChange={(event) => setActorUserId(event.target.value)}
+            onChange={(event) => {
+              setExpandedId(null);
+              setActorUserId(event.target.value);
+            }}
           >
             <option value="">Tất cả</option>
             {(actorOptions.data?.items ?? []).map((user) => (
@@ -1323,10 +1241,7 @@ function AuditTab() {
             ))}
           </select>
         </div>
-        <Button type="submit" variant="secondary">
-          Lọc
-        </Button>
-      </form>
+      </div>
 
       {audit.isPending ? (
         <PageLoader label="Đang tải nhật ký…" />
@@ -1337,11 +1252,11 @@ function AuditTab() {
           onRetry={() => void audit.refetch()}
         />
       ) : items.length === 0 ? (
-        <EmptyState title="Không có bản ghi nhật ký" description="Thử bộ lọc khác." />
+        <EmptyState title="Không có hoạt động nào" description="Thử bộ lọc khác." />
       ) : (
         <>
           {tableOverflows ? (
-            <p className="admin-table-hint">Bảng rộng hơn khung — vuốt ngang để xem đủ cột.</p>
+            <p className="admin-table-hint">Vuốt ngang để xem đủ cột.</p>
           ) : null}
           <div className="admin-table-wrap" ref={tableWrapRef}>
             <table className="admin-table admin-table--audit">
@@ -1366,9 +1281,9 @@ function AuditTab() {
                           Hành động
                         </span>
                         <span className="admin-cell-value">
-                          <code className="admin-audit-action" title={entry.action}>
+                          <span className="admin-audit-action" title={entry.action}>
                             {auditActionLabel(entry.action)}
-                          </code>
+                          </span>
                         </span>
                       </td>
                       <td>
@@ -1537,8 +1452,7 @@ export function AdminPage() {
       <div className="admin-page">
         <PageHeader title="Quản trị" />
         <Alert tone="error" title="Không có quyền truy cập">
-          Trang quản trị chỉ dành cho tài khoản quản trị viên. Không có dữ liệu quản trị nào được
-          tải cho tài khoản này.
+          Trang này chỉ dành cho tài khoản quản trị.
         </Alert>
       </div>
     );
@@ -1548,20 +1462,20 @@ export function AdminPage() {
 
   return (
     <div className="admin-page">
-      <PageHeader title="Quản trị" />
-      <p className="admin-page__lead">Theo dõi vận hành hệ thống, không xem dữ liệu sức khỏe.</p>
-
-      <div className="admin-tabs" role="tablist" aria-label="Các mục quản trị">
+      <PageHeader
+        title="Quản trị"
+        tabs={
+      <div className="segments admin-tabs" role="tablist" aria-label="Các mục quản trị">
         {TABS.map((option, index) => (
-          <Button
+          <button
+            type="button"
             key={option.value}
             role="tab"
             id={`admin-tab-${option.value}`}
-            className={`admin-tab${tab === option.value ? ' admin-tab--current' : ''}`}
+            className={`segments__item${tab === option.value ? ' is-active' : ''}`}
             aria-selected={tab === option.value}
             aria-controls={tab === option.value ? `admin-panel-${option.value}` : undefined}
             tabIndex={tab === option.value ? 0 : -1}
-            variant="subtle"
             onKeyDown={(event) => {
               const nextIndex = keyboardTabIndex(event, index, TABS.length);
               if (nextIndex === null) return;
@@ -1574,9 +1488,12 @@ export function AdminPage() {
             onClick={() => selectTab(option.value)}
           >
             {option.label}
-          </Button>
+          </button>
         ))}
       </div>
+        }
+        actions={<ButtonLink variant="secondary" to="/app/studio">Bảng theo dõi</ButtonLink>}
+      />
 
       <div
         className="admin-panel-body"
@@ -1585,7 +1502,7 @@ export function AdminPage() {
         aria-labelledby={`admin-tab-${tab}`}
       >
         <h2 className="visually-hidden">{tabLabel}</h2>
-        {tab === 'overview' ? <OverviewTab onSelectTab={selectTab} /> : null}
+        {tab === 'overview' ? <OverviewTab /> : null}
         {tab === 'users' ? <UsersTab currentUserId={user.id} /> : null}
         {tab === 'devices' ? <AdminDevicesTab /> : null}
         {tab === 'policy' ? <PolicyTab /> : null}

@@ -241,7 +241,7 @@ export class AlertPolicyService {
 
   private assertOwner(isOwner: boolean): void {
     if (!isOwner) {
-      throw AppError.forbidden('Chỉ chủ hồ sơ được thay đổi chính sách cảnh báo.');
+      throw AppError.forbidden('Chỉ người quản lý được thay đổi chính sách cảnh báo.');
     }
   }
 }

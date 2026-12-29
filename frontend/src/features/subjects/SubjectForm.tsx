@@ -21,6 +21,13 @@ interface SubjectFormProps {
 }
 
 const DEFAULT_TIMEZONE = 'Asia/Ho_Chi_Minh';
+const TIMEZONES = [
+  { value: DEFAULT_TIMEZONE, label: 'Việt Nam' },
+  { value: 'Asia/Bangkok', label: 'Thái Lan' },
+  { value: 'Asia/Singapore', label: 'Singapore' },
+  { value: 'Asia/Tokyo', label: 'Nhật Bản' },
+  { value: 'UTC', label: 'Giờ quốc tế (UTC)' },
+];
 const TIMEZONE_ID = 'subject-timezone';
 const NAME_ID = 'subject-display-name';
 
@@ -57,11 +64,7 @@ export function SubjectForm({
           if (issue.code === 'too_big') return `Tên quá dài (tối đa ${issue.maximum} ký tự).`;
           return 'Tên người được theo dõi chưa hợp lệ.';
         },
-        timezone: (issue, value) => {
-          if (String(value ?? '').trim() === '') return 'Vui lòng nhập múi giờ.';
-          if (issue.code === 'too_big') return `Múi giờ quá dài (tối đa ${issue.maximum} ký tự).`;
-          return 'Múi giờ chưa hợp lệ (dùng tên IANA, ví dụ Asia/Ho_Chi_Minh).';
-        },
+        timezone: () => 'Hãy chọn một nơi trong danh sách.',
       });
       setErrors(nextErrors);
       // Đưa focus về field lỗi đầu tiên để bàn phím/trình đọc màn hình thấy ngay.
@@ -82,38 +85,44 @@ export function SubjectForm({
         required
         value={displayName}
         error={errors.fields.displayName}
-        hint="Tên này hiển thị cho bạn và người thân cùng xem hồ sơ."
+        hint="Cả nhà thấy tên này."
         onChange={(event) => setDisplayName(event.target.value)}
         autoComplete="off"
         maxLength={120}
       />
-      <div className="field">
-        <label className="field__label" htmlFor={TIMEZONE_ID}>
-          Múi giờ <span className="field__required" aria-hidden="true"> *</span>
-        </label>
-        <p className="field__hint">Dùng để tính ngày tổng hợp. Mặc định theo Việt Nam.</p>
-        <select
-          id={TIMEZONE_ID}
-          className={`field__input${errors.fields.timezone ? ' field__input--error' : ''}`}
-          value={timezone}
-          aria-invalid={errors.fields.timezone ? true : undefined}
-          onChange={(event) => setTimezone(event.target.value)}
-        >
-          {['Asia/Ho_Chi_Minh', 'Asia/Bangkok', 'Asia/Singapore', 'Asia/Tokyo', 'UTC'].includes(
-            timezone,
-          ) ? null : <option value={timezone}>{timezone}</option>}
-          <option value="Asia/Ho_Chi_Minh">Việt Nam — Asia/Ho_Chi_Minh</option>
-          <option value="Asia/Bangkok">Thái Lan — Asia/Bangkok</option>
-          <option value="Asia/Singapore">Singapore — Asia/Singapore</option>
-          <option value="Asia/Tokyo">Nhật Bản — Asia/Tokyo</option>
-          <option value="UTC">Giờ quốc tế — UTC</option>
-        </select>
-        {errors.fields.timezone ? (
-          <p className="field__error" role="alert">
-            {errors.fields.timezone}
-          </p>
-        ) : null}
-      </div>
+      {/* Gần như ai cũng ở Việt Nam: chỉ mở phần này khi cần. */}
+      <details
+        className="subject-form__abroad"
+        open={timezone !== DEFAULT_TIMEZONE || Boolean(errors.fields.timezone) || undefined}
+      >
+        <summary>Người này ở nước ngoài?</summary>
+        <div className="field">
+          <label className="field__label" htmlFor={TIMEZONE_ID}>
+            Giờ nơi người này ở
+          </label>
+          <select
+            id={TIMEZONE_ID}
+            className={`field__input${errors.fields.timezone ? ' field__input--error' : ''}`}
+            value={timezone}
+            aria-invalid={errors.fields.timezone ? true : undefined}
+            onChange={(event) => setTimezone(event.target.value)}
+          >
+            {TIMEZONES.some((item) => item.value === timezone) ? null : (
+              <option value={timezone}>{timezone}</option>
+            )}
+            {TIMEZONES.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+          {errors.fields.timezone ? (
+            <p className="field__error" role="alert">
+              {errors.fields.timezone}
+            </p>
+          ) : null}
+        </div>
+      </details>
       {errors.general.length > 0 ? (
         <p className="subject-form__error" role="alert">
           {errors.general.join(' ')}
@@ -121,10 +130,10 @@ export function SubjectForm({
       ) : null}
       <div className="subject-form__actions">
         <Button type="submit" disabled={pending}>
-          {pending ? 'Đang lưu…' : (submitLabel ?? (mode === 'create' ? 'Tạo hồ sơ' : 'Lưu'))}
+          {pending ? 'Đang lưu…' : (submitLabel ?? (mode === 'create' ? 'Thêm người' : 'Lưu'))}
         </Button>
         {onCancel ? (
-          <Button variant="secondary" type="button" onClick={onCancel} disabled={pending}>
+          <Button variant="subtle" type="button" onClick={onCancel} disabled={pending}>
             Hủy
           </Button>
         ) : null}

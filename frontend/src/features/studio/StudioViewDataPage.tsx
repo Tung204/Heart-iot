@@ -13,7 +13,7 @@ import { formatDateTime } from '../../lib/format';
 import { getApiErrorMessage } from '../../lib/api';
 import { useSubjects } from '../subjects/useSubjects';
 import { fetchViewData, fetchWorkspaceView, studioQueryKeys } from './api';
-import { SCOPE_LABELS, shortDigest } from './labels';
+import { SCOPE_LABELS } from './labels';
 import { DataModeBadge, WidgetPreview } from './widgets';
 import '../../styles/studio.css';
 
@@ -48,11 +48,11 @@ export function StudioViewDataPage() {
     staleTime: 15_000,
   });
 
-  if (view.isPending) return <PageLoader label="Đang tải view…" />;
+  if (view.isPending) return <PageLoader label="Đang tải bảng…" />;
   if (view.isError) {
     return (
       <ErrorState
-        title="Không tải được view"
+        title="Không tải được bảng"
         message={getApiErrorMessage(view.error)}
         onRetry={() => void view.refetch()}
       />
@@ -63,9 +63,9 @@ export function StudioViewDataPage() {
 
   const breadcrumb = (
     <nav className="studio-breadcrumb" aria-label="Đường dẫn">
-      <Link to="/app">Về Hôm nay</Link>
+      <Link to="/app/overview">Sức khỏe</Link>
       <span aria-hidden="true">›</span>
-      <Link to="/app/studio">Studio</Link>
+      <Link to="/app/studio">Bảng theo dõi</Link>
       <span aria-hidden="true">›</span>
       <Link to={`/app/studio/${id}`}>{viewData.name}</Link>
     </nav>
@@ -77,9 +77,9 @@ export function StudioViewDataPage() {
         {breadcrumb}
         <PageHeader title={viewData.name} />
         <EmptyState
-          title="View chưa được công bố"
-          description="Không có bản công bố để hiển thị dữ liệu của hồ sơ. Xem trước bản nháp rồi công bố ở trang quản lý view."
-          action={<ButtonLink to={`/app/studio/${id}`}>Mở trang quản lý</ButtonLink>}
+          title="Bảng này chưa công bố"
+          description="Hãy mở phần sửa, xem trước rồi bấm Công bố."
+          action={<ButtonLink to={`/app/studio/${id}`}>Sửa bảng</ButtonLink>}
         />
       </div>
     );
@@ -92,7 +92,6 @@ export function StudioViewDataPage() {
   // đang render, nên revision + digest trên trang luôn khớp payload.
   const dataPublication = data.data?.view.currentPublication ?? null;
   const publication = dataPublication ?? viewData.currentPublication;
-  const publicationDigest = data.data?.digest ?? viewData.currentPublication?.digest ?? '';
   const renderedRevision =
     data.data?.view.currentPublication?.revision ?? publication?.revision ?? null;
 
@@ -114,36 +113,16 @@ export function StudioViewDataPage() {
         title={viewData.name}
         actions={
           <ButtonLink to={`/app/studio/${id}`} variant="secondary">
-            Về trang quản lý
+            Sửa bảng
           </ButtonLink>
         }
       />
-      <p className="studio-meta-line">
-        Key <code className="studio-mono">{viewData.key}</code>
-        <StatusPill tone="neutral">{SCOPE_LABELS[viewData.scope]}</StatusPill>
-      </p>
-
-      <section className="studio-publication-band" aria-labelledby="data-publication-title">
-        <h2 id="data-publication-title" className="studio-section-title">
-          Bản công bố r{publication?.revision} ({shortDigest(publicationDigest)})
-        </h2>
-        <p className="studio-section-lead">
-          {publication?.publishedAt ? `Công bố ${formatDateTime(publication.publishedAt)} · ` : ''}
-          {data.data ? `kiểm ${formatDateTime(data.data.checkedAt)} · ` : ''}
-          render theo bản công bố r{renderedRevision}
-        </p>
-      </section>
-
       {hasUnpublishedDraft ? (
-        <Alert tone="info" title="Bản nháp hiện tại chưa được công bố">
-          <p>
-            Trang này chỉ hiển thị bản công bố đang hoạt động (r{publication?.revision}). Bản nháp đã lưu
-            có nội dung khác — dùng “Xem trước” ở trang quản lý để xem bản nháp với dữ liệu hồ sơ, và công
-            bố khi đã duyệt.
-          </p>
+        <Alert tone="info" title="Có bản sửa chưa công bố">
+          <p>Trang này vẫn hiện bản đã công bố.</p>
           <div className="studio-inline-action">
             <ButtonLink to={`/app/studio/${id}`} variant="secondary" size="sm">
-              Xem trước bản nháp
+              Xem bản đang sửa
             </ButtonLink>
           </div>
         </Alert>
@@ -152,7 +131,7 @@ export function StudioViewDataPage() {
       {viewData.scope !== 'subject' ? (
         <div className="field studio-subject-picker">
           <label className="field__label" htmlFor="data-subject">
-            Dữ liệu của
+            Số đo của
           </label>
           <select
             id="data-subject"
@@ -160,39 +139,34 @@ export function StudioViewDataPage() {
             value={effectiveSubjectId}
             onChange={(event) => setSelectedSubjectId(event.target.value)}
           >
-            <option value="">— Chọn hồ sơ —</option>
+            <option value="">Chọn một người</option>
             {(subjects.data ?? []).map((subject) => (
               <option key={subject.id} value={subject.id}>
                 {subject.displayName}
               </option>
             ))}
           </select>
-          {needsSubjectPick ? (
-            <p className="field__hint">
-              View cá nhân/toàn hệ thống cần chọn hồ sơ để lấy dữ liệu (chỉ hồ sơ bạn có quyền xem).
-            </p>
-          ) : null}
         </div>
       ) : null}
 
       {needsSubjectPick ? (
         scopeLacksSubject ? (
-          <Alert tone="warning" title="View chưa gắn hồ sơ">
-            View theo hồ sơ này không có hồ sơ kèm theo — không lấy được dữ liệu để hiển thị.
+          <Alert tone="warning" title="Bảng chưa gắn với ai">
+            Không có người được theo dõi nên chưa có số đo để hiện.
           </Alert>
         ) : (
-          <Alert tone="info" title="Chưa chọn hồ sơ">
-            Chọn hồ sơ ở trên để tải dữ liệu của view này.
+          <Alert tone="info" title="Chưa chọn người xem">
+            Chọn một người ở trên để xem số đo.
           </Alert>
         )
       ) : null}
 
       {!needsSubjectPick && data.isPending ? (
-        <PageLoader label="Đang tải dữ liệu view…" />
+        <PageLoader label="Đang tải số đo…" />
       ) : null}
       {!needsSubjectPick && data.isError ? (
         <ErrorState
-          title="Không tải được dữ liệu view"
+          title="Không tải được số đo"
           message={getApiErrorMessage(data.error)}
           onRetry={() => void data.refetch()}
         />
@@ -206,7 +180,7 @@ export function StudioViewDataPage() {
               synthetic={!data.data.data.sample && summarySource === 'synthetic'}
             />
             <span className="studio-datamode studio-datamode--note">
-              Bản công bố r{renderedRevision} · kiểm {formatDateTime(data.data.checkedAt)}
+              Bản {renderedRevision} · tải lúc {formatDateTime(data.data.checkedAt)}
             </span>
           </div>
           <div className="studio-preview">

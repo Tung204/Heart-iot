@@ -63,13 +63,13 @@ type Server = { items: NotificationItem[]; unreadCount: number };
 function notificationsHandler(server: Server, postStatus = 204) {
   return (url: string, init?: RequestInit) => {
     const u = String(url);
-    if (u.includes('/notifications/') && u.endsWith('/read') && init?.method === 'POST') {
+    if (u.endsWith('/notifications/read') && init?.method === 'POST') {
       if (postStatus >= 400) {
         return mockResponse(errorEnvelope('Máy chủ đang bận.', 'INTERNAL'), postStatus);
       }
-      const id = u.split('/notifications/')[1]?.replace('/read', '');
-      const target = server.items.find((item) => item.id === id);
-      if (target && target.readAt === null) {
+      const { ids } = JSON.parse(String(init.body)) as { ids: string[] };
+      for (const target of server.items) {
+        if (!ids.includes(target.id) || target.readAt !== null) continue;
         target.readAt = new Date().toISOString();
         server.unreadCount = Math.max(0, server.unreadCount - 1);
       }
@@ -107,7 +107,7 @@ describe('NotificationsPage — ngữ nghĩa chấm chưa đọc', () => {
 });
 
 describe('NotificationsPage — hộp thông báo toàn tài khoản', () => {
-  it('H1 + phạm vi tất cả hồ sơ; hàng có giờ tương đối và tuyệt đối, đã đọc/chưa đọc bằng chữ', async () => {
+  it('H1, số chưa đọc; hàng có giờ, tên người và tình trạng cảnh báo', async () => {
     renderPage(<NotificationsPage now={NOW} />, notificationsHandler({
       items: [UNREAD, READ],
       unreadCount: 1,
@@ -116,20 +116,16 @@ describe('NotificationsPage — hộp thông báo toàn tài khoản', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Thông báo đã nhận' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Tất cả hồ sơ bạn có quyền xem.')).toBeInTheDocument();
-    expect(
-      await screen.findByText('Bạn có 1 thông báo chưa đọc.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('1 chưa đọc')).toBeInTheDocument();
 
     const relative = formatRelativeTime(CREATED_AT, NOW);
     const absolute = formatDateTime(CREATED_AT);
-    expect(screen.getByText(relative as string)).toBeInTheDocument();
-    expect(screen.getByText(`(${absolute})`)).toBeInTheDocument();
+    expect(screen.getByText(relative as string)).toHaveAttribute('title', absolute);
+    expect(screen.getByText(/Chưa ai nhận/)).toBeInTheDocument();
     // Tên hồ sơ + loại cảnh báo là nội dung hàng, không phải hồ sơ đang chọn.
     expect(screen.getByText('Nghi ngã — Bà Năm')).toBeInTheDocument();
     // Hộp gộp nhiều hồ sơ: hàng thứ hai thuộc hồ sơ khác.
-    expect(screen.getByText('Yêu cầu trợ giúp — Ông Bình')).toBeInTheDocument();
-    expect(screen.getByText('Đã đọc', { selector: '.pill' })).toBeInTheDocument();
+    expect(screen.getByText('Bấm SOS — Ông Bình')).toBeInTheDocument();
   });
 
   it('mỗi hàng mở đúng incidentId của thông báo', async () => {
@@ -139,7 +135,7 @@ describe('NotificationsPage — hộp thông báo toàn tài khoản', () => {
     }));
 
     const link = await screen.findByRole('link', {
-      name: 'Xem cảnh báo Nghi ngã của Bà Năm',
+      name: /Nghi ngã — Bà Năm/,
     });
     expect(link).toHaveAttribute('href', `/app/alerts/${INCIDENT_ID}`);
   });
@@ -166,47 +162,50 @@ describe('NotificationsPage — hộp thông báo toàn tài khoản', () => {
     );
 
     await userEvent.click(
-      await screen.findByRole('link', { name: 'Xem cảnh báo Nghi ngã của Bà Năm' }),
+      await screen.findByRole('link', { name: /Nghi ngã — Bà Năm/ }),
     );
     expect(await screen.findByText('alertsView:notifications')).toBeInTheDocument();
   });
 
-  it('đánh dấu đã đọc: đổi ngay (optimistic), giữ đúng sau khi tải lại', async () => {
-    const server: Server = { items: [{ ...UNREAD }], unreadCount: 1 };
-    const first = renderPage(<NotificationsPage />, notificationsHandler(server));
-    const user = userEvent.setup();
+  it('đánh dấu đã đọc hết: một lần cho cả danh sách, giữ đúng sau khi tải lại', async () => {
+    const server: Server = { items: [{ ...UNREAD }, { ...CARE }, { ...READ }], unreadCount: 2 };
+    const bodies: unknown[] = [];
+    const handler = notificationsHandler(server);
+    const first = renderPage(<NotificationsPage />, (url, init) => {
+      if (init?.method === 'POST') bodies.push(JSON.parse(String(init.body)));
+      return handler(url, init);
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Đánh dấu đã đọc hết' }));
 
-    const button = await screen.findByRole('button', { name: /Đánh dấu đã đọc/ });
-    await user.click(button);
+    expect(await screen.findByText('Đã đọc hết')).toBeInTheDocument();
+    expect(screen.queryByText('Chưa đọc')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đánh dấu đã đọc hết' })).not.toBeInTheDocument();
+    // Chỉ gửi những thông báo đang hiện là chưa đọc.
+    expect(bodies).toEqual([{ ids: [UNREAD.id, CARE.id] }]);
 
-    // Optimistic: trạng thái đọc đổi trước khi server phản hồi xong.
-    expect(await screen.findByText('Đã đọc', { selector: '.pill' })).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByText('Bạn đã đọc hết thông báo.')).toBeInTheDocument(),
-    );
-    expect(screen.queryByRole('button', { name: /Đánh dấu đã đọc/ })).not.toBeInTheDocument();
-
-    // "Tải lại": unmount rồi mount lại với cache mới — server đã ghi nhận đọc.
     first.unmount();
     renderPage(<NotificationsPage />, notificationsHandler(server));
-    expect(
-      await screen.findByText('Đã đọc', { selector: '.pill' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Bạn đã đọc hết thông báo.')).toBeInTheDocument();
+    expect(await screen.findByText('Đã đọc hết')).toBeInTheDocument();
   });
 
-  it('đánh dấu thất bại → rollback về chưa đọc + thông báo lỗi có Thử lại', async () => {
+  it('bấm một dòng thì dòng đó thành đã đọc, các dòng khác giữ nguyên', async () => {
+    const server: Server = { items: [{ ...UNREAD }, { ...CARE }], unreadCount: 2 };
+    renderPage(<NotificationsPage />, notificationsHandler(server));
+    await userEvent.click(await screen.findByRole('link', { name: /Nghi ngã — Bà Năm/ }));
+    expect(await screen.findByText('1 chưa đọc')).toBeInTheDocument();
+    await waitFor(() => expect(server.items[0]!.readAt).not.toBeNull());
+    expect(server.items[1]!.readAt).toBeNull();
+  });
+
+  it('đánh dấu thất bại → về lại chưa đọc, báo lỗi và có Thử lại', async () => {
     const server: Server = { items: [{ ...UNREAD }], unreadCount: 1 };
     renderPage(<NotificationsPage />, notificationsHandler(server, 500));
-    const user = userEvent.setup();
-
-    await user.click(await screen.findByRole('button', { name: /Đánh dấu đã đọc/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Đánh dấu đã đọc hết' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Chưa đánh dấu được');
     expect(alert).toHaveTextContent('Máy chủ đang bận.');
-    expect(screen.getByRole('button', { name: /Đánh dấu đã đọc/ })).toBeInTheDocument();
-    expect(screen.getByText('Bạn có 1 thông báo chưa đọc.')).toBeInTheDocument();
+    expect(screen.getByText('1 chưa đọc')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
   });
 
@@ -216,10 +215,11 @@ describe('NotificationsPage — hộp thông báo toàn tài khoản', () => {
       unreadCount: 1,
     }));
 
-    await screen.findByRole('link', { name: 'Xem cảnh báo Nghi ngã của Bà Năm' });
+    await screen.findByRole('link', { name: /Nghi ngã — Bà Năm/ });
     expect(screen.queryByRole('button', { name: 'Tôi đang hỗ trợ' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Đóng cảnh báo/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Đánh dấu đã đọc không xác nhận hay đóng cảnh báo.')).toBeInTheDocument();
+    // Đọc rồi vẫn thấy cảnh báo chưa có ai nhận.
+    expect(screen.getByText(/Chưa ai nhận/)).toBeInTheDocument();
   });
 
   it('lỗi tải hộp thông báo → ErrorState có Thử lại, không hiện số 0 giả', async () => {
@@ -229,13 +229,12 @@ describe('NotificationsPage — hộp thông báo toàn tài khoản', () => {
 
     expect(await screen.findByText('Không tải được thông báo')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
-    expect(screen.queryByText('Bạn đã đọc hết thông báo.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Đã đọc hết')).not.toBeInTheDocument();
   });
 });
 
 describe('NotificationsPage — thông báo chăm sóc (V9.2a)', () => {
-  it('hiện title/body, không có link cảnh báo, đánh dấu đọc được', async () => {
-    const user = userEvent.setup();
+  it('hiện tiêu đề, nội dung và dẫn tới Lịch nhắc', async () => {
     renderPage(<NotificationsPage now={NOW} />, notificationsHandler({
       items: [{ ...CARE }],
       unreadCount: 1,
@@ -245,39 +244,10 @@ describe('NotificationsPage — thông báo chăm sóc (V9.2a)', () => {
     expect(
       screen.getByText('Hôm nay có 2 việc đã làm và 1 việc chưa ghi nhận.'),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Xem cảnh báo/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Bản tin chăm sóc · Bà Năm')).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole('button', {
-        name: 'Đánh dấu đã đọc Bản tin chăm sóc của Bà Năm',
-      }),
+    expect(screen.getByRole('link', { name: /Bản tin chăm sóc cuối ngày/ })).toHaveAttribute(
+      'href',
+      '/app/care',
     );
-    expect(await screen.findByText('Đã đọc', { selector: '.pill' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Mở nhắc chăm sóc của Bà Năm' }),
-    ).toHaveAttribute('href', `/app/care?subjectId=${SUBJECT_ID}`);
-  });
-
-  it('thông báo leo thang (escalation) có nhãn Nhắc lại và link mở cảnh báo (V10a)', async () => {
-    const escalation: NotificationItem = {
-      ...UNREAD,
-      id: '7f7d8a9b-0c1d-4e2f-9a3b-4c5d6e7f8a9b',
-      kind: 'escalation',
-      body: 'Cảnh báo vẫn đang mở sau 10 phút và chưa có người xác nhận.',
-    };
-    renderPage(
-      <NotificationsPage now={NOW} />,
-      notificationsHandler({ items: [escalation], unreadCount: 1 }),
-    );
-
-    expect(await screen.findByText('Nhắc lại: Nghi ngã — Bà Năm')).toBeInTheDocument();
-    expect(
-      screen.getByText('Cảnh báo vẫn đang mở sau 10 phút và chưa có người xác nhận.'),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Nhắc lại cảnh báo · trạng thái Đang mở/)).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Xem cảnh báo Nghi ngã của Bà Năm' }),
-    ).toHaveAttribute('href', `/app/alerts/${INCIDENT_ID}`);
+    expect(screen.queryByText('Xem cảnh báo')).not.toBeInTheDocument();
   });
 });

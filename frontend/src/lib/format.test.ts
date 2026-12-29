@@ -5,6 +5,9 @@ import {
   formatDateTime,
   formatShortDate,
   formatTime,
+  formatMoment,
+  formatNumber,
+  timeZoneLabel,
 } from './format';
 
 /**
@@ -41,5 +44,30 @@ describe('lib/format — dùng lại Intl.DateTimeFormat', () => {
     expect(formatShortDate('không phải ngày')).toBe('không phải ngày');
     expect(formatDate('không phải ngày')).toBe('không phải ngày');
     expect(formatTime('không phải ngày')).toBe('không phải ngày');
+  });
+});
+
+describe('số và múi giờ cho người đọc', () => {
+  it('viết số kiểu Việt Nam, tối đa một chữ số lẻ', () => {
+    expect([1680, 66.7, 72.25, 0].map(formatNumber)).toEqual(['1.680', '66,7', '72,3', '0']);
+  });
+
+  it('chỉ đổi tên múi giờ Việt Nam, vùng khác giữ nguyên', () => {
+    expect(timeZoneLabel('Asia/Ho_Chi_Minh')).toBe('giờ Việt Nam');
+    expect(timeZoneLabel('Asia/Tokyo')).toBe('Asia/Tokyo');
+  });
+});
+
+describe('formatMoment — không để giờ hôm qua trông như vừa xảy ra', () => {
+  const now = new Date('2026-12-27T17:05:00.000Z'); // 00:05 ngày 28/12 giờ Việt Nam
+  const moment = (iso: string) => formatMoment(iso, 'Asia/Ho_Chi_Minh', now);
+
+  it('cùng ngày của người được theo dõi thì chỉ ghi giờ', () => {
+    expect(moment('2026-12-27T17:01:00.000Z')).toBe(formatTime('2026-12-27T17:01:00.000Z'));
+  });
+
+  it('trước nửa đêm thì ghi "hôm qua", xa hơn thì ghi ngày', () => {
+    expect(moment('2026-12-27T16:31:00.000Z')).toBe(`${formatTime('2026-12-27T16:31:00.000Z')} hôm qua`);
+    expect(moment('2026-12-25T16:31:00.000Z')).toBe(`${formatTime('2026-12-25T16:31:00.000Z')} ngày 25/12/2026`);
   });
 });

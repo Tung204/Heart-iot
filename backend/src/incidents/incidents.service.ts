@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm';
 import {
   LATE_EVENT_MINUTES,
   alertUpdatedEventSchema,
@@ -18,7 +18,14 @@ import {
   type IncidentEventType,
   type IngestAck,
 } from '@heart-iot/contracts/telemetry';
-import { OWNER_PERMISSIONS, type CarePermissions, type IncidentState } from '@heart-iot/contracts';
+import {
+  INCIDENT_ACTIVE_STATES,
+  OWNER_PERMISSIONS,
+  isActiveIncidentState,
+  isAwaitingIncidentState,
+  type CarePermissions,
+  type IncidentState,
+} from '@heart-iot/contracts';
 import { DB, type AppDb } from '../database/database';
 import {
   alertActions,
@@ -30,6 +37,7 @@ import {
   notificationOutbox,
   realtimeEvents,
   subjects,
+  telemetry,
   users,
   type DeviceRow,
   type IncidentRow,
@@ -65,7 +73,14 @@ export const CANCEL_REQUESTED_OUTCOME = 'cancelled_by_user';
  * đây chỉ là tần suất nội bộ, không phải chính sách nghiệp vụ; ngưỡng nghiệp vụ
  * là `SUSPECTED_TIMEOUT_MINUTES`.
  */
-export const SUSPECTED_SWEEP_INTERVAL_MS = 60_000;
+export const SUSPECTED_SWEEP_INTERVAL_MS = 15_000;
+
+/** Chữ hiện trên màn hình khóa: không nêu tên người được theo dõi hay số đo. */
+const PUSH_UPDATE_TEXT = {
+  acknowledged: { title: 'Đã có người hỗ trợ', body: 'Một người thân đã nhận xử lý cảnh báo.' },
+  resolved: { title: 'Cảnh báo đã đóng', body: 'Cảnh báo đã được xử lý xong. Mở ứng dụng để xem kết quả.' },
+  cancelled: { title: 'Người đeo đã bấm hủy', body: 'Người đeo máy báo là không sao. Bạn vẫn có thể gọi hỏi thăm.' },
+} as const;
 
 /** Kết quả một vòng quét suspected → unconfirmed (test + log vận hành). */
 export type ExpireSuspectedResult = { scanned: number; transitioned: number };
@@ -81,18 +96,30 @@ export type AppliedTransition = {
 /**
  * Bảng chuyển trạng thái theo docs/03 + hợp đồng prompt.
  * Không bao giờ hạ cấp hoặc mở lại incident đã ở trạng thái terminal.
+ *
+ * `confirmedByDevice`: thiết bị đã từng gửi kết quả xác nhận. Cần để phân biệt
+ * "người thân đã nhận một ca chưa rõ kết quả" (bấm hủy đến muộn vẫn là tin đúng)
+ * với "đã nhận một ca ngã đã xác nhận" (hủy bằng tin cũ bị cấm).
  */
-export function applyTransition(state: IncidentState, eventType: IncidentEventType): AppliedTransition {
+export function applyTransition(
+  state: IncidentState,
+  eventType: IncidentEventType,
+  confirmedByDevice = true,
+): AppliedTransition {
   switch (eventType) {
     case 'fall.candidate':
       // candidate chỉ có nghĩa khi tạo mới; incident đã tồn tại thì không đổi.
       if (state === 'suspected') return { state, applied: true, conflictReason: null };
       return { state, applied: false, conflictReason: 'candidate_on_existing' };
     case 'fall.cancelled':
-      if (state === 'suspected') return { state: 'cancelled', applied: true, conflictReason: null };
-      // Đã quá hạn chờ kết quả cuối: giữ bản ghi "chưa xác định" (không tự đổi
-      // sang "đã hủy" khi thiết bị gửi hủy muộn).
-      if (state === 'unconfirmed') return { state, applied: false, conflictReason: 'already_unconfirmed' };
+      // Hủy đến muộn vì mất mạng vẫn là lời người đeo: đóng ca và báo lại cho
+      // những người đã nhận cảnh báo, không để họ lo thêm.
+      if (state === 'suspected' || state === 'unconfirmed') {
+        return { state: 'cancelled', applied: true, conflictReason: null };
+      }
+      if (state === 'acknowledged' && !confirmedByDevice) {
+        return { state: 'cancelled', applied: true, conflictReason: null };
+      }
       if (state === 'open' || state === 'acknowledged') {
         return { state, applied: false, conflictReason: 'already_confirmed' };
       }
@@ -108,8 +135,9 @@ export function applyTransition(state: IncidentState, eventType: IncidentEventTy
       }
       return { state, applied: false, conflictReason: 'terminal_state' };
     case 'user.cancel_requested':
-      if (state === 'suspected') return { state: 'cancelled', applied: true, conflictReason: null };
-      if (state === 'unconfirmed') return { state, applied: false, conflictReason: 'already_unconfirmed' };
+      if (state === 'suspected' || state === 'unconfirmed') {
+        return { state: 'cancelled', applied: true, conflictReason: null };
+      }
       if (state === 'open' || state === 'acknowledged') {
         return {
           state: 'resolved',
@@ -125,14 +153,6 @@ export function applyTransition(state: IncidentState, eventType: IncidentEventTy
 
 export function isTerminalState(state: IncidentState): boolean {
   return state === 'resolved' || state === 'cancelled';
-}
-
-/**
- * Trạng thái không còn hoạt động với người xem lịch sử: resolved/cancelled/unconfirmed.
- * `unconfirmed` chưa từng được xác nhận nên cũng không phải trạng thái an toàn hiện tại.
- */
-export function isHistoryClosedState(state: IncidentState): boolean {
-  return state === 'resolved' || state === 'cancelled' || state === 'unconfirmed';
 }
 
 /** Sắp xếp khóa đệ quy để JSON.stringify ổn định bất kể thứ tự khóa của jsonb. */
@@ -241,18 +261,21 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Chuyển `suspected` quá hạn sang `unconfirmed` (docs/03 "Candidate không có
-   * kết quả cuối", docs/06 "Chưa xác định").
+   * Chuyển `suspected` quá hạn sang `unconfirmed` và báo cho người thân (docs/03
+   * "Candidate không có kết quả cuối", docs/06 "Chưa rõ kết quả").
+   *
+   * Im lặng sau một cú ngã là trường hợp xấu nhất: thiết bị có thể hỏng, hết pin
+   * hoặc rơi khỏi vùng Wi-Fi. Backend vẫn không tự kết luận là đã ngã; nó nói đúng
+   * điều biết được ("nghi ngã rồi mất liên lạc") và nhờ người gọi kiểm tra.
    *
    * - Mốc so sánh là `lastEventAt` (giờ nhận phía server), không dùng
    *   `detectedAt` vì `measured_at` của thiết bị có thể trễ hoặc sai tương lai.
    * - Chỉ đụng incident còn `suspected`: confirmed/cancelled/resolved không đổi.
    * - Idempotent: khóa dòng + điều kiện `state='suspected'` ngay trong UPDATE;
    *   chạy lại (hoặc hai instance cùng chạy) không tạo thay đổi thứ hai.
-   * - Không ghi `incident_events` (enum `incident_event_type` không có loại
-   *   timeout; thêm sẽ phải migration), không phát SSE, không tạo outbox: đây là
-   *   bản ghi "thiếu kết quả cuối", không phải cảnh báo mới cần xác nhận. Dấu
-   *   vết nằm ở `audit_logs` (actorKind=system).
+   * - Outbox + SSE nằm cùng transaction với đổi trạng thái, như mọi cảnh báo khác.
+   * - Không ghi `incident_events` vì thiết bị không hề gửi sự kiện nào; dấu vết
+   *   của lần đổi trạng thái nằm ở `audit_logs` (actorKind=system).
    */
   async expireSuspectedAlerts(now = new Date(), limit = 200): Promise<ExpireSuspectedResult> {
     if (this.sweeping) return { scanned: 0, transitioned: 0 };
@@ -283,6 +306,21 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
             .update(incidents)
             .set({ state: 'unconfirmed', version: newVersion, updatedAt })
             .where(and(eq(incidents.id, locked.id), eq(incidents.state, 'suspected')));
+          await this.createOutboxRows(
+            tx,
+            locked.id,
+            locked.subjectId,
+            newVersion,
+            'alert',
+            'unconfirmed',
+          );
+          await this.writeAlertUpdated(tx, {
+            incidentId: locked.id,
+            subjectId: locked.subjectId,
+            state: 'unconfirmed',
+            version: newVersion,
+            lastRevision: locked.lastRevision,
+          });
           await this.audit.record(
             {
               actorKind: 'system',
@@ -409,11 +447,17 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
       }
 
       const measuredAt = envelope.measured_at ? new Date(envelope.measured_at) : null;
+      const clockSkewMs = this.env.MAX_CLOCK_SKEW_SECONDS * 1000;
+      const measuredAtUsable =
+        measuredAt !== null && measuredAt.getTime() <= receivedAt.getTime() + clockSkewMs;
       const resolution = resolveAssignmentForEventTime({
         assignments,
         measuredAt,
         receivedAt,
-        clockSkewMs: this.env.MAX_CLOCK_SKEW_SECONDS * 1000,
+        clockSkewMs,
+        bootAssignmentIds: measuredAtUsable
+          ? []
+          : await this.assignmentIdsForBoot(tx, device.id, envelope.boot_id),
       });
       if (resolution.kind === 'quarantined') {
         return this.quarantineEvent(tx, device, envelope, measuredAt, receivedAt, resolution.reason);
@@ -431,7 +475,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
       )[0];
       let created = false;
       if (!incidentRow) {
-        const detectedAt = measuredAt ?? receivedAt;
+        const detectedAt = resolution.timeEstimated ? receivedAt : (measuredAt ?? receivedAt);
         try {
           const inserted = await tx
             .insert(incidents)
@@ -569,7 +613,14 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
       }
 
       // 6) Áp dụng transition.
-      const transition = applyTransition(incidentRow.state, envelope.event_type);
+      const confirmedByDevice =
+        incidentRow.state !== 'acknowledged' ||
+        (await this.hasConfirmedEvent(tx, incidentRow.id));
+      const transition = applyTransition(
+        incidentRow.state,
+        envelope.event_type,
+        confirmedByDevice,
+      );
       const stateChanged = transition.state !== incidentRow.state;
       const newVersion = stateChanged ? incidentRow.version + 1 : incidentRow.version;
       const newLastRevision = Math.max(incidentRow.lastRevision, revision);
@@ -617,8 +668,17 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
       if (stateChanged && transition.state === 'open') {
         await this.createOutboxRows(tx, incidentRow.id, incidentRow.subjectId, newVersion, 'alert');
       }
-      if (stateChanged && (transition.state === 'acknowledged' || transition.state === 'resolved')) {
-        await this.createUpdateOutbox(tx, incidentRow.id, incidentRow.subjectId, newVersion);
+      // Đã báo cho người thân thì phải báo tiếp khi có kết quả, kể cả "đã tự hủy".
+      // Hủy trong cửa sổ `suspected` thì chưa ai được báo nên không gửi gì.
+      const familyWasAlerted = incidentRow.state !== 'suspected';
+      if (stateChanged && isTerminalState(transition.state) && familyWasAlerted) {
+        await this.createUpdateOutbox(
+          tx,
+          incidentRow.id,
+          incidentRow.subjectId,
+          newVersion,
+          transition.state === 'cancelled' ? 'cancelled' : 'resolved',
+        );
       }
       if (stateChanged && isTerminalState(transition.state)) {
         await this.supersedePending(tx, incidentRow.id, newVersion);
@@ -706,6 +766,41 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** Các lần gán đã nhận số đo có giờ đúng của lần khởi động này (docs/04, sự kiện thiếu giờ). */
+  private async assignmentIdsForBoot(
+    tx: DbExecutor,
+    deviceId: string,
+    bootId: string,
+  ): Promise<string[]> {
+    const rows = await tx
+      .selectDistinct({ assignmentId: telemetry.assignmentId })
+      .from(telemetry)
+      .where(
+        and(
+          eq(telemetry.deviceId, deviceId),
+          eq(telemetry.bootId, bootId),
+          eq(telemetry.isQuarantined, false),
+          isNotNull(telemetry.measuredAt),
+        ),
+      );
+    return rows.map((row) => row.assignmentId);
+  }
+
+  private async hasConfirmedEvent(tx: DbExecutor, incidentId: string): Promise<boolean> {
+    const rows = await tx
+      .select({ id: incidentEvents.id })
+      .from(incidentEvents)
+      .where(
+        and(
+          eq(incidentEvents.incidentId, incidentId),
+          inArray(incidentEvents.eventType, ['fall.confirmed', 'sos.confirmed']),
+          eq(incidentEvents.applied, true),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  }
+
   private async writeAlertUpdated(
     tx: DbExecutor,
     input: {
@@ -738,6 +833,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
     subjectId: string,
     revision: number,
     kind: 'alert' | 'update',
+    state: 'open' | 'unconfirmed' = 'open',
   ): Promise<void> {
     const recipients = await listAlertRecipients(tx, subjectId);
     const pushRecipients =
@@ -772,8 +868,11 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
             revision,
             recipientUserId: recipient.userId,
             kind,
-            title: 'Cảnh báo mới',
-            body: 'Mở ứng dụng để xem và xác nhận cảnh báo.',
+            title: state === 'unconfirmed' ? 'Nghi ngã, mất liên lạc' : 'Cảnh báo mới',
+            body:
+              state === 'unconfirmed'
+                ? 'Thiết bị nghi có ngã rồi không báo tiếp. Hãy gọi kiểm tra.'
+                : 'Mở ứng dụng để xem và xác nhận cảnh báo.',
             channel: 'web_push',
             status: 'pending',
             attempts: 0,
@@ -796,6 +895,8 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
     incidentId: string,
     subjectId: string,
     revision: number,
+    state: 'acknowledged' | 'resolved' | 'cancelled',
+    actorUserId: string | null = null,
   ): Promise<void> {
     const sentRows = await tx
       .select({ recipientUserId: notificationOutbox.recipientUserId })
@@ -804,6 +905,32 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
     let recipientIds = [...new Set(sentRows.map((row) => row.recipientUserId))];
     if (recipientIds.length === 0) {
       recipientIds = (await listAlertRecipients(tx, subjectId)).map((r) => r.userId);
+    }
+    // Ai đã giật mình vì thông báo đẩy thì cũng phải được báo tiếp bằng kênh đó. Cùng
+    // `tag` nên trình duyệt thay thông báo cũ, không chất đống. Người vừa bấm thì thôi.
+    const pushRecipients = this.env.WEB_PUSH_ENABLED
+      ? await listPushRecipientIds(
+          tx,
+          recipientIds.filter((id) => id !== actorUserId),
+        )
+      : new Set<string>();
+    for (const recipientId of pushRecipients) {
+      await tx
+        .insert(notificationOutbox)
+        .values({
+          subjectId,
+          incidentId,
+          revision,
+          recipientUserId: recipientId,
+          kind: 'update',
+          ...PUSH_UPDATE_TEXT[state],
+          channel: 'web_push',
+          status: 'pending',
+          attempts: 0,
+          nextAttemptAt: new Date(),
+          dedupeKey: `${incidentId}:${revision}:${recipientId}:web_push:update`,
+        })
+        .onConflictDoNothing({ target: notificationOutbox.dedupeKey });
     }
     for (const recipientId of recipientIds) {
       await tx
@@ -862,7 +989,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
       this.access.assertAction(access, 'receive_alerts');
     }
     const states: IncidentState[] =
-      query.state === 'closed' ? ['resolved', 'cancelled', 'unconfirmed'] : ['open', 'acknowledged'];
+      query.state === 'closed' ? ['resolved', 'cancelled'] : [...INCIDENT_ACTIVE_STATES];
 
     let cursorFilter = undefined;
     if (query.cursor) {
@@ -912,7 +1039,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * 404 khi không tồn tại hoặc đang suspected; `unconfirmed` vẫn xem được (lịch sử kỹ thuật).
+   * 404 khi không tồn tại hoặc đang suspected (người đeo còn đang trong thời gian tự hủy).
    * Với caregiver, cảnh báo đã đóng phát hiện trước mốc chia sẻ bị 403 (không lộ lý do kết thúc);
    * cảnh báo đang hoạt động trước mốc vẫn trả 200 kèm cờ `startedBeforeShare` vì là trạng thái
    * an toàn hiện tại.
@@ -945,7 +1072,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
     }
     const startedBeforeShare =
       access.role !== 'owner' && incidentRow.detectedAt.getTime() < effectiveFrom.getTime();
-    if (startedBeforeShare && isHistoryClosedState(incidentRow.state)) {
+    if (startedBeforeShare && isTerminalState(incidentRow.state)) {
       throw AppError.forbidden(
         'Cảnh báo này xảy ra trước thời điểm bạn được chia sẻ quyền xem lịch sử.',
         { effectiveFrom: effectiveFrom.toISOString() },
@@ -978,7 +1105,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
             currentVersion: locked.version,
           });
         }
-        if (locked.state !== 'open') {
+        if (!isAwaitingIncidentState(locked.state)) {
           conflict.value = { stateBefore: locked.state, stateAfter: locked.state };
           throw AppError.conflict('Cảnh báo không còn ở trạng thái chờ xác nhận.', {
             state: locked.state,
@@ -995,7 +1122,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
           action: 'acknowledge',
           reason: null,
           outcome: 'applied',
-          stateBefore: 'open',
+          stateBefore: locked.state,
           stateAfter: 'acknowledged',
           requestId: currentRequestId() ?? null,
         });
@@ -1010,7 +1137,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
           },
           tx,
         );
-        await this.createUpdateOutbox(tx, alertId, locked.subjectId, newVersion);
+        await this.createUpdateOutbox(tx, alertId, locked.subjectId, newVersion, 'acknowledged', userId);
         await this.writeAlertUpdated(tx, {
           incidentId: alertId,
           subjectId: locked.subjectId,
@@ -1069,7 +1196,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
           conflict.value = { stateBefore: locked.state, stateAfter: locked.state };
           throw AppError.conflict('Cảnh báo đã được đóng trước đó.', { state: locked.state });
         }
-        if (locked.state !== 'open' && locked.state !== 'acknowledged') {
+        if (!isActiveIncidentState(locked.state)) {
           conflict.value = { stateBefore: locked.state, stateAfter: locked.state };
           throw AppError.conflict('Cảnh báo không thể đóng ở trạng thái hiện tại.', {
             state: locked.state,
@@ -1111,7 +1238,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
           },
           tx,
         );
-        await this.createUpdateOutbox(tx, alertId, locked.subjectId, newVersion);
+        await this.createUpdateOutbox(tx, alertId, locked.subjectId, newVersion, 'resolved', userId);
         await this.supersedePending(tx, alertId, newVersion);
         await this.writeAlertUpdated(tx, {
           incidentId: alertId,
@@ -1174,6 +1301,8 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
+    const estimated = await this.incidentsWithEstimatedTime(ids);
+
     return rows.map((incident) => {
       // Caregiver: cảnh báo đang mở phát hiện trước mốc chia sẻ vẫn được trả (an toàn
       // hiện tại) nhưng phải đánh dấu để UI không trình bày như lịch sử được chia sẻ.
@@ -1184,8 +1313,36 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
         deviceById.get(incident.id),
         acknowledgedBy.get(incident.id) ?? null,
         startedBeforeShare,
+        estimated.has(incident.id),
       );
     });
+  }
+
+  /** Cảnh báo mà sự kiện đầu tiên không có giờ đo dùng được (thiếu giờ hoặc giờ ở tương lai). */
+  private async incidentsWithEstimatedTime(incidentIds: string[]): Promise<Set<string>> {
+    const events = await this.db
+      .select({
+        incidentId: incidentEvents.incidentId,
+        measuredAt: incidentEvents.measuredAt,
+        receivedAt: incidentEvents.receivedAt,
+      })
+      .from(incidentEvents)
+      .where(inArray(incidentEvents.incidentId, incidentIds))
+      .orderBy(asc(incidentEvents.receivedAt), asc(incidentEvents.eventRevision));
+    const clockSkewMs = this.env.MAX_CLOCK_SKEW_SECONDS * 1000;
+    const seen = new Set<string>();
+    const estimated = new Set<string>();
+    for (const event of events) {
+      if (seen.has(event.incidentId)) continue;
+      seen.add(event.incidentId);
+      if (
+        event.measuredAt === null ||
+        event.measuredAt.getTime() > event.receivedAt.getTime() + clockSkewMs
+      ) {
+        estimated.add(event.incidentId);
+      }
+    }
+    return estimated;
   }
 
   private toSummary(
@@ -1193,6 +1350,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
     device: { id: string; label: string; serial: string } | undefined,
     acknowledgedBy: { userId: string; displayName: string } | null,
     startedBeforeShare = false,
+    timeEstimated = false,
   ) {
     const late =
       incident.lastEventAt.getTime() - incident.detectedAt.getTime() > LATE_EVENT_MINUTES * 60 * 1000;
@@ -1216,6 +1374,7 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
       resolutionOutcome: incident.resolutionOutcome,
       version: incident.version,
       late,
+      ...(timeEstimated ? { timeEstimated: true } : {}),
       acknowledgedBy,
       ...(startedBeforeShare ? { startedBeforeShare: true } : {}),
     };
@@ -1259,7 +1418,14 @@ export class IncidentsService implements OnModuleInit, OnModuleDestroy {
     const recipientIds = [...new Set(outboxRows.map((row) => row.recipientUserId))];
     const recipients = await this.buildRecipients(incident.subjectId, recipientIds, outboxRows);
 
-    const summary = this.toSummary(incident, device, acknowledgedBy, startedBeforeShare);
+    const estimated = await this.incidentsWithEstimatedTime([incident.id]);
+    const summary = this.toSummary(
+      incident,
+      device,
+      acknowledgedBy,
+      startedBeforeShare,
+      estimated.has(incident.id),
+    );
     return incidentDetailSchema.parse({
       ...summary,
       events: eventRows.map((event) => ({

@@ -75,6 +75,12 @@ export const pushSubscriptionViewSchema = z
   .strict();
 export type PushSubscriptionView = z.infer<typeof pushSubscriptionViewSchema>;
 
+/** Kết quả gửi thử tới đúng một máy; `gone` nghĩa là máy đó đã gỡ quyền nhận. */
+export const pushTestResultSchema = z
+  .object({ status: z.enum(['sent', 'gone', 'failed']) })
+  .strict();
+export type PushTestResult = z.infer<typeof pushTestResultSchema>;
+
 export const pushSubscriptionListSchema = z
   .object({
     available: z.boolean(),

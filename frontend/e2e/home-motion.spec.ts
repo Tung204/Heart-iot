@@ -3,11 +3,11 @@ import { expect, test } from '@playwright/test';
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/me', (route) => route.fulfill({
     status: 401, contentType: 'application/json',
-    body: JSON.stringify({ code: 'UNAUTHENTICATED', message: 'Chưa đăng nhập.', requestId: 'campaign-home' }),
+    body: JSON.stringify({ code: 'UNAUTHENTICATED', message: 'Chưa đăng nhập.', requestId: 'e2e-home' }),
   }));
 });
 
-test('homepage Connect shows real product screens, working tabs and accessible reduced motion', async ({ page }) => {
+test('trang chủ: ảnh ứng dụng, chọn tính năng và tắt chuyển động đúng ý người dùng', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(String(error)));
@@ -33,11 +33,11 @@ test('homepage Connect shows real product screens, working tabs and accessible r
   expect(errors).toEqual([]);
 });
 
-test('mobile Connect keeps CTA visible without scroll animation or horizontal overflow', async ({ page }) => {
+test('trang chủ trên điện thoại: nút tạo tài khoản thấy ngay, không tràn ngang', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.locator('.public-product__desktop img')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Tạo tài khoản', exact: true })).toBeVisible();
-  await expect(page.locator('.home-hero__note')).toContainText('không thay thế cấp cứu');
+  await expect(page.locator('.home-hero__note')).toContainText('khi nguy cấp hãy gọi 115');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });

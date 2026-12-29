@@ -1,11 +1,14 @@
 import type {
   CareDigestRuleConfig,
+  CareDigestWeeklyRuleConfig,
+  CareRuleKind,
   CareRulePreview,
   InactivityRuleConfig,
 } from '@heart-iot/contracts/care-rules';
-import type { TelemetryRow } from '../database/schema';
 import { addDays, isoWeekday } from '../common/local-date';
+import { gapThresholdMs } from '../measurements/gaps';
 import { localDateKey } from '../measurements/insights';
+import { countSteps, type StepSample } from '../measurements/steps';
 import { isValidTimezone, zonedToUtc } from '../measurements/time-utils';
 
 /** HH:MM → số phút từ nửa đêm; ném lỗi nếu chuỗi sai (contract đã chặn). */
@@ -74,12 +77,23 @@ export function isInactivityDue(
 
 /** Bản tin cuối ngày: gửi khi đã tới giờ cấu hình, tối đa một lần/ngày nhờ dedupe. */
 export function isDigestDue(
-  config: CareDigestRuleConfig,
+  config: Pick<CareDigestRuleConfig, 'enabled' | 'time'>,
   now: Date,
   timezone: string,
 ): boolean {
   if (!config.enabled) return false;
   return localTimeMinutes(now, timezone) >= timeOfDayMinutes(config.time);
+}
+
+/** Bản tin tuần: đúng thứ đã chọn theo giờ hồ sơ, từ giờ cấu hình tới hết ngày đó. */
+export function isWeeklyDigestDue(
+  config: CareDigestWeeklyRuleConfig,
+  now: Date,
+  timezone: string,
+): boolean {
+  return (
+    isoWeekday(localDateKey(now, timezone)) === config.weekday && isDigestDue(config, now, timezone)
+  );
 }
 
 /** Cửa sổ UTC của khung giờ sinh hoạt trong ngày địa phương. */
@@ -94,38 +108,69 @@ export function inactivityWindowUtc(
   };
 }
 
+/** Phải đeo máy ít nhất nửa khung giờ thì mới đủ căn cứ để nói "ít vận động". */
+export const MIN_WORN_SHARE = 0.5;
+
+export type InactivityFinding =
+  | { kind: 'inactive'; steps: number }
+  | { kind: 'enough_steps' | 'not_worn' | 'no_data' };
+
 /**
- * Tổng bước trong một tập mẫu đã lọc theo khung giờ.
- * Cùng nguyên tắc với daily summary: cộng delta dương theo từng boot, bỏ delta
- * âm (counter reset) và bỏ delta bắc qua khoảng mất mẫu dài.
+ * Trong khung giờ, người đeo có đi ít hơn mức đã đặt không?
+ *
+ * Chỉ trả `inactive` khi **chắc**: đeo máy ít nhất nửa khung, lúc kiểm vẫn đang
+ * đeo, và không có đoạn bước nào bị mất. Tháo máy đi tắm cả buổi rồi đeo lại
+ * không phải là ngồi yên (FR-17 "khi đang đeo máy").
  */
-export function sumStepsInRows(
-  rows: Array<Pick<TelemetryRow, 'bootId' | 'measuredAt' | 'metrics' | 'quality'>>,
-  gapMs: number,
-): number {
-  const sorted = [...rows]
-    .filter((row) => row.measuredAt !== null && row.quality.motion !== 'sensor_error')
-    .sort((a, b) => (a.measuredAt?.getTime() ?? 0) - (b.measuredAt?.getTime() ?? 0));
-  const lastByBoot = new Map<string, { steps: number; measuredAt: Date }>();
-  let total = 0;
-  for (const row of sorted) {
-    if (!row.measuredAt) continue;
-    const previous = lastByBoot.get(row.bootId);
-    if (previous) {
-      const delta = row.metrics.steps_since_boot - previous.steps;
-      const elapsed = row.measuredAt.getTime() - previous.measuredAt.getTime();
-      if (delta > 0 && elapsed <= gapMs) total += delta;
-    }
-    lastByBoot.set(row.bootId, {
-      steps: row.metrics.steps_since_boot,
-      measuredAt: row.measuredAt,
-    });
+export function assessInactivity(
+  samples: readonly StepSample[],
+  window: { from: Date; to: Date },
+  options: {
+    minSteps: number;
+    intervalSeconds: number;
+    assignmentStartedAt: ReadonlyMap<string, Date>;
+  },
+): InactivityFinding {
+  const sorted = samples
+    .filter(
+      (sample) =>
+        sample.measuredAt !== null &&
+        sample.quality.motion !== 'sensor_error' &&
+        sample.measuredAt.getTime() >= window.from.getTime() &&
+        sample.measuredAt.getTime() <= window.to.getTime(),
+    )
+    .sort((a, b) => a.measuredAt!.getTime() - b.measuredAt!.getTime());
+  const latest = sorted.at(-1);
+  if (!latest) return { kind: 'no_data' };
+
+  const steps = countSteps(
+    [{ key: 'window', from: window.from, to: new Date(window.to.getTime() + 1) }],
+    sorted,
+    options,
+  )[0]!;
+  // Đã đi đủ thì xong, kể cả khi dữ liệu còn thiếu (thiếu chỉ làm số bước thấp hơn thật).
+  if (steps.total >= options.minSteps) return { kind: 'enough_steps' };
+  if (latest.quality.heart_rate === 'not_worn') return { kind: 'not_worn' };
+
+  const maxSpanMs = gapThresholdMs(options.intervalSeconds);
+  let wornMs = 0;
+  let offWristMs = 0;
+  sorted.forEach((sample, index) => {
+    const start = sample.measuredAt!.getTime();
+    const end = sorted[index + 1]?.measuredAt?.getTime() ?? window.to.getTime();
+    const span = Math.min(end - start, maxSpanMs);
+    if (sample.quality.heart_rate === 'not_worn') offWristMs += span;
+    else wornMs += span;
+  });
+  if (wornMs < (window.to.getTime() - window.from.getTime()) * MIN_WORN_SHARE) {
+    return { kind: offWristMs > wornMs ? 'not_worn' : 'no_data' };
   }
-  return total;
+  if (steps.unassigned || steps.missing || steps.reset) return { kind: 'no_data' };
+  return { kind: 'inactive', steps: steps.total };
 }
 
 function previewDays(
-  kind: 'inactivity' | 'care_digest',
+  kind: CareRuleKind,
   now: Date,
   timezone: string,
   applies: (date: string) => { applies: boolean; time: string; note: string },
@@ -176,4 +221,23 @@ export function buildDigestPreview(
       ? 'Sẽ tổng hợp việc chăm sóc và dữ liệu đã ghi nhận trong ngày.'
       : 'Bản tin đang tắt.',
   }));
+}
+
+export function buildWeeklyDigestPreview(
+  config: CareDigestWeeklyRuleConfig,
+  now: Date,
+  timezone: string,
+): CareRulePreview {
+  return previewDays('care_digest_weekly', now, timezone, (date) => {
+    const chosen = isoWeekday(date) === config.weekday;
+    return {
+      applies: config.enabled && chosen,
+      time: config.time,
+      note: !config.enabled
+        ? 'Bản tin đang tắt.'
+        : chosen
+          ? 'Sẽ tổng hợp việc chăm sóc và dữ liệu đã ghi nhận trong 7 ngày, tính cả ngày này.'
+          : 'Không phải ngày gửi bản tin tuần.',
+    };
+  });
 }

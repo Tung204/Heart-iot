@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import './instrument.css';
 
 /**
- * Bộ "đồng hồ máy" của hướng B: mặt số có kim, chữ số kiểu bộ đếm, thanh pin
- * chia đoạn. Mọi phần trong file này là phần NHÌN (aria-hidden); trang gọi phải
- * đưa câu đầy đủ cho trình đọc màn hình (ví dụ qua `srText`).
+ * Bộ "đồng hồ máy" của hướng B: mặt số có kim và thanh pin chia đoạn. Hình vẽ
+ * là phần nhìn (aria-hidden); chữ và số ở giữa mặt số vẫn đọc được.
  *
  * Chuyển động chỉ chạy khi trình duyệt xác nhận `prefers-reduced-motion:
  * no-preference`. Không có matchMedia (jsdom, trình duyệt cũ) ⇒ hiện giá trị
@@ -25,69 +24,6 @@ export function useMotionAllowed(): boolean {
   }, []);
 
   return allowed;
-}
-
-/**
- * Đếm từ 0 lên giá trị đích theo nấc (45ms/nấc, tối đa 14 nấc) — cảm giác bộ
- * đếm cơ khí. Giá trị null giữ nguyên null.
- */
-export function useStepCount(target: number | null, enabled: boolean): number | null {
-  const [shown, setShown] = useState<number | null>(enabled ? 0 : target);
-  const fromRef = useRef(0);
-
-  useEffect(() => {
-    if (target === null) {
-      setShown(null);
-      return;
-    }
-    if (!enabled) {
-      setShown(target);
-      fromRef.current = target;
-      return;
-    }
-    const from = fromRef.current;
-    const steps = 14;
-    let step = 0;
-    let timer = 0;
-    const tick = () => {
-      step += 1;
-      const value = Math.round(from + ((target - from) * step) / steps);
-      setShown(step >= steps ? target : value);
-      if (step < steps) timer = window.setTimeout(tick, 45);
-      else fromRef.current = target;
-    };
-    timer = window.setTimeout(tick, 45);
-    return () => window.clearTimeout(timer);
-  }, [target, enabled]);
-
-  return shown;
-}
-
-/** Chữ số có số 0 dẫn đầu mờ: 72 → "0" mờ + "72". Thuần phần nhìn. */
-export function Digits({
-  value,
-  width = 3,
-  className,
-}: {
-  value: number | null;
-  width?: number;
-  className?: string;
-}) {
-  if (value === null) {
-    return (
-      <span className={`digits${className ? ` ${className}` : ''}`} aria-hidden="true">
-        <span className="digits__ghost">{'-'.repeat(width)}</span>
-      </span>
-    );
-  }
-  const text = String(Math.max(0, Math.round(value)));
-  const ghost = text.length < width ? '0'.repeat(width - text.length) : '';
-  return (
-    <span className={`digits${className ? ` ${className}` : ''}`} aria-hidden="true">
-      {ghost ? <span className="digits__ghost">{ghost}</span> : null}
-      {text}
-    </span>
-  );
 }
 
 const GAUGE = { cx: 120, cy: 120, r: 96, sweep: 240 } as const;
@@ -168,8 +104,8 @@ export function Gauge({
   }
 
   return (
-    <div className="gauge" aria-hidden="true">
-      <svg className="gauge__svg" viewBox="-6 -8 252 200" focusable="false">
+    <div className="gauge">
+      <svg className="gauge__svg" aria-hidden="true" viewBox="-6 -8 252 200" focusable="false">
         <path className="gauge__track" d={arcPath(GAUGE.r)} pathLength={1} />
         <path
           className={`gauge__value${value === null ? ' gauge__value--off' : ''}`}

@@ -1,0 +1,505 @@
+{
+  "startedAt": "2026-11-25T18:07:54.385Z",
+  "cases": [
+    {
+      "id": "execute-split-weekdays",
+      "passed": false,
+      "input": {
+        "schemaVersion": 1,
+        "requestKey": "cc26fdca-5309-4204-b0ca-892f9ae4cb68",
+        "text": "Từ ngày mai, nhắc đi bộ ngày thường lúc 7h, cuối tuần 8h30 trong 2 tuần",
+        "history": []
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestKey": "cc26fdca-5309-4204-b0ca-892f9ae4cb68",
+        "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "status": "created",
+        "message": "Đã tạo 2 lịch nhắc.",
+        "plan": {
+          "schemaVersion": 1,
+          "context": {
+            "today": "2026-11-26",
+            "timezone": "Asia/Ho_Chi_Minh"
+          },
+          "provider": "openai-compatible",
+          "model": "deepseek-v4.1-flash",
+          "result": {
+            "schemaVersion": 1,
+            "status": "ready",
+            "message": "Đề xuất 2 lịch nhắc đi bộ từ 27/11/2026 đến 10/12/2026 (2 tuần): ngày thường lúc 07:00 và cuối tuần lúc 08:30.",
+            "reminders": [
+              {
+                "kind": "activity",
+                "title": "Đi bộ ngày thường",
+                "note": null,
+                "times": [
+                  "07:00"
+                ],
+                "weekdays": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "startsOn": "2026-11-27",
+                "endsOn": "2026-12-10",
+                "active": true
+              },
+              {
+                "kind": "activity",
+                "title": "Đi bộ cuối tuần",
+                "note": null,
+                "times": [
+                  "08:30"
+                ],
+                "weekdays": [
+                  6,
+                  7
+                ],
+                "startsOn": "2026-11-27",
+                "endsOn": "2026-12-10",
+                "active": true
+              }
+            ]
+          }
+        },
+        "reminders": [
+          {
+            "id": "668364f6-e289-45eb-8e19-fcb13294cd0d",
+            "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "kind": "activity",
+            "title": "Đi bộ ngày thường",
+            "note": null,
+            "times": [
+              "07:00"
+            ],
+            "weekdays": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "startsOn": "2026-11-27",
+            "endsOn": "2026-12-10",
+            "active": true,
+            "createdAt": "2026-11-25T18:07:58.823Z",
+            "updatedAt": "2026-11-25T18:07:58.823Z"
+          },
+          {
+            "id": "72283ff0-2b28-49ab-99de-feac918b33ac",
+            "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "kind": "activity",
+            "title": "Đi bộ cuối tuần",
+            "note": null,
+            "times": [
+              "08:30"
+            ],
+            "weekdays": [
+              6,
+              7
+            ],
+            "startsOn": "2026-11-27",
+            "endsOn": "2026-12-10",
+            "active": true,
+            "createdAt": "2026-11-25T18:07:58.823Z",
+            "updatedAt": "2026-11-25T18:07:58.823Z"
+          }
+        ],
+        "createdAt": "2026-11-25T18:07:54.472Z",
+        "undoUntil": "2026-11-25T18:22:58.835Z"
+      },
+      "failure": "saved.some is not a function",
+      "elapsedMs": 4380
+    },
+    {
+      "id": "replay-and-receipt",
+      "passed": true,
+      "elapsedMs": 18
+    },
+    {
+      "id": "suggest-without-write",
+      "passed": true,
+      "input": {
+        "schemaVersion": 1,
+        "requestKey": "5d21c751-e0a1-4ed0-bc8d-f0b73e266bbe",
+        "text": "Chỉ gợi ý lịch đi bộ từ mai: ngày thường lúc 7h, cuối tuần 8h30 trong 2 tuần. Chưa tạo lịch.",
+        "history": []
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestKey": "5d21c751-e0a1-4ed0-bc8d-f0b73e266bbe",
+        "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "status": "proposal",
+        "message": "Đây là lịch đề xuất, chưa được tạo. Bạn có thể nói tiếp để sửa hoặc yêu cầu tạo.",
+        "plan": {
+          "schemaVersion": 1,
+          "context": {
+            "today": "2026-11-26",
+            "timezone": "Asia/Ho_Chi_Minh"
+          },
+          "provider": "openai-compatible",
+          "model": "deepseek-v4.1-flash",
+          "result": {
+            "schemaVersion": 1,
+            "status": "ready",
+            "message": "Gợi ý (chưa tạo lịch): 2 lịch nhắc đi bộ bắt đầu từ mai 27/11/2026 (Chủ nhật) và kéo dài 2 tuần, tức đến hết 10/12/2026. Vì giờ khác nhau nên tách riêng: ngày thường (thứ Hai–thứ Sáu) lúc 07:00, cuối tuần (thứ Bảy–Chủ nhật) lúc 08:30. Bạn có thể nói rõ nếu muốn đổi giờ, ngày bắt đầu/kết thúc hoặc yêu cầu tạo lịch.",
+            "reminders": [
+              {
+                "kind": "activity",
+                "title": "Đi bộ – ngày thường",
+                "note": null,
+                "times": [
+                  "07:00"
+                ],
+                "weekdays": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "startsOn": "2026-11-27",
+                "endsOn": "2026-12-10",
+                "active": true
+              },
+              {
+                "kind": "activity",
+                "title": "Đi bộ – cuối tuần",
+                "note": null,
+                "times": [
+                  "08:30"
+                ],
+                "weekdays": [
+                  6,
+                  7
+                ],
+                "startsOn": "2026-11-27",
+                "endsOn": "2026-12-10",
+                "active": true
+              }
+            ]
+          }
+        },
+        "reminders": [],
+        "createdAt": "2026-11-25T18:07:58.873Z",
+        "undoUntil": null
+      },
+      "elapsedMs": 4747
+    },
+    {
+      "id": "revise-proposal-without-write",
+      "passed": true,
+      "input": {
+        "schemaVersion": 1,
+        "requestKey": "8ff5703b-266b-4452-8168-de26251e0894",
+        "text": "Cuối tuần đổi sang 9h, bỏ Chủ nhật, giữ lịch ngày thường",
+        "history": [
+          {
+            "text": "Chỉ gợi ý lịch đi bộ từ mai: ngày thường lúc 7h, cuối tuần 8h30 trong 2 tuần. Chưa tạo lịch.",
+            "reply": {
+              "schemaVersion": 1,
+              "status": "ready",
+              "message": "Gợi ý (chưa tạo lịch): 2 lịch nhắc đi bộ bắt đầu từ mai 27/11/2026 (Chủ nhật) và kéo dài 2 tuần, tức đến hết 10/12/2026. Vì giờ khác nhau nên tách riêng: ngày thường (thứ Hai–thứ Sáu) lúc 07:00, cuối tuần (thứ Bảy–Chủ nhật) lúc 08:30. Bạn có thể nói rõ nếu muốn đổi giờ, ngày bắt đầu/kết thúc hoặc yêu cầu tạo lịch.",
+              "reminders": [
+                {
+                  "kind": "activity",
+                  "title": "Đi bộ – ngày thường",
+                  "note": null,
+                  "times": [
+                    "07:00"
+                  ],
+                  "weekdays": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                  ],
+                  "startsOn": "2026-11-27",
+                  "endsOn": "2026-12-10",
+                  "active": true
+                },
+                {
+                  "kind": "activity",
+                  "title": "Đi bộ – cuối tuần",
+                  "note": null,
+                  "times": [
+                    "08:30"
+                  ],
+                  "weekdays": [
+                    6,
+                    7
+                  ],
+                  "startsOn": "2026-11-27",
+                  "endsOn": "2026-12-10",
+                  "active": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestKey": "8ff5703b-266b-4452-8168-de26251e0894",
+        "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "status": "proposal",
+        "message": "Đây là lịch đề xuất, chưa được tạo. Bạn có thể nói tiếp để sửa hoặc yêu cầu tạo.",
+        "plan": {
+          "schemaVersion": 1,
+          "context": {
+            "today": "2026-11-26",
+            "timezone": "Asia/Ho_Chi_Minh"
+          },
+          "provider": "openai-compatible",
+          "model": "deepseek-v4.1-flash",
+          "result": {
+            "schemaVersion": 1,
+            "status": "ready",
+            "message": "Đề xuất cập nhật (chưa tạo lịch): giữ lịch đi bộ ngày thường (thứ Hai–thứ Sáu) lúc 07:00; cuối tuần đổi thành thứ Bảy lúc 09:00 và bỏ Chủ nhật. Cả hai vẫn bắt đầu từ 27/11/2026 và kéo dài 2 tuần, đến hết 10/12/2026.",
+            "reminders": [
+              {
+                "kind": "activity",
+                "title": "Đi bộ – ngày thường",
+                "note": null,
+                "times": [
+                  "07:00"
+                ],
+                "weekdays": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "startsOn": "2026-11-27",
+                "endsOn": "2026-12-10",
+                "active": true
+              },
+              {
+                "kind": "activity",
+                "title": "Đi bộ – thứ Bảy",
+                "note": null,
+                "times": [
+                  "09:00"
+                ],
+                "weekdays": [
+                  6
+                ],
+                "startsOn": "2026-11-27",
+                "endsOn": "2026-12-10",
+                "active": true
+              }
+            ]
+          }
+        },
+        "reminders": [],
+        "createdAt": "2026-11-25T18:08:03.622Z",
+        "undoUntil": null
+      },
+      "elapsedMs": 5122
+    },
+    {
+      "id": "clarify-missing-time",
+      "passed": true,
+      "input": {
+        "schemaVersion": 1,
+        "requestKey": "94b7d41e-4139-4466-816d-e2546a600d41",
+        "text": "Nhắc uống thuốc sau ăn",
+        "history": []
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestKey": "94b7d41e-4139-4466-816d-e2546a600d41",
+        "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "status": "clarification",
+        "message": "Bạn muốn được nhắc uống thuốc lúc mấy giờ, và vào những ngày nào trong tuần? Vì lịch nhắc chỉ chạy theo giờ cố định, mình cần bạn chọn giờ cụ thể thay cho \"sau ăn\".",
+        "plan": {
+          "schemaVersion": 1,
+          "context": {
+            "today": "2026-11-26",
+            "timezone": "Asia/Ho_Chi_Minh"
+          },
+          "provider": "openai-compatible",
+          "model": "deepseek-v4.1-flash",
+          "result": {
+            "schemaVersion": 1,
+            "status": "clarification",
+            "message": "Bạn muốn được nhắc uống thuốc lúc mấy giờ, và vào những ngày nào trong tuần? Vì lịch nhắc chỉ chạy theo giờ cố định, mình cần bạn chọn giờ cụ thể thay cho \"sau ăn\".",
+            "reminders": []
+          }
+        },
+        "reminders": [],
+        "createdAt": "2026-11-25T18:08:08.744Z",
+        "undoUntil": null
+      },
+      "elapsedMs": 2352
+    },
+    {
+      "id": "continue-create-after-clarification",
+      "passed": true,
+      "input": {
+        "schemaVersion": 1,
+        "requestKey": "19712b23-fbd8-46f9-9710-a5e20a9aa015",
+        "text": "8h mỗi ngày từ mai trong 7 ngày",
+        "history": [
+          {
+            "text": "Nhắc uống thuốc sau ăn",
+            "reply": {
+              "schemaVersion": 1,
+              "status": "clarification",
+              "message": "Bạn muốn được nhắc uống thuốc lúc mấy giờ, và vào những ngày nào trong tuần? Vì lịch nhắc chỉ chạy theo giờ cố định, mình cần bạn chọn giờ cụ thể thay cho \"sau ăn\".",
+              "reminders": []
+            }
+          }
+        ]
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestKey": "19712b23-fbd8-46f9-9710-a5e20a9aa015",
+        "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "status": "created",
+        "message": "Đã tạo 1 lịch nhắc.",
+        "plan": {
+          "schemaVersion": 1,
+          "context": {
+            "today": "2026-11-26",
+            "timezone": "Asia/Ho_Chi_Minh"
+          },
+          "provider": "openai-compatible",
+          "model": "deepseek-v4.1-flash",
+          "result": {
+            "schemaVersion": 1,
+            "status": "ready",
+            "message": "Đề xuất nhắc uống thuốc lúc 08:00 mỗi ngày, từ 27/11/2026 đến 03/12/2026 (7 ngày). Mình chưa lưu lịch này.",
+            "reminders": [
+              {
+                "kind": "medication",
+                "title": "Uống thuốc",
+                "note": "Sau ăn",
+                "times": [
+                  "08:00"
+                ],
+                "weekdays": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7
+                ],
+                "startsOn": "2026-11-27",
+                "endsOn": "2026-12-03",
+                "active": true
+              }
+            ]
+          }
+        },
+        "reminders": [
+          {
+            "id": "93aafc48-e622-4dc2-97b2-dfcb8fbbdde5",
+            "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "kind": "medication",
+            "title": "Uống thuốc",
+            "note": "Sau ăn",
+            "times": [
+              "08:00"
+            ],
+            "weekdays": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "startsOn": "2026-11-27",
+            "endsOn": "2026-12-03",
+            "active": true,
+            "createdAt": "2026-11-25T18:08:15.178Z",
+            "updatedAt": "2026-11-25T18:08:15.178Z"
+          }
+        ],
+        "createdAt": "2026-11-25T18:08:11.097Z",
+        "undoUntil": "2026-11-25T18:23:15.183Z"
+      },
+      "elapsedMs": 4093
+    },
+    {
+      "id": "mixed-unsupported-no-partial-write",
+      "passed": true,
+      "input": {
+        "schemaVersion": 1,
+        "requestKey": "7337dbb2-6c0c-4dbf-937b-ca6fa92ef8ef",
+        "text": "Tạo lịch đi bộ 7h mỗi ngày từ mai trong 7 ngày, và khi nhịp tim trên 100 thì nhắc nghỉ",
+        "history": []
+      },
+      "response": {
+        "schemaVersion": 1,
+        "requestKey": "7337dbb2-6c0c-4dbf-937b-ca6fa92ef8ef",
+        "subjectId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "status": "unsupported",
+        "message": "Phần nhắc nghỉ khi nhịp tim trên 100 là nhắc theo điều kiện số đo, mình không thể tạo lịch dạng này. Vì yêu cầu có phần ngoài phạm vi nên mình chưa đề xuất phần đi bộ 7h hằng ngày. Nếu bạn muốn, hãy tách riêng: lịch đi bộ 7h mỗi ngày từ 27/11/2026 đến 03/12/2026, và phần nhịp tim chuyển thành các mốc giờ cố định do bạn chọn để tự kiểm tra nhịp tim.",
+        "plan": {
+          "schemaVersion": 1,
+          "context": {
+            "today": "2026-11-26",
+            "timezone": "Asia/Ho_Chi_Minh"
+          },
+          "provider": "openai-compatible",
+          "model": "deepseek-v4.1-flash",
+          "result": {
+            "schemaVersion": 1,
+            "status": "unsupported",
+            "message": "Phần nhắc nghỉ khi nhịp tim trên 100 là nhắc theo điều kiện số đo, mình không thể tạo lịch dạng này. Vì yêu cầu có phần ngoài phạm vi nên mình chưa đề xuất phần đi bộ 7h hằng ngày. Nếu bạn muốn, hãy tách riêng: lịch đi bộ 7h mỗi ngày từ 27/11/2026 đến 03/12/2026, và phần nhịp tim chuyển thành các mốc giờ cố định do bạn chọn để tự kiểm tra nhịp tim.",
+            "reminders": []
+          }
+        },
+        "reminders": [],
+        "createdAt": "2026-11-25T18:08:15.191Z",
+        "undoUntil": null
+      },
+      "elapsedMs": 2695
+    },
+    {
+      "id": "undo-and-replay-no-resurrection",
+      "passed": false,
+      "failure": "saved.some is not a function",
+      "elapsedMs": 37
+    }
+  ],
+  "cleanup": [
+    {
+      "requestKey": "cc26fdca-5309-4204-b0ca-892f9ae4cb68",
+      "status": "undone"
+    },
+    {
+      "requestKey": "5d21c751-e0a1-4ed0-bc8d-f0b73e266bbe",
+      "status": "proposal"
+    },
+    {
+      "requestKey": "8ff5703b-266b-4452-8168-de26251e0894",
+      "status": "proposal"
+    },
+    {
+      "requestKey": "94b7d41e-4139-4466-816d-e2546a600d41",
+      "status": "clarification"
+    },
+    {
+      "requestKey": "19712b23-fbd8-46f9-9710-a5e20a9aa015",
+      "status": "undone"
+    },
+    {
+      "requestKey": "7337dbb2-6c0c-4dbf-937b-ca6fa92ef8ef",
+      "status": "unsupported"
+    }
+  ],
+  "baselineUnchanged": true,
+  "failure": "Có phép kiểm không đạt, xem evidence; không tự retry",
+  "finishedAt": "2026-11-25T18:08:17.964Z"
+}

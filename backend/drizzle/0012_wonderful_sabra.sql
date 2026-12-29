@@ -1,1 +1,0 @@
-ALTER TABLE "notification_preferences" ADD COLUMN "web_push_care_enabled" boolean DEFAULT false NOT NULL;

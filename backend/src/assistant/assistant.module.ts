@@ -7,6 +7,10 @@ import { OpenAiCompatibleAdapter, ASSISTANT_AI_ADAPTER } from './assistant-adapt
 import { AssistantController } from './assistant.controller';
 import { AssistantService } from './assistant.service';
 import { AssistantActionsService } from './assistant-actions.service';
+import { AssistantPlannerService } from './assistant-planner.service';
+import { AssistantCommandsService } from './assistant-commands.service';
+import { AssistantConversationsService } from './assistant-conversations.service';
+import { PlannerContextService } from './planner-context';
 
 /**
  * Module trợ lý AI: tóm tắt khoảng dữ liệu + hỏi đáp trên số liệu tổng hợp.
@@ -20,6 +24,10 @@ import { AssistantActionsService } from './assistant-actions.service';
   providers: [
     AssistantService,
     AssistantActionsService,
+    AssistantPlannerService,
+    PlannerContextService,
+    AssistantCommandsService,
+    AssistantConversationsService,
     { provide: ASSISTANT_AI_ADAPTER, useClass: OpenAiCompatibleAdapter },
   ],
   exports: [AssistantService, AssistantActionsService],

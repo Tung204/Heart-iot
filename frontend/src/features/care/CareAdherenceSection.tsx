@@ -5,7 +5,6 @@ import type {
   CareAdherenceDay,
   CareAdherenceReminder,
 } from '@heart-iot/contracts/reminders';
-import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { PageLoader } from '../../components/PageLoader';
@@ -13,7 +12,6 @@ import { StatusPill } from '../../components/StatusPill';
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { fetchCareAdherence } from './api';
-import { REMINDER_KIND_LABELS } from './labels';
 
 type AdherenceRange = 7 | 30;
 
@@ -32,10 +30,6 @@ function shortDay(day: string): string {
   return month && date ? `${date}/${month}` : day;
 }
 
-function percentLabel(value: number | null): string {
-  return value === null ? '—' : `${value}%`;
-}
-
 function isForbiddenError(error: unknown): boolean {
   return isApiError(error) && (error.status === 403 || error.code === 'FORBIDDEN');
 }
@@ -45,7 +39,7 @@ function DayCell({ day }: { day: CareAdherenceDay }) {
   return (
     <li className={`care-adherence__day${empty ? ' care-adherence__day--empty' : ''}`}>
       <p className="care-adherence__day-head">
-        {weekdayShort(day.date)} {shortDay(day.date)}
+        {weekdayShort(day.date)} <span>{shortDay(day.date)}</span>
       </p>
       {empty ? (
         <>
@@ -54,11 +48,16 @@ function DayCell({ day }: { day: CareAdherenceDay }) {
         </>
       ) : (
         <>
+          <span className="care-adherence__bar" aria-hidden="true">
+            <span className="is-done" style={{ flexGrow: day.done }} />
+            <span className="is-skipped" style={{ flexGrow: day.skipped }} />
+            <span style={{ flexGrow: day.pending }} />
+          </span>
           <p className="care-adherence__day-count">
-            {day.done}/{day.scheduled} đã làm
+            {day.done}/{day.scheduled}
           </p>
-          <p className="care-adherence__day-detail">
-            Bỏ qua {day.skipped} · Chưa ghi nhận {day.pending}
+          <p className="visually-hidden">
+            đã làm. Bỏ qua {day.skipped}, chưa đánh dấu {day.pending}
           </p>
         </>
       )}
@@ -111,19 +110,15 @@ function ReminderCard({ reminder }: { reminder: CareAdherenceReminder }) {
     <li className="care-adherence__reminder">
       <div className="care-adherence__reminder-head">
         <h3 className="care-adherence__reminder-title">{reminder.title}</h3>
-        <span className="care-adherence__kind">{REMINDER_KIND_LABELS[reminder.kind]}</span>
         {reminder.archived ? (
-          <StatusPill tone="neutral">Đã lưu trữ</StatusPill>
+          <StatusPill tone="neutral">Đã xóa</StatusPill>
         ) : reminder.active ? null : (
           <StatusPill tone="neutral">Đang tắt</StatusPill>
         )}
       </div>
       <p className="care-adherence__reminder-totals">
-        Đã làm {reminder.done} · Bỏ qua {reminder.skipped} · Chưa ghi nhận {reminder.pending}
-      </p>
-      <p className="care-adherence__reminder-rates">
-        Ghi nhận {percentLabel(reminder.recordedPercent)} · Hoàn thành{' '}
-        {percentLabel(reminder.completionPercent)}
+        {reminder.done}/{reminder.scheduled} đã làm
+        {reminder.skipped ? `, bỏ qua ${reminder.skipped}` : ''}
       </p>
     </li>
   );
@@ -131,36 +126,27 @@ function ReminderCard({ reminder }: { reminder: CareAdherenceReminder }) {
 
 function AdherenceBody({ data }: { data: CareAdherence }) {
   if (data.totals.scheduled === 0) {
-    return (
-      <EmptyState
-        headingLevel={3}
-        title={`Chưa có lịch nhắc trong ${data.days} ngày`}
-        description="Khi lịch nhắc đến ngày, số việc đã làm, bỏ qua và chưa ghi nhận sẽ xuất hiện ở đây."
-      />
-    );
+    return <p className="care-muted">Chưa có việc nào trong {data.days} ngày qua.</p>;
   }
 
   return (
     <>
-      <div className="care-adherence__summary">
-        <p className="care-adherence__totals">
-          Đã làm {data.totals.done} · Bỏ qua {data.totals.skipped} · Chưa ghi nhận{' '}
-          {data.totals.pending}
-        </p>
-        <p className="care-adherence__rates">
-          Ghi nhận {percentLabel(data.totals.recordedPercent)} · Hoàn thành{' '}
-          {percentLabel(data.totals.completionPercent)}
-        </p>
-        <p className="care-adherence__explain">
-          Chưa ghi nhận nghĩa là chưa có ai đánh dấu, không phải chưa làm.
-        </p>
-      </div>
-
       {data.days === 7 ? (
         <ul className="care-adherence__days" aria-label="Từng ngày trong 7 ngày">
           {data.series.map((day) => (
             <DayCell key={day.date} day={day} />
           ))}
+          <li className="care-adherence__key" aria-hidden="true">
+            <span>
+              <i className="is-done" /> Đã làm
+            </span>
+            <span>
+              <i className="is-skipped" /> Bỏ qua
+            </span>
+            <span>
+              <i /> Chưa đánh dấu
+            </span>
+          </li>
         </ul>
       ) : (
         <ul className="care-adherence__weeks" aria-label="Từng tuần trong 30 ngày">
@@ -171,8 +157,8 @@ function AdherenceBody({ data }: { data: CareAdherence }) {
               </p>
               <p className="care-adherence__week-totals">
                 {group.scheduled === 0
-                  ? 'Không có lịch trong tuần này'
-                  : `Đã làm ${group.done} · Bỏ qua ${group.skipped} · Chưa ghi nhận ${group.pending}`}
+                  ? 'Không có lịch'
+                  : `${group.done}/${group.scheduled} đã làm${group.skipped ? `, bỏ qua ${group.skipped}` : ''}`}
               </p>
             </li>
           ))}
@@ -180,11 +166,15 @@ function AdherenceBody({ data }: { data: CareAdherence }) {
       )}
 
       {data.reminders.length > 0 ? (
-        <ul className="care-adherence__reminders" aria-label="Tổng hợp theo lịch nhắc">
-          {data.reminders.map((reminder) => (
-            <ReminderCard key={reminder.reminderId} reminder={reminder} />
-          ))}
-        </ul>
+        <details className="care-adherence__more">
+          <summary>Xem từng việc</summary>
+          <ul className="care-adherence__reminders" aria-label="Tổng hợp theo lịch nhắc">
+            {data.reminders.map((reminder) => (
+              <ReminderCard key={reminder.reminderId} reminder={reminder} />
+            ))}
+          </ul>
+          <p className="care-adherence__explain">Chưa đánh dấu không có nghĩa là chưa làm.</p>
+        </details>
       ) : null}
     </>
   );
@@ -199,12 +189,8 @@ function AdherenceBody({ data }: { data: CareAdherence }) {
  */
 export function CareAdherenceSection({
   subjectId,
-  isOwner,
-  onCreate,
 }: {
   subjectId: string;
-  isOwner: boolean;
-  onCreate: () => void;
 }) {
   const [days, setDays] = useState<AdherenceRange>(7);
   const query = useQuery({
@@ -219,38 +205,43 @@ export function CareAdherenceSection({
 
   return (
     <section
-      className="care-section care-adherence"
+      className="panel care-section care-adherence"
       aria-labelledby="care-adherence-heading"
       aria-busy={busy}
     >
       <div className="care-section__head care-adherence__head">
-        <div>
-          <h2 id="care-adherence-heading" className="care-section__title">
-            Tổng hợp chăm sóc
-          </h2>
-          <p className="care-section__meta">{days} ngày gần đây</p>
-        </div>
+        <h2 id="care-adherence-heading" className="care-section__title">
+          Đã làm
+        </h2>
+        {query.data && query.data.totals.scheduled > 0 ? (
+          <p className="care-adherence__totals">
+            <strong>
+              {query.data.totals.done}/{query.data.totals.scheduled}
+            </strong>
+            <span className="visually-hidden"> việc đã làm</span>
+          </p>
+        ) : null}
         <div
-          className="care-adherence__ranges"
+          className="segments care-adherence__ranges"
           role="group"
           aria-label="Khoảng thời gian tổng hợp"
         >
-          <Button
-            size="sm"
-            variant={days === 7 ? 'primary' : 'secondary'}
+          <button
+            type="button"
+            className={`segments__item${days === 7 ? ' is-active' : ''}`}
             aria-pressed={days === 7}
             onClick={() => setDays(7)}
           >
             7 ngày
-          </Button>
-          <Button
-            size="sm"
-            variant={days === 30 ? 'primary' : 'secondary'}
+          </button>
+          <button
+            type="button"
+            className={`segments__item${days === 30 ? ' is-active' : ''}`}
             aria-pressed={days === 30}
             onClick={() => setDays(30)}
           >
             30 ngày
-          </Button>
+          </button>
         </div>
       </div>
 
@@ -259,8 +250,8 @@ export function CareAdherenceSection({
       ) : forbidden ? (
         <EmptyState
           headingLevel={3}
-          title="Chủ hồ sơ không chia sẻ tổng hợp chăm sóc"
-          description="Bạn cần quyền xem số đo của hồ sơ này để xem tổng hợp. Liên hệ chủ hồ sơ nếu cần."
+          title="Bạn chưa được xem phần này"
+          description="Người quản lý cần cho bạn xem số đo."
         />
       ) : query.isError ? (
         <ErrorState
@@ -270,14 +261,7 @@ export function CareAdherenceSection({
           onRetry={() => void query.refetch()}
         />
       ) : query.data ? (
-        <>
-          <AdherenceBody data={query.data} />
-          {query.data.totals.scheduled === 0 && isOwner ? (
-            <div className="care-adherence__empty-action">
-              <Button onClick={onCreate}>Tạo lịch nhắc</Button>
-            </div>
-          ) : null}
-        </>
+        <AdherenceBody data={query.data} />
       ) : null}
     </section>
   );

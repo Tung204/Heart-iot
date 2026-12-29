@@ -41,11 +41,11 @@ describe('DevicesPage — claim code', () => {
     renderPage(<DevicesPage />);
     const user = userEvent.setup();
 
-    await screen.findByText('Chưa gắn thiết bị nào');
-    await user.type(screen.getByLabelText(/^Mã gắn thiết bị/), 'ABC');
-    await user.click(screen.getByRole('button', { name: 'Gắn thiết bị' }));
+    await user.click(await screen.findByRole('button', { name: /^Nhập mã/ }));
+    await user.type(screen.getByLabelText(/^Mã vòng đeo/), 'ABC');
+    await user.click(screen.getByRole('button', { name: 'Gắn vòng đeo' }));
 
-    expect(await screen.findByText('Mã gắn thiết bị quá ngắn.')).toBeInTheDocument();
+    expect(await screen.findByText('Mã gồm 9 chữ và số.')).toBeInTheDocument();
     const claimCalls = mock.mock.calls.filter(([url]) => String(url).endsWith('/claim'));
     expect(claimCalls).toHaveLength(0);
   });
@@ -77,9 +77,9 @@ describe('DevicesPage — claim code', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('Chưa gắn thiết bị nào');
-    await user.type(screen.getByLabelText(/^Mã gắn thiết bị/), 'A3B7K9Q2W');
-    await user.click(screen.getByRole('button', { name: 'Gắn thiết bị' }));
+    await user.click(await screen.findByRole('button', { name: /^Nhập mã/ }));
+    await user.type(screen.getByLabelText(/^Mã vòng đeo/), 'A3B7K9Q2W');
+    await user.click(screen.getByRole('button', { name: 'Gắn vòng đeo' }));
 
     await waitFor(() => expect(postBody).toEqual({ claimCode: 'A3B7K9Q2W' }));
   });
@@ -113,16 +113,16 @@ describe('DevicesPage — claim code', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('Chưa gắn thiết bị nào');
-    await user.type(screen.getByLabelText(/^Mã gắn thiết bị/), 'A3B7K9Q2W');
-    await user.click(screen.getByRole('button', { name: 'Gắn thiết bị' }));
+    await user.click(await screen.findByRole('button', { name: /^Nhập mã/ }));
+    await user.type(screen.getByLabelText(/^Mã vòng đeo/), 'A3B7K9Q2W');
+    await user.click(screen.getByRole('button', { name: 'Gắn vòng đeo' }));
 
-    const notice = await screen.findByText(/Đã gắn thiết bị vào hồ sơ/);
+    const notice = await screen.findByText(/Đã gắn vòng đeo/);
     expect(notice).toBeInTheDocument();
-    expect(notice.textContent).toMatch(/không có nghĩa thiết bị đang trực tuyến/);
+    expect(notice.textContent).toMatch(/Bật vòng đeo để bắt đầu gửi dữ liệu/);
     // Danh sách tải lại: thiết bị mới hiện trạng thái “Chưa từng kết nối”, không “Trực tuyến”.
     expect(await screen.findByText('Chưa từng kết nối')).toBeInTheDocument();
-    expect(screen.queryByText('Dữ liệu mới')).not.toBeInTheDocument();
+    expect(screen.queryByText('Đang kết nối')).not.toBeInTheDocument();
   });
 });
 
@@ -134,19 +134,20 @@ describe('DevicesPage — quyền người thân (chỉ đọc) và redaction s�
       calls.push(`${init?.method ?? 'GET'} ${u}`);
       if (u.endsWith('/subjects')) return mockResponse({ items: [CAREGIVER_SUBJECT] });
       if (u.includes(`/subjects/${CAREGIVER_SUBJECT.id}/devices`)) {
-        return mockResponse({ items: [CLAIMED_DEVICE] });
+        return mockResponse({ items: [{ ...CLAIMED_DEVICE, batteryPercent: 55 }] });
       }
       return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
     });
 
     expect(await screen.findByText('Vòng tay')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Gắn thiết bị' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Tháo gắn/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/chỉ đọc metadata và trạng thái kết nối/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Gắn vòng đeo' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Tháo ra/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Chỉ người quản lý gắn hoặc tháo được/)).toBeInTheDocument();
     expect(calls.some((call) => call.startsWith('POST') || call.startsWith('DELETE'))).toBe(false);
 
     // Thiếu quyền xem số đo: không render nhịp tim dù response có trường này.
     expect(screen.queryByText('Nhịp tim gần nhất')).not.toBeInTheDocument();
-    expect(screen.getByText('Pin')).toBeInTheDocument();
+    expect(screen.getByText('55%')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Thêm vòng đeo' })).not.toBeInTheDocument();
   });
 });

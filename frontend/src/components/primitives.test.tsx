@@ -183,13 +183,13 @@ describe('EmptyState / ErrorState / PageLoader / SkipLink', () => {
   it('EmptyState không lồng H1; gắn action + không số 0 giả', () => {
     render(
       <EmptyState
-        title="Không có cảnh báo đang mở"
+        title="Không có cảnh báo"
         description="Khi thiết bị gửi sự kiện, cảnh báo sẽ xuất hiện ở đây."
         action={<Button size="sm">Kiểm tra thiết bị</Button>}
       />,
     );
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
-      'Không có cảnh báo đang mở',
+      'Không có cảnh báo',
     );
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Kiểm tra thiết bị' })).toBeInTheDocument();

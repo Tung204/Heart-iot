@@ -62,6 +62,42 @@ export const measurementsResponseSchema = z.object({
 });
 export type MeasurementsResponse = z.infer<typeof measurementsResponseSchema>;
 
+/**
+ * GET /subjects/:id/measurements/series — số đo đã gộp cho biểu đồ.
+ *
+ * Thiết bị gửi mỗi 15 giây là 5.760 mẫu/ngày; biểu đồ không cần và trình duyệt
+ * không nên tải từng mẫu. Mỗi ô giữ trung bình, thấp nhất, cao nhất nên một nhịp
+ * vọt ngắn không biến mất khi thu nhỏ. Ô không có mẫu hợp lệ thì không trả về.
+ */
+export const measurementSeriesPointSchema = z.object({
+  from: isoDateTimeSchema,
+  to: isoDateTimeSchema,
+  avgBpm: z.number(),
+  minBpm: z.number(),
+  maxBpm: z.number(),
+  validSamples: z.number().int().positive(),
+});
+export type MeasurementSeriesPoint = z.infer<typeof measurementSeriesPointSchema>;
+
+export const measurementSeriesResponseSchema = z.object({
+  bucketSeconds: z.number().int().positive(),
+  points: z.array(measurementSeriesPointSchema),
+  coverage: coverageSchema,
+  gaps: z.array(measurementGapSchema),
+  excludedUnsyncedCount: z.number().int().nonnegative(),
+  /** Có mẫu mô phỏng trong khoảng thì là `synthetic`; UI phải ghi rõ. */
+  source: z.enum(['synthetic', 'device']),
+});
+export type MeasurementSeriesResponse = z.infer<typeof measurementSeriesResponseSchema>;
+
+export const measurementSeriesQuerySchema = z.object({
+  from: isoDateTimeSchema.optional(),
+  to: isoDateTimeSchema.optional(),
+  /** Số ô tối đa trên cả khoảng; ô không nhỏ hơn một nhịp gửi. */
+  points: z.coerce.number().int().min(24).max(1000).default(288),
+});
+export type MeasurementSeriesQuery = z.infer<typeof measurementSeriesQuerySchema>;
+
 export const dailySummarySchema = z.object({
   /** Ngày theo timezone hồ sơ (YYYY-MM-DD). */
   date: z.iso.date(),
@@ -86,10 +122,13 @@ export const dailySummarySchema = z.object({
   }),
   coverage: coverageSchema,
   gaps: z.array(measurementGapSchema),
-  incidents: z.object({
-    total: z.number().int().nonnegative(),
-    resolved: z.number().int().nonnegative(),
-  }),
+  /** null: người xem không được chia sẻ cảnh báo; không trả 0 vì sẽ bị hiểu là "không có". */
+  incidents: z
+    .object({
+      total: z.number().int().nonnegative(),
+      resolved: z.number().int().nonnegative(),
+    })
+    .nullable(),
   lastSeenAt: isoDateTimeSchema.nullable(),
   batteryPercent: z.number().int().min(0).max(100).nullable(),
   source: z.enum(['synthetic', 'device']),
@@ -115,6 +154,8 @@ export const measurementsQuerySchema = z.object({
   to: isoDateTimeSchema.optional(),
   limit: z.coerce.number().int().min(1).max(1000).default(500),
   cursor: z.string().max(1024).optional(),
+  /** `desc`: mẫu mới nhất trước, dùng cho bảng số đo. Cursor chỉ dùng lại với cùng thứ tự. */
+  order: z.enum(['asc', 'desc']).default('asc'),
 });
 export type MeasurementsQuery = z.infer<typeof measurementsQuerySchema>;
 

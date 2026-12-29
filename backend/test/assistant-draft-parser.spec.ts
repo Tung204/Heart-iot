@@ -47,7 +47,7 @@ describe('Parser câu lệnh nháp lịch nhắc', () => {
       kind: 'activity',
       title: 'đi bộ',
       times: ['06:30'],
-      weekdays: [2, 3, 4, 5, 6],
+      weekdays: [1, 2, 3, 4, 5],
       startsOn: '2026-11-21',
     });
   });
@@ -83,7 +83,7 @@ describe('Parser câu lệnh nháp lịch nhắc', () => {
     expectError('nhắc tôi uống thuốc', 'missing_time');
     expectError('uống thuốc lúc 8h', 'missing_request');
     expectError('nhắc tôi uống thuốc lúc 8h ngày 25/11', 'unsupported_date');
-    expectError('nhắc tôi uống thuốc lúc 8h trong 7 ngày', 'unsupported_end');
+    expectError('nhắc tôi uống thuốc lúc 8h trong 1 tháng', 'unsupported_end');
     expectError('nhắc tôi uống thuốc lúc 25h', 'invalid_time');
   });
 
@@ -120,5 +120,65 @@ describe('Parser câu lệnh nháp lịch nhắc', () => {
 
   it('từ chối câu không có tiêu đề sau khi bỏ phần nhắc giờ', () => {
     expectError('nhắc tôi lúc 8h', 'missing_title');
+  });
+
+  it.each([
+    ['thứ 2', 1], ['thứ hai', 1], ['T3', 2], ['thứ ba', 2],
+    ['thứ tư', 3], ['thứ năm', 4], ['thứ sáu', 5], ['thứ 7', 6],
+    ['thứ bảy', 6], ['chủ nhật', 7], ['CN', 7],
+  ])('chuyển %s sang đúng ISO weekday %i', (weekday, iso) => {
+    expect(parse(`nhắc tôi đi bộ lúc 8h ${weekday}`).weekdays).toEqual([iso]);
+  });
+
+  it('phân biệt thứ Bảy và Chủ nhật, không gộp mất một ngày', () => {
+    expect(parse('nhắc tôi đi bộ lúc 8h thứ 7 và chủ nhật').weekdays).toEqual([6, 7]);
+    expectError('nhắc tôi đi bộ lúc 8h thứ 6 đến thứ 2', 'invalid_weekdays');
+  });
+
+  it.each([
+    ['nhắc tôi đi bộ lúc 8h trong 1 ngày', '2026-11-21', '2026-11-21'],
+    ['nhắc tôi đi bộ trong 7 ngày lúc 8h', '2026-11-21', '2026-11-27'],
+    ['nhắc tôi đi bộ lúc 8h trong 2 tuần', '2026-11-21', '2026-12-04'],
+    ['nhắc tôi đi bộ lúc 8h ngày mai trong 7 ngày', '2026-11-22', '2026-11-28'],
+    ['nhắc tôi đi bộ lúc 00:10 trong 7 ngày', '2026-11-22', '2026-11-28'],
+    ['nhắc tôi đi bộ lúc 00:10 hôm nay trong 7 ngày', '2026-11-21', '2026-11-27'],
+  ])('hiểu thời hạn của “%s” theo ngày lịch bao gồm hai đầu', (text, startsOn, endsOn) => {
+    expect(parse(text)).toMatchObject({ title: 'đi bộ', startsOn, endsOn });
+  });
+
+  it('thời hạn là số ngày lịch, không phải số lần thực hiện trong tuần', () => {
+    expect(parse('nhắc tôi đi bộ lúc 8h thứ 2 đến thứ 6 trong 1 tuần')).toMatchObject({
+      weekdays: [1, 2, 3, 4, 5], startsOn: '2026-11-21', endsOn: '2026-11-27',
+    });
+  });
+
+  it.each([
+    ['2026-12-30T17:30:00Z', TZ, '2026-12-31', '2027-01-06'],
+    ['2028-02-27T17:30:00Z', TZ, '2028-02-28', '2028-03-05'],
+    ['2026-03-07T12:00:00Z', 'America/New_York', '2026-03-07', '2026-03-13'],
+    ['2026-11-20T17:30:00Z', 'America/Los_Angeles', '2026-11-20', '2026-11-26'],
+  ])('tính thời hạn tại %s trong %s qua tháng/năm/DST', (instant, timezone, startsOn, endsOn) => {
+    const input = parseAssistantDraftText('nhắc tôi đi bộ lúc 20h trong 7 ngày', {
+      now: new Date(instant), timezone,
+    });
+    expect(input).toMatchObject({ startsOn, endsOn, times: ['20:00'] });
+  });
+
+  it.each(['0', '-1', '1.5', '1,5', '1/2', 'vài', '9007199254740992', '999999999'])(
+    'từ chối thời hạn không hợp lệ “trong %s ngày”', (count) => {
+      expectError(`nhắc tôi đi bộ lúc 8h trong ${count} ngày`, 'invalid_duration');
+    },
+  );
+
+  it('từ chối nhiều thời hạn hoặc trộn thời hạn với ngày kết thúc', () => {
+    expectError('nhắc tôi đi bộ lúc 8h trong 7 ngày trong 2 tuần', 'ambiguous_end_date');
+    expectError('nhắc tôi đi bộ lúc 8h trong 7 ngày đến 30/11', 'ambiguous_end_date');
+    expectError('nhắc tôi đi bộ lúc 8h trong 1 tuần và 2 ngày', 'unsupported_end');
+    expectError('nhắc tôi đi bộ lúc 8h trong 1 tuần rưỡi', 'unsupported_end');
+    expectError('nhắc tôi đi bộ lúc 8h trong 7 ngày nữa', 'unsupported_end');
+    expectError('nhắc tôi đi bộ lúc 8h trong vòng 7 ngày', 'unsupported_end');
+    expectError('nhắc tôi đi bộ lúc 8h đến hết tuần', 'unsupported_end');
+    expectError('nhắc tôi đi bộ lúc 8h trong một tháng', 'unsupported_end');
+    expectError('nhắc tôi đi bộ lúc 8h trong 1 năm', 'unsupported_end');
   });
 });

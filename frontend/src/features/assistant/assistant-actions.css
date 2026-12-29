@@ -1,0 +1,51 @@
+.reminder-draft__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.assistant-actions__modes {
+  align-self: flex-start;
+}
+.reminder-draft__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.reminder-draft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-m);
+  background: var(--bg-subtle);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reminder-draft__title { font-size: var(--text-lg); }
+.reminder-draft__times {
+  color: var(--action);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.reminder-draft__weekdays { font-weight: var(--weight-medium); }
+.reminder-draft__details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-block: 1px solid var(--border-subtle);
+}
+.reminder-draft__details dt { color: var(--text-secondary); font-size: var(--text-sm); }
+.reminder-draft__details dd { margin: var(--space-1) 0 0; }
+.reminder-draft__note { white-space: pre-wrap; }
+.reminder-draft .care-form { border: 0; padding: 0; }
+@media (max-width: 479px) {
+  .reminder-draft { padding: var(--space-3); }
+  .reminder-draft__details { grid-template-columns: minmax(0, 1fr); }
+  .reminder-draft__actions > .button:first-child { width: 100%; }
+}

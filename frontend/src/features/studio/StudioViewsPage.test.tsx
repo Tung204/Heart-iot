@@ -19,8 +19,8 @@ describe('StudioViewsPage — danh sách view', () => {
       },
     );
 
-    expect(await screen.findByText('Chưa có view nào')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tạo view' })).toBeInTheDocument();
+    expect(await screen.findByText('Chưa có bảng nào')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tạo bảng' })).toBeInTheDocument();
   });
 
   it('lỗi tải danh sách → ErrorState, bấm "Thử lại" gọi lại và hiển thị danh sách rỗng', async () => {
@@ -40,10 +40,10 @@ describe('StudioViewsPage — danh sách view', () => {
     });
     const user = userEvent.setup();
 
-    expect(await screen.findByText('Không tải được danh sách view')).toBeInTheDocument();
+    expect(await screen.findByText('Không tải được các bảng')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Thử lại' }));
 
-    expect(await screen.findByText('Chưa có view nào')).toBeInTheDocument();
+    expect(await screen.findByText('Chưa có bảng nào')).toBeInTheDocument();
     expect(listCalls).toBe(2);
   });
 
@@ -83,24 +83,22 @@ describe('StudioViewsPage — danh sách view', () => {
 
     // Danh sách hiển thị thông tin view.
     expect(await screen.findByText('Tổng quan hằng ngày')).toBeInTheDocument();
-    expect(screen.getByText(/to-quan-hang-ngay/)).toBeInTheDocument();
-    expect(screen.getByText('Theo hồ sơ')).toBeInTheDocument();
-    expect(screen.getByText(/đang công bố r2 \(abcdef12…\)/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Quản lý' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Xem bản công bố' })).toBeInTheDocument();
+    expect(screen.queryByText(/to-quan-hang-ngay|abcdef12/)).not.toBeInTheDocument();
+    expect(screen.getByText('Người xem cùng')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sửa' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Xem' })).toBeInTheDocument();
 
     // Tạo view mới scope subject → body có subjectId của hồ sơ chủ.
-    await user.click(screen.getByRole('button', { name: 'Tạo view' }));
-    await user.type(screen.getByLabelText(/^Key/), 'view-moi');
-    await user.type(screen.getByLabelText(/^Tên view/), 'View mới');
-    await user.selectOptions(screen.getByLabelText(/Phạm vi/), 'subject');
-    await user.selectOptions(screen.getByLabelText(/Hồ sơ/), SUBJECT.id);
-    await user.click(screen.getByRole('button', { name: 'Tạo view' }));
+    await user.click(screen.getByRole('button', { name: 'Tạo bảng' }));
+    await user.type(screen.getByLabelText(/^Tên bảng/), 'Bảng đo của mẹ');
+    await user.selectOptions(screen.getByLabelText(/Ai xem được/), 'subject');
+    await user.selectOptions(screen.getByLabelText(/Người được theo dõi/), SUBJECT.id);
+    await user.click(screen.getByRole('button', { name: 'Tạo và sửa tiếp' }));
 
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual({
-      key: 'view-moi',
-      name: 'View mới',
+      key: expect.stringMatching(/^bang-do-cua-me-[a-z0-9]{6}$/),
+      name: 'Bảng đo của mẹ',
       scope: 'subject',
       subjectId: SUBJECT.id,
       config: {
@@ -111,7 +109,7 @@ describe('StudioViewsPage — danh sách view', () => {
     });
   });
 
-  it('key sai hợp đồng → lỗi field, không gọi POST', async () => {
+  it('chưa đặt tên → báo lỗi tại ô, không gọi POST', async () => {
     const posted: unknown[] = [];
     renderPage(<StudioViewsPage />, (url, init) => {
       const u = url;
@@ -127,15 +125,11 @@ describe('StudioViewsPage — danh sách view', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('Chưa có view nào');
-    await user.click(screen.getByRole('button', { name: 'Tạo view' }));
-    await user.type(screen.getByLabelText(/^Key/), 'KEY SAI');
-    await user.type(screen.getByLabelText(/^Tên view/), 'View mới');
-    await user.click(screen.getByRole('button', { name: 'Tạo view' }));
+    await screen.findByText('Chưa có bảng nào');
+    await user.click(screen.getByRole('button', { name: 'Tạo bảng' }));
+    await user.click(screen.getByRole('button', { name: 'Tạo và sửa tiếp' }));
 
-    expect(
-      await screen.findByText('Key chỉ gồm chữ thường a-z, số 0-9 và dấu gạch ngang (2–40 ký tự).'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Hãy đặt tên bảng.')).toBeInTheDocument();
     expect(posted).toHaveLength(0);
   });
 });

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const HERO_NOTE =
-  'Dữ liệu mô phỏng · cảnh báo chỉ hiện khi web đang kết nối · không tự gọi cấp cứu · không thay thế cấp cứu.';
+  'Cần có mạng để nhận cảnh báo. Ứng dụng không tự gọi cấp cứu, khi nguy cấp hãy gọi 115.';
 const UNAUTHENTICATED = {
   code: 'UNAUTHENTICATED',
   message: 'Chưa đăng nhập.',
@@ -21,23 +21,21 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test('landing hiển thị tên sản phẩm, trợ lý AI và dữ liệu mô phỏng trong màn đầu', async ({
+test('landing hiển thị tên sản phẩm, trợ lý AI và dòng an toàn trong màn đầu', async ({
   page,
 }) => {
   await page.goto('/');
 
-  // v7 đổi H1 sang câu mô tả sản phẩm (bỏ "Người thân ở nhà"); title tĩnh vẫn là
-  // "Theo dõi sức khỏe" nên không còn chữ "trợ lý AI" trong <title>.
-  await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute(
-    'aria-label',
-    'Hiểu sức khỏe. Gần người thân.',
-  );
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Hiểu sức khỏe. Gần người thân.' }),
+  ).toBeVisible();
   await expect(page).toHaveTitle(/Theo dõi sức khỏe/);
   await expect(page.getByText('Theo dõi sức khỏe', { exact: true }).first()).toBeVisible();
-  // Nội dung giới thiệu trợ lý được giữ trong phần khám phá tính năng.
-  await expect(page.getByText('Hỏi trợ lý AI về số liệu của người thân.')).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Trợ lý AI/ })).toBeVisible();
+  // Ảnh trang chủ là dữ liệu mẫu và phải ghi rõ điều đó.
+  await expect(page.getByText('Hình minh họa với dữ liệu mẫu')).toBeVisible();
 
-  // Mục lục trong header không lặp các CTA tài khoản ở hero.
+  // Header có logo và ba mục trong trang; hero là nơi duy nhất có CTA, mỗi đích đúng một link.
   const header = page.getByRole('banner');
   await expect(header.getByRole('link')).toHaveCount(4);
   await expect(page.getByRole('link', { name: 'Tạo tài khoản' })).toHaveCount(1);
@@ -46,8 +44,8 @@ test('landing hiển thị tên sản phẩm, trợ lý AI và dữ liệu mô p
   // Disclaimer nằm dưới CTA và vẫn thấy trong viewport đầu (mặc định 1280×720).
   const note = page.getByText(HERO_NOTE);
   await expect(note).toHaveCount(1);
-  await expect(note).toContainText('đang kết nối');
-  await expect(note).toContainText('không thay thế cấp cứu');
+  await expect(note).toContainText('Cần có mạng');
+  await expect(note).toContainText('gọi 115');
   const noteBox = await note.boundingBox();
   const viewport = page.viewportSize();
   expect(noteBox).not.toBeNull();
@@ -208,7 +206,7 @@ test.describe('/me chậm hoặc lỗi', () => {
 
     await page.goto('/');
     // v7 đổi class khối trạng thái phiên ở hero từ `.hero__session` sang `.landing-session`.
-  const loading = page.locator('[role="status"][aria-busy="true"]');
+    const loading = page.locator('.landing-session[aria-busy="true"]');
     await expect(loading).toContainText('Đang kiểm tra phiên đăng nhập…');
     await expect(page.getByRole('link', { name: 'Tạo tài khoản' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Đăng nhập' })).toHaveCount(0);

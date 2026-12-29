@@ -83,9 +83,9 @@ describe('StudioViewDataPage — render published', () => {
       return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
     });
 
-    expect(await screen.findByText('View chưa được công bố')).toBeInTheDocument();
+    expect(await screen.findByText('Bảng này chưa công bố')).toBeInTheDocument();
     expect(
-      screen.getByText(/Không có bản công bố để hiển thị dữ liệu của hồ sơ/),
+      screen.getByText(/Hãy mở phần sửa, xem trước rồi bấm Công bố/),
     ).toBeInTheDocument();
     expect(dataCalls).toBe(0);
   });
@@ -107,13 +107,13 @@ describe('StudioViewDataPage — render published', () => {
 
     // Widget config của bản công bố được render + badge "Dữ liệu hồ sơ"
     // (D9: không dùng nhãn "Dữ liệu thật").
-    expect(await screen.findByText('Dữ liệu hồ sơ · Bà Năm')).toBeInTheDocument();
+    expect(await screen.findByText('Số đo · Bà Năm')).toBeInTheDocument();
     expect(screen.queryByText(/Dữ liệu thật/)).not.toBeInTheDocument();
-    expect(screen.getByText('75 bpm')).toBeInTheDocument();
+    expect(screen.getByText('75 nhịp/phút')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Nhịp tim QA' })).toBeInTheDocument();
     // Digest + revision hiển thị khớp bản công bố active trong payload.
-    expect(screen.getByText(/Bản công bố r2 \(60b44d26…\)/)).toBeInTheDocument();
-    expect(screen.queryByText('Bản nháp hiện tại chưa được công bố')).not.toBeInTheDocument();
+    expect(screen.getByText(/^Bản 2 · tải lúc/)).toBeInTheDocument();
+    expect(screen.queryByText('Có bản sửa chưa công bố')).not.toBeInTheDocument();
     expect(dataUrls).toHaveLength(1);
     expect(dataUrls[0]).toContain(`subjectId=${encodeURIComponent(SUBJECT.id)}`);
   });
@@ -147,11 +147,11 @@ describe('StudioViewDataPage — render published', () => {
     expect(await screen.findByRole('heading', { name: 'Nhịp tim QA' })).toBeInTheDocument();
     expect(screen.queryByText('Nhịp tim QA lần 2')).not.toBeInTheDocument();
     // Chỉ hiện digest của bản công bố, không hiện digest draft.
-    expect(screen.getByText(/Bản công bố r2 \(60b44d26…\)/)).toBeInTheDocument();
+    expect(screen.getByText(/^Bản 2 · tải lúc/)).toBeInTheDocument();
     expect(screen.queryByText(/588e41b8/)).not.toBeInTheDocument();
     // Draft được nêu rõ là chưa công bố + dẫn sang đường Xem trước.
-    expect(screen.getByText('Bản nháp hiện tại chưa được công bố')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Xem trước bản nháp' })).toHaveAttribute(
+    expect(screen.getByText('Có bản sửa chưa công bố')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Xem bản đang sửa' })).toHaveAttribute(
       'href',
       `/app/studio/${STUDIO_VIEW_ID}`,
     );
@@ -183,11 +183,11 @@ describe('StudioViewDataPage — render published', () => {
     });
     const user = userEvent.setup();
 
-    expect(await screen.findByText('Chưa chọn hồ sơ')).toBeInTheDocument();
+    expect(await screen.findByText('Chưa chọn người xem')).toBeInTheDocument();
     expect(dataCalls).toBe(0);
 
-    await user.selectOptions(screen.getByLabelText(/Dữ liệu của/), SUBJECT.id);
-    expect(await screen.findByText('Không tải được dữ liệu view')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(/Số đo của/), SUBJECT.id);
+    expect(await screen.findByText('Không tải được số đo')).toBeInTheDocument();
     expect(dataCalls).toBe(1);
   });
 });

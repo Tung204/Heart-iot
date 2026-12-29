@@ -27,7 +27,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Thông điệp dùng chung cho mọi đường đọc số đo khi chủ hồ sơ đã tắt quyền. */
 export const MEASUREMENTS_NOT_SHARED_MESSAGE =
-  'Chủ hồ sơ không chia sẻ số đo và lịch sử với bạn.';
+  'Người quản lý không chia sẻ số đo và lịch sử với bạn.';
 const MEASUREMENTS_NOT_SHARED_DETAILS = { reason: 'measurements_not_shared' };
 
 @Injectable()
@@ -98,6 +98,14 @@ export class AccessService {
   }
 
   /**
+   * Cảnh báo và việc bảo trì cùng một quyền. Mọi nơi tổng hợp (ngày, xu hướng, phiếu,
+   * trợ lý, bản tin) phải hỏi hàm này trước khi đọc, không chỉ trang Cảnh báo.
+   */
+  canReceiveAlerts(access: SubjectAccess): boolean {
+    return access.role === 'owner' || hasCarePermission(access.permissions, 'receive_alerts');
+  }
+
+  /**
    * Quyền xem số đo/lịch sử/CSV. Chủ hồ sơ luôn được; người thân phụ thuộc
    * `canViewMeasurements` (thiếu trường trong link cũ = `true`).
    */
@@ -130,9 +138,11 @@ export class AccessService {
     userId: string,
     subjectId: string,
     from: Date | null | undefined,
+    /** Job nền truyền mốc của lần chạy để cửa sổ lịch sử khớp kỳ đang tổng hợp. */
+    now: Date = new Date(),
   ): Promise<{ access: SubjectAccess; effectiveFrom: Date }> {
     const access = await this.requireMeasurements(userId, subjectId);
-    return { access, effectiveFrom: this.historyWindow(access, from) };
+    return { access, effectiveFrom: this.historyWindow(access, from, now) };
   }
 
   /**
@@ -148,8 +158,11 @@ export class AccessService {
     return { access, effectiveFrom: this.historyWindow(access, from) };
   }
 
-  private historyWindow(access: SubjectAccess, from: Date | null | undefined): Date {
-    const now = new Date();
+  private historyWindow(
+    access: SubjectAccess,
+    from: Date | null | undefined,
+    now: Date = new Date(),
+  ): Date {
     const permissionStart = new Date(now.getTime() - access.permissions.historyDays * DAY_MS);
     const sharedStart = access.sharedFrom ?? permissionStart;
     const effectiveFrom = new Date(Math.max(permissionStart.getTime(), sharedStart.getTime()));

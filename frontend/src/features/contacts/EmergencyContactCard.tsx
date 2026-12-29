@@ -1,7 +1,7 @@
 import { Card } from '../../components/Card';
 import { ButtonLink } from '../../components/Button';
 import { toTelHref } from './phone';
-import { useEmergencyContacts } from './useEmergencyContacts';
+import { primaryContactOf, useEmergencyContacts } from './useEmergencyContacts';
 import './contacts.css';
 
 interface EmergencyContactCardProps {
@@ -10,6 +10,10 @@ interface EmergencyContactCardProps {
   isOwner: boolean;
   /** Gọi API hay không — trang cảnh báo tắt khi người xem thiếu quyền nhận cảnh báo. */
   enabled?: boolean;
+  /** Trang đã nói rõ ứng dụng không tự gọi cấp cứu thì không lặp lại. */
+  hint?: boolean;
+  /** Trang đã đặt nút Gọi liên hệ chính ở chỗ dễ thấy hơn: chỉ còn tên và số. */
+  callElsewhere?: boolean;
 }
 
 /**
@@ -22,6 +26,8 @@ export function EmergencyContactCard({
   subjectId,
   isOwner,
   enabled = true,
+  hint = true,
+  callElsewhere = false,
 }: EmergencyContactCardProps) {
   const contacts = useEmergencyContacts(subjectId, { enabled });
 
@@ -35,7 +41,7 @@ export function EmergencyContactCard({
         {isOwner ? (
           <>
             <p className="field__hint">
-              Chưa có liên hệ khẩn cấp. Thêm ngay để người thân có thể gọi khi nhận cảnh báo.
+              Chưa có số nào để gọi khi có cảnh báo.
             </p>
             <ButtonLink
               to={`/app/subjects/${subjectId}/share`}
@@ -46,13 +52,13 @@ export function EmergencyContactCard({
             </ButtonLink>
           </>
         ) : (
-          <p className="field__hint">Chủ hồ sơ chưa thêm liên hệ khẩn cấp.</p>
+          <p className="field__hint">Chưa có số nào.</p>
         )}
       </Card>
     );
   }
 
-  const primary = items.find((item) => item.isPrimary) ?? items[0];
+  const primary = primaryContactOf(items);
   if (!primary) return null;
   const others = items.filter((item) => item.id !== primary.id);
 
@@ -60,19 +66,20 @@ export function EmergencyContactCard({
     <Card title="Liên hệ khẩn cấp">
       <div className="contact-primary">
         <div className="contact-primary__main">
-          <p className="people-meta">Liên hệ chính</p>
           <p className="contact-primary__name">{primary.name}</p>
           <p className="people-meta">
             {primary.relationship} · {primary.phone}
           </p>
         </div>
-        <a
-          className="button button--primary button--md"
-          href={toTelHref(primary.phone)}
-          aria-label={`Gọi ${primary.name}`}
-        >
-          Gọi
-        </a>
+        {callElsewhere ? null : (
+          <a
+            className="button button--primary button--md"
+            href={toTelHref(primary.phone)}
+            aria-label={`Gọi ${primary.name}`}
+          >
+            Gọi
+          </a>
+        )}
       </div>
 
       {others.length > 0 ? (
@@ -102,9 +109,7 @@ export function EmergencyContactCard({
         </details>
       ) : null}
 
-      <p className="field__hint">
-        Bấm Gọi để mở ứng dụng điện thoại. Ứng dụng không tự gọi cấp cứu.
-      </p>
+      {hint ? <p className="field__hint">Ứng dụng không tự gọi cấp cứu.</p> : null}
     </Card>
   );
 }

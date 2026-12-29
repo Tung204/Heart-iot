@@ -1,0 +1,107 @@
+/* Phần dùng chung của các form và danh sách nghiệp vụ. */
+
+.alert-detail__actions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: center;
+  margin: var(--space-4) 0;
+}
+
+.breadcrumb {
+  color: var(--action-hover);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.breadcrumb:hover {
+  text-decoration: underline;
+}
+
+.resolve-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.resolve-form textarea.field__input {
+  font-family: inherit;
+  font-size: var(--text-md);
+}
+
+.claim-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.invite-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.subject-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.subject-form__actions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.subject-form__error {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.task-close-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.task-load-more {
+  display: flex;
+  justify-content: center;
+}
+
+.studio-actions-row {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.studio-actions-row .section-title {
+  margin-bottom: 0;
+}
+
+.timeline {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Form hồ sơ và gắn thiết bị: không kéo rộng hết cột trên desktop. */
+.subject-form,
+.claim-form {
+  max-width: 34rem;
+}
+
+.admin-page {
+  gap: var(--space-4);
+  min-width: 0;
+}
+/* Vùng nhận focus bằng script cần vòng focus nhìn thấy cả khi không dùng bàn phím. */
+.admin-page [tabindex='-1']:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}

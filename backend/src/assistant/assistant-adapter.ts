@@ -9,9 +9,6 @@ import { ENV, type AppEnv } from '../config/env';
 
 export const ASSISTANT_AI_ADAPTER = Symbol('ASSISTANT_AI_ADAPTER');
 
-/** Timeout gọi provider cho trợ lý (theo hợp đồng wave 2: 10 giây). */
-export const ASSISTANT_AI_TIMEOUT_MS = 10_000;
-
 export type AssistantChatMessage = { role: 'system' | 'user'; content: string };
 
 export type AssistantCompletion = {
@@ -20,10 +17,19 @@ export type AssistantCompletion = {
   model: string | null;
 };
 
+/** Tuỳ chọn chỉ dùng khi caller yêu cầu; giữ nguyên hành vi summary/ask. */
+export type AssistantCompletionOptions = {
+  json?: boolean;
+  timeoutMs?: number;
+  maxTokens?: number;
+  /** Mức suy nghĩ của model; bỏ trống thì không gửi vì không phải provider nào cũng nhận. */
+  reasoningEffort?: 'low' | 'medium' | 'high';
+};
+
 export interface AssistantAiAdapter {
   /** Có cấu hình AI hay không; service dùng để quyết định gọi model hay dùng template. */
   isConfigured(): boolean;
-  complete(messages: AssistantChatMessage[]): Promise<AssistantCompletion>;
+  complete(messages: AssistantChatMessage[], options?: AssistantCompletionOptions): Promise<AssistantCompletion>;
 }
 
 export type AssistantAdapterErrorKind = 'timeout' | 'http_error' | 'invalid_response';
@@ -59,14 +65,14 @@ export class OpenAiCompatibleAdapter implements AssistantAiAdapter {
     return !!this.env.AI_BASE_URL;
   }
 
-  async complete(messages: AssistantChatMessage[]): Promise<AssistantCompletion> {
+  async complete(messages: AssistantChatMessage[], options: AssistantCompletionOptions = {}): Promise<AssistantCompletion> {
     const baseUrl = this.env.AI_BASE_URL;
     if (!baseUrl) {
       throw new AssistantAdapterError('http_error', 'AI provider chưa được cấu hình.');
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), ASSISTANT_AI_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? this.env.AI_TIMEOUT_MS);
     try {
       const response = await fetch(`${baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
@@ -78,6 +84,9 @@ export class OpenAiCompatibleAdapter implements AssistantAiAdapter {
           model: this.env.AI_MODEL ?? '',
           messages,
           temperature: 0.2,
+          ...(options.json ? { response_format: { type: 'json_object' } } : {}),
+          ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+          ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
         }),
         signal: controller.signal,
       });
@@ -98,7 +107,7 @@ export class OpenAiCompatibleAdapter implements AssistantAiAdapter {
       return { content, provider: 'openai-compatible', model: this.env.AI_MODEL ?? null };
     } catch (error) {
       if (error instanceof AssistantAdapterError) throw error;
-      if (error instanceof Error && error.name === 'AbortError') {
+      if (controller.signal.aborted) {
         throw new AssistantAdapterError('timeout', 'Hết thời gian chờ AI provider.');
       }
       // Không đưa nội dung lỗi mạng vào message: tránh rò rỉ URL/header/key.

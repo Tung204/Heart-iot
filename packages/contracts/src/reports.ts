@@ -79,7 +79,9 @@ export const visitReportSummarySchema = z.object({
   steps: z
     .object({
       total: z.number().int().min(0),
+      /** Trung bình trên các ngày có đo bước, không chia cho ngày không đeo máy. */
       avgPerDay: z.number().min(0),
+      daysObserved: z.number().int().positive(),
     })
     .nullable(),
   gaps: z.array(visitReportGapSchema),
@@ -98,7 +100,7 @@ export const visitReportIncidentsSchema = z.object({
   total: z.number().int().min(0),
   falls: z.number().int().min(0),
   sos: z.number().int().min(0),
-  /** Số sự cố còn mở theo `INCIDENT_OPEN_STATES` (suspected/open/acknowledged). */
+  /** Số sự cố còn mở theo `INCIDENT_ACTIVE_STATES` (open/unconfirmed/acknowledged). */
   open: z.number().int().min(0),
   items: z.array(visitReportIncidentItemSchema),
 });
@@ -120,10 +122,20 @@ export const visitReportSchema = z.object({
   period: visitReportPeriodSchema,
   generatedAt: isoDateTimeSchema,
   summary: visitReportSummarySchema,
-  incidents: visitReportIncidentsSchema,
+  /** null: người xem không được chia sẻ cảnh báo, phiếu phải nói rõ thay vì ghi 0. */
+  incidents: visitReportIncidentsSchema.nullable(),
   attentionPoints: z.array(visitReportAttentionPointSchema).max(VISIT_REPORT_MAX_ATTENTION_POINTS),
   /** Có ít nhất một mẫu từ nguồn mô phỏng (`simulator`/`synthetic`) trong kỳ. */
   simulated: z.boolean(),
   disclaimer: z.string().min(1).max(500),
 });
 export type VisitReport = z.infer<typeof visitReportSchema>;
+
+/** Khoảng thời gian dễ đọc: 562,9 giờ → “23 ngày 11 giờ”. Dùng chung cho máy chủ và web. */
+export function formatHoursAsDays(hours: number): string {
+  const total = Math.round(hours);
+  const days = Math.floor(total / 24);
+  const rest = total % 24;
+  if (days === 0) return `${rest} giờ`;
+  return rest === 0 ? `${days} ngày` : `${days} ngày ${rest} giờ`;
+}

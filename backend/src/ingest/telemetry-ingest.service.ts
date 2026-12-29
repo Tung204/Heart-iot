@@ -46,6 +46,12 @@ export type IngestOutcome =
       receivedAt: Date;
     };
 
+/**
+ * Bộ giả lập khai phiên bản có đuôi `-sim`. Phải lưu khác thiết bị thật để màn hình, phiếu
+ * đi khám và trợ lý gắn nhãn “Dữ liệu mô phỏng”; đường truyền (http/mqtt) không nói lên điều đó.
+ */
+const isSimulatorFirmware = (version: string) => version.endsWith('-sim');
+
 @Injectable()
 export class TelemetryIngestService {
   private readonly logger = new Logger(TelemetryIngestService.name);
@@ -155,7 +161,7 @@ export class TelemetryIngestService {
           isLate,
           isQuarantined: quarantineReason !== null,
           payloadHash,
-          source,
+          source: isSimulatorFirmware(envelope.firmware_version) ? 'simulator' : source,
         });
         await tx
           .update(devices)

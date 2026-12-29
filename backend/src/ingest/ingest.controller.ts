@@ -1,6 +1,8 @@
 import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { telemetryEnvelopeSchema, ingestAckSchema, type TelemetryEnvelope } from '@heart-iot/contracts/telemetry';
+import { newClaimCodeResponseSchema } from '@heart-iot/contracts/devices';
 import type { DeviceRow } from '../database/schema';
+import { DevicesService } from '../devices/devices.service';
 import { DeviceAuthGuard } from '../devices/device-auth.guard';
 import { CurrentDevice } from '../devices/device-auth.decorator';
 import { Public } from '../auth/auth.decorators';
@@ -10,7 +12,18 @@ import { TelemetryIngestService } from './telemetry-ingest.service';
 @Public()
 @Controller()
 export class IngestController {
-  constructor(private readonly ingest: TelemetryIngestService) {}
+  constructor(
+    private readonly ingest: TelemetryIngestService,
+    private readonly devices: DevicesService,
+  ) {}
+
+  /** POST /ingest/pairing-code — vòng đeo chưa có chủ xin mã ghép một lần; đã có chủ thì 409. */
+  @Post('ingest/pairing-code')
+  @HttpCode(200)
+  @UseGuards(DeviceAuthGuard)
+  async pairingCode(@CurrentDevice() device: DeviceRow) {
+    return newClaimCodeResponseSchema.parse(await this.devices.issueClaimCodeForDevice(device));
+  }
 
   /**
    * POST /ingest/telemetry — xác thực thiết bị bằng x-device-id + x-device-key.

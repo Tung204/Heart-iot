@@ -46,7 +46,7 @@
 .gauge__label {
   fill: var(--text-tertiary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   text-anchor: middle;
 }

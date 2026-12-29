@@ -1,6 +1,6 @@
 # Hồ sơ phần cứng
 
-Nơi lưu BOM được xác minh, sơ đồ mạch/pin mapping, thiết kế vỏ và bằng chứng đo nguồn/tín hiệu. **Bản hiện hành là danh sách linh kiện bản 2, kiểm tra ngày 23/12/2026. Chưa mua linh kiện, chưa có file CAD/STL, chưa có hóa đơn hay kết quả đo nguồn/cảm biến trên phần cứng thật.**
+Nơi lưu BOM được xác minh, sơ đồ mạch/pin mapping, thiết kế vỏ và bằng chứng đo nguồn/tín hiệu. **Bản hiện hành là danh sách linh kiện bản 2, kiểm tra ngày 23/12/2026. Chưa mua linh kiện, chưa có file CAD/STL hay sơ đồ nguyên lý, chưa có hóa đơn hay kết quả đo nguồn/cảm biến trên phần cứng thật.**
 
 Bản hiện hành (23/12/2026):
 
@@ -8,6 +8,8 @@ Bản hiện hành (23/12/2026):
 - [bom-linh-kien-v2.csv](bom/bom-linh-kien-v2.csv): nguồn dữ liệu của PDF, UTF-8 có BOM. Khi đã mua, điền `Tien_thuc_tra_VND`, `Noi_mua`, `Ngay_mua` và `Trang_thai`, rồi sinh lại PDF bằng `node tools/hardware/build-bom-pdf.mjs` tại gốc repository sau khi chạy `pnpm install` (script dùng Chromium của Playwright trong `frontend` và font Be Vietnam Pro là devDependency ở `package.json` gốc; thiếu font thì script dừng thay vì đổi sang font hệ thống). Thêm `--check` để chỉ kiểm CSV. Nếu sửa bằng Excel, lưu lại dạng "CSV UTF-8".
 
 Bản 06/12/2026 (PDF, bảng md/csv và 3 ảnh minh họa trong `enclosure/`) đã gỡ khỏi thư mục ngày 23/12/2026 theo quyết định của người dùng, sau khi được lưu một lần trong lịch sử git (commit `3879a7d`). Các điểm sai và thiếu của bản đó được liệt kê ở mục 04 của bản 2; giá tham khảo trong bản đó không kèm link sản phẩm, ảnh là ảnh minh họa chứ không phải file CAD.
+
+**Sơ đồ nối dây đề xuất** trên breadboard ở [schematics](schematics/README.md), theo bảng gán chân của BOM bản 2.
 
 Các ứng viên và trình tự khảo sát nằm ở [thiết kế phần cứng](../docs/05-phan-cung-va-firmware.md).
 

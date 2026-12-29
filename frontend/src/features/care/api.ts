@@ -27,7 +27,7 @@ import { apiRequest, parseResponse } from '../../lib/api';
 /**
  * API client lịch nhắc chăm sóc (FR-15 phần web).
  *
- * Quyền do server quyết định: chủ hồ sơ tạo/sửa/xoá; người có
+ * Quyền do server quyết định: chủ hồ sơ tạo/sửa/xóa; người có
  * `canViewMeasurements` xem danh sách + occurrence hôm nay và đánh dấu.
  * Client không tự suy ra quyền từ dữ liệu tải về.
  */
@@ -45,8 +45,11 @@ export async function fetchReminders(
 export async function fetchTodayReminders(
   subjectId: string,
   signal?: AbortSignal,
+  /** Bỏ trống là hôm nay theo giờ nơi người được theo dõi. */
+  date?: string,
 ): Promise<ReminderDay> {
-  const data = await apiRequest<unknown>(`/subjects/${subjectId}/reminders/today`, { signal });
+  const search = date ? `?date=${date}` : '';
+  const data = await apiRequest<unknown>(`/subjects/${subjectId}/reminders/today${search}`, { signal });
   return parseResponse(reminderDaySchema, data);
 }
 
@@ -127,7 +130,7 @@ export const REMINDER_STATUS_LABELS: Record<
   string
 > = {
   pending: 'Chưa đánh dấu',
-  done: 'Đã thực hiện',
+  done: 'Đã làm',
   skipped: 'Đã bỏ qua',
 };
 
@@ -155,15 +158,14 @@ export async function updateCareRule(
   return parseResponse(careRuleViewSchema, data);
 }
 
-/** POST /subjects/:id/care-rules/:kind/previews — lịch 7 ngày cho bản nháp hoặc bản đã lưu, không ghi. */
+/** POST /subjects/:id/care-rules/:kind/previews — lịch 7 ngày, không ghi. */
 export async function previewCareRule(
   subjectId: string,
   kind: CareRuleKind,
-  config?: CareRuleConfig,
 ): Promise<CareRulePreview> {
   const data = await apiRequest<unknown>(
     `/subjects/${subjectId}/care-rules/${kind}/previews`,
-    { method: 'POST', ...(config ? { body: config } : {}) },
+    { method: 'POST' },
   );
   return parseResponse(careRulePreviewSchema, data);
 }

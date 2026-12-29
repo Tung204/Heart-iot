@@ -48,3 +48,6 @@ frontend/playwright-report/
 
 # Playwright MCP session logs (công cụ, không phải mã dự án)
 .playwright-mcp/
+
+# TypeScript incremental build info
+*.tsbuildinfo

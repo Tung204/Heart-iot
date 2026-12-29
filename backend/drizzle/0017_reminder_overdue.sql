@@ -1,0 +1,2 @@
+ALTER TABLE "care_reminders" ADD COLUMN "overdue_after_minutes" integer;--> statement-breakpoint
+ALTER TABLE "care_reminders" ADD CONSTRAINT "care_reminders_overdue_chk" CHECK ("care_reminders"."overdue_after_minutes" is null or "care_reminders"."overdue_after_minutes" between 5 and 720);

@@ -22,15 +22,30 @@ const envSchema = z.object({
   AI_API_KEY: z.string().optional(),
   AI_MODEL: z.string().optional(),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
+  AI_PLANNER_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(45000),
+  AI_PLANNER_JSON_MODE: z.enum(['json_object', 'text']).default('json_object'),
+  /** Mức suy nghĩ khi lập lịch; bỏ trống = theo mặc định của provider. */
+  AI_PLANNER_REASONING_EFFORT: z.enum(['low', 'medium', 'high']).optional(),
+  AI_PLANNER_MAX_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(60).default(8),
+  /**
+   * Gửi tên việc, giờ, thứ và giờ thường làm của lịch đang có cho nhà cung cấp model để
+   * gợi ý theo hồ sơ. Tắt mặc định: tên thuốc là dữ liệu sức khỏe (docs/07).
+   */
+  AI_PLANNER_SHARE_REMINDERS: z
+    .string()
+    .optional()
+    .transform((value) => value === 'true' || value === '1'),
   /** Dung sai đồng hồ thiết bị: measured_at vượt quá now + ngưỡng này bị cách ly. */
   MAX_CLOCK_SKEW_SECONDS: z.coerce.number().int().min(0).max(3600).default(120),
   SESSION_TTL_HOURS: z.coerce.number().int().positive().default(168),
   /**
    * Cửa sổ chờ kết quả cuối của ứng viên ngã (docs/03, docs/06): incident còn
-   * `suspected` quá số phút này sẽ chuyển `unconfirmed` ("chưa xác định").
-   * Chính sách demo 10 phút — CHƯA CHỐT, phải đánh giá lại trước dữ liệu thật.
+   * `suspected` quá số phút này sẽ chuyển `unconfirmed` và báo cho người thân.
+   * Cửa sổ hủy đề xuất trên thiết bị là 20 giây nên 2 phút đã đủ chỗ cho mạng chậm;
+   * để lâu hơn là để người có thể đang nằm dưới sàn chờ thêm. CHƯA CHỐT, phải đo lại
+   * khi có firmware.
    */
-  SUSPECTED_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(120).default(10),
+  SUSPECTED_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(120).default(2),
   /** Web Push tắt mặc định; bật phải có đủ VAPID và HTTPS ở phía trình duyệt. */
   WEB_PUSH_ENABLED: z
     .string()

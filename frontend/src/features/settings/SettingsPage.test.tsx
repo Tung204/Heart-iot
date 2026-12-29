@@ -9,6 +9,7 @@ const CURRENT_SESSION = {
   createdAt: '2026-11-15T09:00:00.000Z',
   expiresAt: '2026-11-22T09:00:00.000Z',
   current: true,
+  device: 'Chrome trên Windows',
 };
 
 const OTHER_SESSION = {
@@ -16,6 +17,7 @@ const OTHER_SESSION = {
   createdAt: '2026-11-14T08:30:00.000Z',
   expiresAt: '2026-11-21T08:30:00.000Z',
   current: false,
+  device: 'Safari trên iPhone',
 };
 
 type RecordedCall = { path: string; method: string; body: unknown };
@@ -41,7 +43,7 @@ function createHandler() {
       return mockResponse({ user: { ...USER, displayName: input.displayName } });
     }
     if (path === '/me/sessions' && method === 'GET') {
-      return mockResponse({ items: revoked ? [CURRENT_SESSION] : [CURRENT_SESSION, OTHER_SESSION] });
+      return mockResponse({ items: revoked ? [CURRENT_SESSION] : [OTHER_SESSION, CURRENT_SESSION] });
     }
     if (path === '/me/password' && method === 'POST') return mockResponse(undefined, 204);
     if (path === `/me/sessions/${OTHER_SESSION.id}` && method === 'DELETE') {
@@ -52,18 +54,6 @@ function createHandler() {
       revoked = true;
       return mockResponse(undefined, 204);
     }
-    if (path === '/me/notification-preferences' && method === 'GET') {
-      return mockResponse({
-        inApp: true,
-        webPush: false,
-        webPushCare: false,
-        webPushAvailable: false,
-        webPushPublicKey: null,
-      });
-    }
-    if (path === '/me/push-subscriptions' && method === 'GET') {
-      return mockResponse({ available: false, items: [] });
-    }
     return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
   };
 
@@ -73,7 +63,7 @@ function createHandler() {
 async function renderSettings() {
   const { handler, calls } = createHandler();
   const utils = renderPage(<SettingsPage />, handler);
-  await screen.findByRole('list', { name: 'Các phiên đăng nhập' });
+  await screen.findByRole('list', { name: 'Các máy đang đăng nhập' });
   return { ...utils, calls };
 }
 
@@ -85,25 +75,39 @@ describe('SettingsPage — cài đặt tài khoản', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Tài khoản' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tên của bạn' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Mật khẩu' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Phiên đăng nhập' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Máy đang đăng nhập' })).toBeInTheDocument();
 
-    const list = await screen.findByRole('list', { name: 'Các phiên đăng nhập' });
+    const list = await screen.findByRole('list', { name: 'Các máy đang đăng nhập' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(list).getByText('Thiết bị này')).toBeInTheDocument();
-    expect(within(list).getByText('Thiết bị khác')).toBeInTheDocument();
+    expect(within(list).getByText('Máy này')).toBeInTheDocument();
+    // Nhận ra máy lạ bằng tên; máy đang dùng luôn đứng đầu dù máy chủ trả sau.
+    expect(within(list).getByText('Safari trên iPhone')).toBeInTheDocument();
+    expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('Chrome trên Windows');
 
-    // Chỉ phiên khác mới có nút thu hồi; phiên hiện tại được giải thích bằng chữ.
-    expect(within(list).getAllByRole('button', { name: /Thu hồi/ })).toHaveLength(1);
+    // Chỉ phiên khác mới có nút thu hồi.
+    expect(within(list).getAllByRole('button', { name: /^Đăng xuất/ })).toHaveLength(1);
     expect(
-      within(list).getByRole('button', { name: /Thu hồi phiên đăng nhập lúc/ }),
+      within(list).getByRole('button', { name: /Đăng xuất Safari trên iPhone đăng nhập lúc/ }),
     ).toBeInTheDocument();
   });
 
-  it('có nhãn và mô tả cho từng trường; phiên hiện tại không thu hồi được', async () => {
+  it('form gập sẵn; mở ra có nhãn, mô tả và con trỏ ở ô đầu; Hủy thì đóng và về lại nút', async () => {
     await renderSettings();
+    const user = userEvent.setup();
+    expect(screen.queryByLabelText(/^Tên hiển thị/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Mật khẩu hiện tại/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Sửa tên của bạn' }));
+    expect(screen.getByLabelText(/^Tên hiển thị/)).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Hủy' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sửa tên của bạn' })).toHaveFocus());
+
+    await user.click(screen.getByRole('button', { name: 'Sửa tên của bạn' }));
+    await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    expect(screen.getByLabelText(/^Mật khẩu hiện tại/)).toHaveFocus();
 
     expect(screen.getByLabelText(/^Tên hiển thị/)).toHaveAccessibleDescription(
-      'Tối đa 120 ký tự.',
+      'Cả nhà thấy tên này.',
     );
     expect(screen.getByLabelText(/^Mật khẩu hiện tại/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Mật khẩu mới/)).toHaveAccessibleDescription(
@@ -112,19 +116,19 @@ describe('SettingsPage — cài đặt tài khoản', () => {
     expect(screen.getByLabelText(/^Nhập lại mật khẩu mới/)).toBeInTheDocument();
 
     const currentRow = screen
-      .getByText('Thiết bị này')
+      .getByText('Máy này')
       .closest('li') as HTMLElement;
     expect(within(currentRow).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(currentRow).getByText(/Phiên bạn đang dùng/)).toBeInTheDocument();
   });
 
   it('tên hiển thị rỗng → lỗi tại chỗ, không gọi PATCH', async () => {
     const { calls } = await renderSettings();
     const user = userEvent.setup();
 
+    await user.click(screen.getByRole('button', { name: 'Sửa tên của bạn' }));
     const input = screen.getByLabelText(/^Tên hiển thị/);
     await user.clear(input);
-    await user.click(screen.getByRole('button', { name: 'Lưu tên hiển thị' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
 
     expect(await screen.findByText('Vui lòng nhập tên hiển thị.')).toBeInTheDocument();
     expect(input).toHaveAttribute('aria-invalid', 'true');
@@ -135,6 +139,7 @@ describe('SettingsPage — cài đặt tài khoản', () => {
     const { calls } = await renderSettings();
     const user = userEvent.setup();
 
+    await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
     await user.type(screen.getByLabelText(/^Mật khẩu hiện tại/), 'mat-khau-demo-123');
     await user.type(screen.getByLabelText(/^Mật khẩu mới/), 'ngan');
     await user.type(screen.getByLabelText(/^Nhập lại mật khẩu mới/), 'ngan');
@@ -157,22 +162,24 @@ describe('SettingsPage — cài đặt tài khoản', () => {
     const { calls } = await renderSettings();
     const user = userEvent.setup();
 
+    await user.click(screen.getByRole('button', { name: 'Sửa tên của bạn' }));
     const input = screen.getByLabelText(/^Tên hiển thị/);
     await user.clear(input);
     await user.type(input, 'Bà Ngọc Mới');
-    await user.click(screen.getByRole('button', { name: 'Lưu tên hiển thị' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
 
-    expect(await screen.findByText('Đã lưu tên hiển thị')).toBeInTheDocument();
+    expect(await screen.findByText('Đã lưu tên hiển thị.')).toBeInTheDocument();
     const patch = calls.find((call) => call.method === 'PATCH');
     expect(patch?.path).toBe('/me');
     expect(patch?.body).toEqual({ displayName: 'Bà Ngọc Mới' });
-    expect(input).toHaveValue('Bà Ngọc Mới');
+    expect(screen.queryByLabelText(/^Tên hiển thị/)).not.toBeInTheDocument();
   });
 
   it('đổi mật khẩu thành công → gọi POST đúng body, không đăng xuất', async () => {
     const { calls } = await renderSettings();
     const user = userEvent.setup();
 
+    await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
     await user.type(screen.getByLabelText(/^Mật khẩu hiện tại/), 'mat-khau-demo-123');
     await user.type(screen.getByLabelText(/^Mật khẩu mới/), 'mat-khau-moi-456');
     await user.type(screen.getByLabelText(/^Nhập lại mật khẩu mới/), 'mat-khau-moi-456');
@@ -186,6 +193,8 @@ describe('SettingsPage — cài đặt tài khoản', () => {
       newPassword: 'mat-khau-moi-456',
     });
     expect(calls.some((call) => call.path === '/auth/logout')).toBe(false);
+    // Mở lại thì ô trống, mật khẩu cũ không nằm lại trên màn.
+    await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
     expect(screen.getByLabelText(/^Mật khẩu hiện tại/)).toHaveValue('');
   });
 
@@ -195,16 +204,6 @@ describe('SettingsPage — cài đặt tài khoản', () => {
       const path = url.replace('/api/v1', '');
       if (path === '/me' && method === 'GET') return mockResponse({ user: USER });
       if (path === '/me/sessions') return mockResponse({ items: [CURRENT_SESSION] });
-      if (path === '/me/notification-preferences') {
-        return mockResponse({
-          inApp: true,
-          webPush: false,
-          webPushCare: false,
-          webPushAvailable: false,
-          webPushPublicKey: null,
-        });
-      }
-      if (path === '/me/push-subscriptions') return mockResponse({ available: false, items: [] });
       if (path === '/me' && method === 'PATCH') {
         return mockResponse(
           {
@@ -225,17 +224,19 @@ describe('SettingsPage — cài đặt tài khoản', () => {
       return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
     };
     renderPage(<SettingsPage />, handler);
-    await screen.findByRole('list', { name: 'Các phiên đăng nhập' });
+    await screen.findByRole('list', { name: 'Các máy đang đăng nhập' });
     const user = userEvent.setup();
 
+    await user.click(screen.getByRole('button', { name: 'Sửa tên của bạn' }));
     const input = screen.getByLabelText(/^Tên hiển thị/);
     await user.clear(input);
     await user.type(input, 'Tên khác');
-    await user.click(screen.getByRole('button', { name: 'Lưu tên hiển thị' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
 
     expect(await screen.findByText('Tên hiển thị chưa hợp lệ.')).toBeInTheDocument();
     expect(input).toHaveValue('Tên khác');
 
+    await user.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
     await user.type(screen.getByLabelText(/^Mật khẩu hiện tại/), 'sai-mat-khau');
     await user.type(screen.getByLabelText(/^Mật khẩu mới/), 'mat-khau-moi-456');
     await user.type(screen.getByLabelText(/^Nhập lại mật khẩu mới/), 'mat-khau-moi-456');
@@ -248,33 +249,33 @@ describe('SettingsPage — cài đặt tài khoản', () => {
     const { calls } = await renderSettings();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: /Thu hồi phiên đăng nhập lúc/ }));
+    await user.click(screen.getByRole('button', { name: /Đăng xuất Safari trên iPhone đăng nhập lúc/ }));
 
-    const group = screen.getByRole('group', { name: 'Xác nhận thu hồi phiên' });
-    expect(within(group).getByText(/Thiết bị đó sẽ phải đăng nhập lại/)).toBeInTheDocument();
-    await user.click(within(group).getByRole('button', { name: 'Xác nhận thu hồi' }));
+    const group = screen.getByRole('group', { name: 'Xác nhận đăng xuất máy' });
+    expect(within(group).getByText(/Đăng xuất máy này\?/)).toBeInTheDocument();
+    await user.click(within(group).getByRole('button', { name: 'Đăng xuất' }));
 
-    expect(await screen.findByText('Đã thu hồi phiên đăng nhập đã chọn. Thiết bị đó cần đăng nhập lại.'))
+    expect(await screen.findByText('Đã đăng xuất máy đó.'))
       .toBeInTheDocument();
     const remove = calls.find((call) => call.method === 'DELETE');
     expect(remove?.path).toBe(`/me/sessions/${OTHER_SESSION.id}`);
 
     await waitFor(() => {
-      const list = screen.getByRole('list', { name: 'Các phiên đăng nhập' });
+      const list = screen.getByRole('list', { name: 'Các máy đang đăng nhập' });
       expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     });
-    expect(screen.queryByText('Thiết bị khác')).not.toBeInTheDocument();
+    expect(screen.queryByText('Safari trên iPhone')).not.toBeInTheDocument();
   });
 
   it('hủy trong dòng xác nhận → không gọi DELETE', async () => {
     const { calls } = await renderSettings();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: /Thu hồi phiên đăng nhập lúc/ }));
-    const group = screen.getByRole('group', { name: 'Xác nhận thu hồi phiên' });
+    await user.click(screen.getByRole('button', { name: /Đăng xuất Safari trên iPhone đăng nhập lúc/ }));
+    const group = screen.getByRole('group', { name: 'Xác nhận đăng xuất máy' });
     await user.click(within(group).getByRole('button', { name: 'Hủy' }));
 
-    expect(screen.queryByRole('group', { name: 'Xác nhận thu hồi phiên' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Xác nhận đăng xuất máy' })).not.toBeInTheDocument();
     expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
   });
 
@@ -282,29 +283,29 @@ describe('SettingsPage — cài đặt tài khoản', () => {
     const { calls } = await renderSettings();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Thu hồi tất cả phiên khác' }));
-    const group = screen.getByRole('group', { name: 'Xác nhận thu hồi tất cả phiên khác' });
-    expect(within(group).getByText(/1 phiên khác/)).toBeInTheDocument();
-    await user.click(within(group).getByRole('button', { name: 'Xác nhận thu hồi tất cả' }));
+    await user.click(screen.getByRole('button', { name: 'Đăng xuất mọi máy khác' }));
+    const group = screen.getByRole('group', { name: 'Xác nhận đăng xuất mọi máy khác' });
+    expect(within(group).getByText(/Đăng xuất 1 máy khác\?/)).toBeInTheDocument();
+    await user.click(within(group).getByRole('button', { name: 'Đăng xuất hết' }));
 
     expect(
-      await screen.findByText('Đã thu hồi tất cả phiên đăng nhập khác. Chỉ thiết bị này còn đăng nhập.'),
+      await screen.findByText('Đã đăng xuất mọi máy khác.'),
     ).toBeInTheDocument();
     expect(
       calls.some((call) => call.path === '/me/sessions/revoke-others' && call.method === 'POST'),
     ).toBe(true);
     await waitFor(() => {
-      const list = screen.getByRole('list', { name: 'Các phiên đăng nhập' });
+      const list = screen.getByRole('list', { name: 'Các máy đang đăng nhập' });
       expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     });
   });
 });
 
 describe('SettingsPage — nhận diện tài khoản và huỷ xác nhận', () => {
-  it('ghi rõ “Tài khoản của …”, không dùng tên hồ sơ và không có subject context', async () => {
+  it('ghi tên và email của tài khoản, không dùng tên hồ sơ và không có subject context', async () => {
     await renderSettings();
 
-    expect(screen.getByText(/Tài khoản của/)).toBeInTheDocument();
+    expect(screen.getByText(USER.email)).toBeInTheDocument();
     expect(screen.getByText('Ngọc')).toBeInTheDocument();
     // Trang tài khoản không có select/dòng “Người được theo dõi”.
     expect(screen.queryByText('Người được theo dõi')).not.toBeInTheDocument();
@@ -314,28 +315,28 @@ describe('SettingsPage — nhận diện tài khoản và huỷ xác nhận', ()
     const { calls } = await renderSettings();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: /Thu hồi phiên đăng nhập lúc/ }));
-    await screen.findByRole('group', { name: 'Xác nhận thu hồi phiên' });
+    await user.click(screen.getByRole('button', { name: /Đăng xuất Safari trên iPhone đăng nhập lúc/ }));
+    await screen.findByRole('group', { name: 'Xác nhận đăng xuất máy' });
 
     await user.keyboard('{Escape}');
 
     await waitFor(() =>
       expect(
-        screen.queryByRole('group', { name: 'Xác nhận thu hồi phiên' }),
+        screen.queryByRole('group', { name: 'Xác nhận đăng xuất máy' }),
       ).not.toBeInTheDocument(),
     );
     expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
     expect(
-      screen.getByRole('button', { name: /Thu hồi phiên đăng nhập lúc/ }),
+      screen.getByRole('button', { name: /Đăng xuất Safari trên iPhone đăng nhập lúc/ }),
     ).toHaveFocus();
   });
 
   it('phiên hiện tại không có nút thu hồi, chỉ phiên khác mới thu hồi được', async () => {
     await renderSettings();
 
-    const currentRow = screen.getByText('Thiết bị này').closest('li') as HTMLElement;
-    const otherRow = screen.getByText('Thiết bị khác').closest('li') as HTMLElement;
+    const currentRow = screen.getByText('Máy này').closest('li') as HTMLElement;
+    const otherRow = screen.getByText('Safari trên iPhone').closest('li') as HTMLElement;
     expect(within(currentRow).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(otherRow).getByRole('button', { name: /Thu hồi/ })).toBeInTheDocument();
+    expect(within(otherRow).getByRole('button', { name: /^Đăng xuất/ })).toBeInTheDocument();
   });
 });

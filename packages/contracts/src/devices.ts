@@ -91,3 +91,42 @@ export const releaseResultSchema = z.object({
   endedAt: isoDateTimeSchema,
 });
 export type ReleaseResult = z.infer<typeof releaseResultSchema>;
+
+/**
+ * Ghép vòng đeo qua Bluetooth LE. Vòng đeo quảng bá `service`; trình duyệt ghi Wi-Fi, vòng đeo
+ * lên mạng, xin mã bằng `POST /ingest/pairing-code` rồi báo mã qua `status`.
+ * Đặc tả đầy đủ cho firmware ở docs/04.
+ */
+export const PAIRING_BLE = {
+  service: '6f1d5a10-3c2e-4b8a-9d47-1e0c5b7a2f01',
+  /** Đọc + thông báo: JSON `pairingStatusSchema`. */
+  status: '6f1d5a11-3c2e-4b8a-9d47-1e0c5b7a2f01',
+  /** Ghi: JSON `pairingWifiSchema`. Bắt buộc kết nối đã mã hóa vì có mật khẩu Wi-Fi. */
+  wifi: '6f1d5a12-3c2e-4b8a-9d47-1e0c5b7a2f01',
+} as const;
+
+export const pairingStatusSchema = z.object({
+  state: z.enum(['need_wifi', 'connecting', 'wifi_failed', 'ready', 'claimed']),
+  /** Chỉ có khi `ready`. */
+  code: z.string().min(6).max(64).optional(),
+});
+export type PairingStatus = z.infer<typeof pairingStatusSchema>;
+
+/** Giới hạn theo chuẩn Wi-Fi: SSID tối đa 32 byte, mật khẩu WPA 8–63 ký tự hoặc trống. */
+export const pairingWifiSchema = z.object({
+  ssid: z.string().min(1).max(32),
+  password: z.string().max(63).refine((value) => value === '' || value.length >= 8),
+});
+export type PairingWifi = z.infer<typeof pairingWifiSchema>;
+
+/** Nội dung mã QR là đường dẫn mở thẳng trang gắn vòng đeo, nên camera điện thoại cũng dùng được. */
+export const pairingLink = (origin: string, code: string) =>
+  `${origin}/app/devices?code=${encodeURIComponent(code)}`;
+
+/** Lấy mã từ QR (đường dẫn hoặc mã trần); null khi không phải mã vòng đeo. */
+export function pairingCodeFrom(text: string): string | null {
+  const value = text.trim();
+  const fromLink = /[?&]code=([^&#]+)/.exec(value)?.[1];
+  const code = (fromLink ? decodeURIComponent(fromLink) : value).replace(/[\s-]/g, '').toUpperCase();
+  return /^[A-Z2-9]{9}$/.test(code) ? code : null;
+}

@@ -1,8 +1,9 @@
 import type { CareAdherence, CareAdherenceDay, CareAdherenceReminder } from '@heart-iot/contracts/reminders';
 import type { CareReminderCompletionRow, CareReminderPeriodRow, CareReminderRow } from '../database/schema';
-import { addDays, isoWeekday } from '../common/local-date';
+import { addDays } from '../common/local-date';
 import { localDateKey } from '../measurements/insights';
 import { isValidTimezone, zonedToUtc } from '../measurements/time-utils';
+import { occurrenceTimes } from './reminder-schedule';
 
 export type AdherenceCompletion = Pick<
   CareReminderCompletionRow,
@@ -14,12 +15,12 @@ export type CareAdherenceInput = {
   timezone: string;
   days: number;
   now: Date;
+  /** Ngày địa phương sớm nhất người xem được phép thấy; ngày trước đó để trống. */
+  visibleFrom?: string;
   reminders: CareReminderRow[];
   periods: CareReminderPeriodRow[];
   completions: AdherenceCompletion[];
 };
-
-type Period = Pick<CareReminderPeriodRow, 'activeFrom' | 'activeTo'>;
 
 type Counter = {
   scheduled: number;
@@ -61,29 +62,6 @@ function completionKey(reminderId: string, date: string, time: string): string {
 }
 
 /**
- * Quy tắc cho một reminder:
- * - ngày nằm trong `[startsOn, endsOn]` toàn cục;
- * - đúng thứ trong `weekdays`;
- * - ngày nằm trong một khoảng hiệu lực (tắt/bật lại).
- *
- * Dữ liệu cũ chưa có khoảng: chỉ fallback cho reminder đang active, dùng
- * `[startsOn, null]` để không mất lịch sử. Reminder đã archive/không có khoảng
- * thì không sinh occurrence mới.
- */
-function periodsFor(reminder: CareReminderRow, byReminder: Map<string, Period[]>): Period[] {
-  const periods = byReminder.get(reminder.id) ?? [];
-  if (periods.length > 0) return periods;
-  if (reminder.active && !reminder.archivedAt) {
-    return [{ activeFrom: reminder.startsOn, activeTo: null }];
-  }
-  return [];
-}
-
-function covers(period: Period, date: string): boolean {
-  return period.activeFrom <= date && (period.activeTo === null || date <= period.activeTo);
-}
-
-/**
  * Tổng hợp tuân thủ trong `days` ngày gần nhất (kết thúc hôm nay theo timezone
  * hồ sơ). Chỉ tính occurrence **đã qua** — mốc giờ địa phương ≤ `now`.
  *
@@ -96,20 +74,23 @@ export function buildCareAdherence(input: CareAdherenceInput): CareAdherence {
   const from = addDays(today, -(input.days - 1));
   const to = today;
 
-  const periodsByReminder = new Map<string, Period[]>();
+  const periodsByReminder = new Map<string, CareReminderPeriodRow[]>();
   for (const period of input.periods) {
     const list = periodsByReminder.get(period.reminderId) ?? [];
-    list.push({ activeFrom: period.activeFrom, activeTo: period.activeTo });
+    list.push(period);
     periodsByReminder.set(period.reminderId, list);
   }
 
   const completionStatus = new Map<string, 'done' | 'skipped'>();
+  const recordedTimes = new Map<string, string[]>();
   for (const completion of input.completions) {
     if (completion.status !== 'done' && completion.status !== 'skipped') continue;
     completionStatus.set(
       completionKey(completion.reminderId, completion.occurrenceDate, completion.scheduledTime),
       completion.status,
     );
+    const day = `${completion.reminderId}|${completion.occurrenceDate}`;
+    recordedTimes.set(day, [...(recordedTimes.get(day) ?? []), completion.scheduledTime]);
   }
 
   const series: CareAdherenceDay[] = [];
@@ -118,19 +99,19 @@ export function buildCareAdherence(input: CareAdherenceInput): CareAdherence {
 
   for (let offset = 0; offset < input.days; offset += 1) {
     const date = addDays(from, offset);
-    const weekday = isoWeekday(date);
     const dayCounter = emptyCounter();
     const [year, month, day] = date.split('-').map((value) => Number(value));
     if (!year || !month || !day) throw new Error(`Ngày không hợp lệ: ${date}`);
 
-    for (const reminder of input.reminders) {
-      if (reminder.endsOn !== null && date > reminder.endsOn) continue;
-      if (date < reminder.startsOn) continue;
-      if (!reminder.weekdays.includes(weekday)) continue;
-      const periods = periodsFor(reminder, periodsByReminder);
-      if (!periods.some((period) => covers(period, date))) continue;
-
-      for (const time of [...reminder.times].sort()) {
+    const visible = input.visibleFrom === undefined || date >= input.visibleFrom;
+    for (const reminder of visible ? input.reminders : []) {
+      const times = occurrenceTimes(
+        reminder,
+        periodsByReminder.get(reminder.id) ?? [],
+        date,
+        recordedTimes.get(`${reminder.id}|${date}`) ?? [],
+      );
+      for (const time of times) {
         const [hour = -1, minute = -1] = time.split(':').map((value) => Number(value));
         if (
           !Number.isInteger(hour) ||

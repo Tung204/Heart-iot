@@ -49,12 +49,12 @@ describe('Dòng ngữ cảnh hồ sơ (shell)', () => {
     setActiveSubjectId(null);
   });
 
-  it('một hồ sơ: dòng "Theo dõi: Bà Năm" trên H1, không card/nhãn "Hồ sơ đang xem"/link quản lý', async () => {
+  it('một hồ sơ: dòng "Đang theo dõi Bà Năm" trên H1, không card/nhãn "Hồ sơ đang xem"/link quản lý', async () => {
     renderApp('/app', todayHandler());
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Hôm nay' })).toBeInTheDocument();
     const context = await screen.findByRole('group', { name: 'Người được theo dõi' });
-    expect(context).toHaveTextContent('Theo dõi:');
+    expect(context).toHaveTextContent('Đang theo dõi');
     expect(context).toHaveTextContent('Bà Năm');
     expect(screen.queryByText(/Hồ sơ đang xem/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Quản lý và chia sẻ' })).not.toBeInTheDocument();
@@ -75,7 +75,7 @@ describe('Dòng ngữ cảnh hồ sơ (shell)', () => {
     );
     expect(contextLine).not.toBeNull();
     expect(contextLine).toHaveTextContent('Bà Năm');
-    expect(contextLine).toHaveTextContent('Người thân');
+    expect(contextLine).toHaveTextContent('Bạn xem cùng');
   });
 
   it('nhiều hồ sơ: một select nhỏ, chọn xong đổi hồ sơ đang xem dùng chung', async () => {
@@ -87,8 +87,10 @@ describe('Dòng ngữ cảnh hồ sơ (shell)', () => {
 
     const select = await screen.findByRole('combobox', { name: 'Người được theo dõi' });
     expect(select).toHaveValue(SUBJECT.id);
-    // Tên hồ sơ đang xem không lặp lại thành chữ riêng ngoài select.
-    expect(document.querySelector('.subject-context__name')).toBeNull();
+    // Tên hiện bằng chữ để xuống dòng được; trình đọc màn hình chỉ đọc ô chọn.
+    const name = document.querySelector('.subject-context__name')!;
+    expect(name).toHaveTextContent('Bà Năm');
+    expect(name).toHaveAttribute('aria-hidden', 'true');
 
     await user.selectOptions(select, SECOND_SUBJECT.id);
 
@@ -96,13 +98,30 @@ describe('Dòng ngữ cảnh hồ sơ (shell)', () => {
       expect(window.localStorage.getItem('an:active-subject-id')).toBe(SECOND_SUBJECT.id),
     );
     expect(select).toHaveValue(SECOND_SUBJECT.id);
+    expect(name).toHaveTextContent('Ông Bình');
+  });
+
+  it('nhiều hồ sơ: nhãn "Bạn xem cùng" theo đúng người đang chọn', async () => {
+    const shared = { ...SECOND_SUBJECT, role: 'caregiver' };
+    renderApp(
+      '/app',
+      todayHandler({ subjects: () => mockResponse({ items: [SUBJECT, shared] }) }),
+    );
+    const user = userEvent.setup();
+
+    const select = await screen.findByRole('combobox', { name: 'Người được theo dõi' });
+    expect(screen.queryByText('Bạn xem cùng')).not.toBeInTheDocument();
+    await user.selectOptions(select, shared.id);
+    expect(await screen.findByText('Bạn xem cùng')).toBeInTheDocument();
+    await user.selectOptions(select, SUBJECT.id);
+    await waitFor(() => expect(screen.queryByText('Bạn xem cùng')).not.toBeInTheDocument());
   });
 
   it('chưa có hồ sơ → câu ngắn + CTA tạo hồ sơ, không hiện số 0 giả', async () => {
     renderApp('/app', todayHandler({ subjects: () => mockResponse({ items: [] }) }));
 
-    expect(await screen.findByText(/Chưa có hồ sơ nào/)).toBeInTheDocument();
-    const cta = screen.getByRole('link', { name: 'Tạo hồ sơ' });
+    expect((await screen.findAllByText('Chưa có ai để theo dõi')).length).toBeGreaterThan(0);
+    const cta = screen.getByRole('link', { name: 'Thêm người' });
     expect(cta).toHaveAttribute('href', '/app/subjects');
     expect(screen.queryByText(/\b0\b/)).not.toBeInTheDocument();
   });
@@ -136,7 +155,7 @@ describe('Dòng ngữ cảnh hồ sơ (shell)', () => {
     );
     const user = userEvent.setup();
 
-    const contextLine = (await screen.findByText(/Không tải được danh sách hồ sơ/)).closest(
+    const contextLine = (await screen.findByText(/Không tải được danh sách người thân/)).closest(
       '.subject-context',
     ) as HTMLElement;
     expect(contextLine).not.toBeNull();

@@ -10,7 +10,7 @@ describe('SubjectForm', () => {
     const user = userEvent.setup();
     render(<SubjectForm mode="create" onSubmit={onSubmit} />);
 
-    await user.click(screen.getByRole('button', { name: 'Tạo hồ sơ' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm người' }));
 
     expect(
       await screen.findByText('Vui lòng nhập tên người được theo dõi.'),
@@ -28,7 +28,7 @@ describe('SubjectForm', () => {
     fireEvent.change(screen.getByLabelText(/^Tên người được theo dõi/), {
       target: { value: name },
     });
-    await user.click(screen.getByRole('button', { name: 'Tạo hồ sơ' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm người' }));
 
     // 120 ký tự đúng giới hạn createSubjectSchema (min 1 – max 120).
     expect(onSubmit).toHaveBeenCalledWith({
@@ -42,14 +42,29 @@ describe('SubjectForm', () => {
     const user = userEvent.setup();
     render(<SubjectForm mode="create" onSubmit={onSubmit} />);
 
-    expect(screen.getByLabelText(/^Múi giờ/)).toHaveValue('Asia/Ho_Chi_Minh');
+    // Ẩn sẵn: gần như ai cũng ở Việt Nam.
+    const abroad = screen.getByText('Người này ở nước ngoài?').closest('details')!;
+    expect(abroad).not.toHaveAttribute('open');
+    expect(screen.getByLabelText('Giờ nơi người này ở')).toHaveValue('Asia/Ho_Chi_Minh');
 
     await user.type(screen.getByLabelText(/^Tên người được theo dõi/), 'Bà Năm');
-    await user.click(screen.getByRole('button', { name: 'Tạo hồ sơ' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm người' }));
 
     expect(onSubmit).toHaveBeenCalledWith({
       displayName: 'Bà Năm',
       timezone: 'Asia/Ho_Chi_Minh',
     });
+  });
+
+  it('sửa người ở nước ngoài → phần giờ mở sẵn và giữ đúng nơi', () => {
+    render(
+      <SubjectForm
+        mode="edit"
+        initial={{ displayName: 'Bà Năm', timezone: 'Asia/Tokyo' }}
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Người này ở nước ngoài?').closest('details')).toHaveAttribute('open');
+    expect(screen.getByLabelText('Giờ nơi người này ở')).toHaveValue('Asia/Tokyo');
   });
 });

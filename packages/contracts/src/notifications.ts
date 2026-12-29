@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import { idSchema, incidentStateSchema, incidentTypeSchema, isoDateTimeSchema } from './core';
 
-/** Alert/update có incident; care_digest/care_rule là thông báo theo hồ sơ. */
+/** Alert/update có incident; care_digest/care_rule/sharing là thông báo theo hồ sơ. */
 export const notificationKindSchema = z.enum([
   'alert',
   'update',
   'escalation',
   'care_digest',
   'care_rule',
+  'sharing',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -41,3 +42,7 @@ export const notificationListSchema = z.object({
   unreadCount: z.number().int().nonnegative(),
 });
 export type NotificationList = z.infer<typeof notificationListSchema>;
+
+/** POST /notifications/read — chỉ nhận id đang hiện, để thông báo vừa tới không bị đánh dấu nhầm. */
+export const readNotificationsSchema = z.object({ ids: z.array(idSchema).min(1).max(200) }).strict();
+export type ReadNotificationsInput = z.infer<typeof readNotificationsSchema>;

@@ -2,12 +2,13 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
-import { TextField } from '../../components/Field';
+import { PasswordField, TextField } from '../../components/Field';
 import { PageLoader } from '../../components/PageLoader';
 import { getApiErrorMessage } from '../../lib/api';
-import { useSafeNext } from '../../lib/next';
+import { useSafeNext, withNext } from '../../lib/next';
 import { apiValidationFieldErrors, fieldErrorMap } from '../../lib/validation';
 import { registerSchema } from './api';
+import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 import { useMe, useRegister } from './useAuth';
 import { AuthLayout } from './AuthLayout';
 import { useFocusErrorAlert, useFocusFirstError } from './useFocusFirstError';
@@ -18,11 +19,6 @@ const FIELD_ORDER = [
   ['password', 'register-password'],
   ['confirmPassword', 'register-confirm'],
 ] as const;
-
-/** Giữ `next` nội bộ, tránh open-redirect; `/app` là mặc định nên bỏ tham số. */
-function withNext(path: string, next: string): string {
-  return next === '/app' ? path : `${path}?next=${encodeURIComponent(next)}`;
-}
 
 /**
  * Nhãn màn hình là “Tên của bạn” (không phải tên người được theo dõi), nên
@@ -55,7 +51,19 @@ export function RegisterPage() {
     formError && Object.keys(fieldErrors).length === 0 ? formError : null,
   );
 
-  if (me.isSuccess) {
+  // Đứng trước chuyển hướng: phiên đã có nhưng mã chỉ hiện lần này.
+  const recoveryCode = registerMutation.data?.recoveryCode;
+  if (recoveryCode) {
+    return (
+      <AuthLayout title="Cất mã khôi phục" intro="Tài khoản đã tạo xong. Còn một bước cuối.">
+        <RecoveryCodeNotice
+          recovery={recoveryCode}
+          onDone={() => navigate(next, { replace: true })}
+        />
+      </AuthLayout>
+    );
+  }
+  if (me.isSuccess && !registerMutation.isPending) {
     return <Navigate to={next} replace />;
   }
   if (me.isPending) {
@@ -83,7 +91,6 @@ export function RegisterPage() {
     setFieldErrors({});
     submitLock.current = true;
     registerMutation.mutate(parsed.data, {
-      onSuccess: () => navigate(next, { replace: true }),
       onError: (error) => {
         submitLock.current = false;
         const apiFields = apiValidationFieldErrors(error);
@@ -99,7 +106,6 @@ export function RegisterPage() {
 
   return (
     <AuthLayout
-      mode="register"
       title="Tạo tài khoản"
       footer={
         <p className="auth-switch">
@@ -136,10 +142,9 @@ export function RegisterPage() {
           onChange={(event) => setEmail(event.target.value)}
           error={fieldErrors.email}
         />
-        <TextField
+        <PasswordField
           id="register-password"
           label="Mật khẩu"
-          type="password"
           autoComplete="new-password"
           required
           hint="Tối thiểu 10 ký tự."
@@ -147,10 +152,9 @@ export function RegisterPage() {
           onChange={(event) => setPassword(event.target.value)}
           error={fieldErrors.password}
         />
-        <TextField
+        <PasswordField
           id="register-confirm"
           label="Nhập lại mật khẩu"
-          type="password"
           autoComplete="new-password"
           required
           value={confirmPassword}

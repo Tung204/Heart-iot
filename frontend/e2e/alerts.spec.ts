@@ -163,47 +163,23 @@ test('danh sách cảnh báo hiển thị cảnh báo đang mở và đi tới c
   await page.goto('/app/alerts');
 
   await expect(page.getByRole('heading', { level: 1, name: 'Cảnh báo' })).toBeVisible();
-  await expect(page.getByText('Nghi ngã — cần chú ý')).toBeVisible();
-  await expect(page.getByText('chưa có người xác nhận')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Nghi ngã' })).toBeVisible();
+  await expect(page.getByText('Chưa ai nhận', { exact: true })).toBeVisible();
 
-  await page.getByRole('link', { name: /Nghi ngã — cần chú ý/ }).click();
+  await page.getByRole('link', { name: 'Nghi ngã' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /Nghi ngã/ })).toBeVisible();
-  await expect(page.getByText('Diễn biến sự kiện')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Diễn biến' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tôi đang hỗ trợ' })).toBeVisible();
 });
 
-test('Sức khỏe hiển thị cảnh báo mở và đường dẫn về Hôm nay/lịch sử', async ({ page }) => {
+test('Sức khỏe là một trang: ô số, biểu đồ và phiếu đi khám; đường dẫn lịch sử cũ vẫn mở đúng', async ({ page }) => {
   await mockApi(page);
-  await page.goto('/app/overview');
+  await page.goto('/app/history?days=7');
 
-  await expect(page).toHaveURL(/\/app\/overview$/);
+  await expect(page).toHaveURL(/\/app\/overview\?days=7$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Sức khỏe' })).toBeVisible();
-  // v7 render breadcrumb của PageHeader thành link trực tiếp, không bọc trong
-  // <nav aria-label="Đường dẫn"> như v6; giữ kiểm đường về Hôm nay.
-  const backToToday = page.getByRole('link', { name: '← Hôm nay' });
-  await expect(backToToday).toBeVisible();
-  await expect(backToToday).toHaveAttribute('href', '/app');
-
-  await expect(page.getByRole('heading', { name: 'Cảnh báo đang mở' })).toBeVisible();
-  await expect(page.getByText('1 cần chú ý')).toBeVisible();
-  await expect(page.getByText('chưa có người xác nhận')).toBeVisible();
-  await expect(page.getByRole('link', { name: /Nghi ngã — cần chú ý/ })).toHaveAttribute(
-    'href',
-    `/app/alerts/${INCIDENT.id}`,
-  );
-  await expect(page.getByRole('link', { name: 'Xem tất cả cảnh báo →' })).toHaveAttribute(
-    'href',
-    '/app/alerts',
-  );
-
-  // Vùng tổng hợp hôm nay vẫn có số liệu và lối sang lịch sử đo.
-  await expect(page.getByRole('heading', { name: 'Tổng hợp hôm nay' })).toBeVisible();
-  await expect(page.getByText('73 bpm')).toBeVisible();
-  await expect(page.getByText('3210 bước')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Xem lịch sử và biểu đồ →' })).toHaveAttribute(
-    'href',
-    '/app/history',
-  );
+  await expect(page.getByRole('button', { name: '7 ngày' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('link', { name: 'Phiếu đi khám' })).toHaveAttribute('href', /\/app\/history\/report\?/);
 
   // Nav đầu tiên của khung là Hôm nay và trỏ về /app.
   await expect(
@@ -213,3 +189,123 @@ test('Sức khỏe hiển thị cảnh báo mở và đường dẫn về Hôm n
       .getByRole('link', { name: 'Hôm nay' }),
   ).toHaveAttribute('href', '/app');
 });
+
+test('chạm đúp “Đã làm” chỉ đánh dấu một việc và không tự hoàn tác', async ({ page }) => {
+  await mockApi(page);
+  const done = new Set<string>();
+  let writes = 0;
+  const reminder = (index: number, time: string) => ({
+    id: `a${index}a1a1a1-1111-4111-8111-111111111111`,
+    subjectId: SUBJECT.id,
+    kind: 'medication',
+    title: `Việc ${index}`,
+    note: null,
+    times: [time],
+    weekdays: [1, 2, 3, 4, 5, 6, 7],
+    startsOn: '2026-11-01',
+    endsOn: null,
+    active: true,
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt: '2026-11-01T00:00:00.000Z',
+  });
+  await page.route(`**/api/v1/subjects/${SUBJECT.id}/reminders/**`, (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/reminders/today')) {
+      return route.fulfill({
+        json: {
+          date: '2026-11-14',
+          timezone: SUBJECT.timezone,
+          items: ['08:00', '09:00', '10:00'].map((time, index) => ({
+            reminder: reminder(index + 1, time),
+            time,
+            status: done.has(time) ? 'done' : 'pending',
+            completion: done.has(time)
+              ? { status: 'done', completedAt: '2026-11-14T09:00:00.000Z', completedBy: null }
+              : null,
+          })),
+        },
+      });
+    }
+    writes += 1;
+    if (route.request().method() === 'DELETE') {
+      done.delete(url.searchParams.get('time') ?? '');
+      return route.fulfill({ status: 204 });
+    }
+    const body = route.request().postDataJSON() as { date: string; time: string; status: string };
+    done.add(body.time);
+    return route.fulfill({
+      json: {
+        reminderId: url.pathname.split('/').at(-2),
+        ...body,
+        completedAt: '2026-11-14T09:00:00.000Z',
+        completedBy: null,
+      },
+    });
+  });
+
+  await page.goto('/app');
+  const card = page.getByRole('region', { name: 'Việc hôm nay' });
+  const button = card.getByRole('button', { name: 'Đã làm Việc 1 lúc 08:00' });
+  // Biểu đồ báo lỗi xong thì bố cục mới đứng yên; đo sớm hơn là chạm trượt.
+  await expect(page.getByText('Chưa tải được biểu đồ ngày.')).toBeVisible();
+  await button.scrollIntoViewIfNeeded();
+  const box = (await button.boundingBox())!;
+  // Một thao tác chạm đúp liền mạch: máy chậm cũng không kéo giãn khoảng cách giữa hai lần chạm.
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2, { delay: 120 });
+
+  await expect(card.getByText('1/3 đã làm')).toBeVisible();
+  const undo = card.getByRole('button', { name: 'Hoàn tác Việc 1 lúc 08:00' });
+  await expect(undo).toBeVisible();
+  expect(writes).toBe(1);
+
+  await undo.click();
+  await expect(card.getByText('0/3 đã làm')).toBeVisible();
+  expect(writes).toBe(2);
+});
+
+for (const phone of [
+  { name: 'máy nhỏ', width: 375, height: 553, large: false },
+  { name: 'máy vừa bật chữ lớn', width: 390, height: 664, large: true },
+  { name: 'máy rất nhỏ bật chữ lớn', width: 320, height: 568, large: true },
+]) {
+test(`${phone.name}: nút Gọi nằm trong màn đầu, không bị thanh dưới che`, async ({ page }) => {
+  await page.setViewportSize({ width: phone.width, height: phone.height });
+  await mockApi(page);
+  // Chữ lớn: đo lúc bình thường, không có dải "Mất kết nối" do luồng sự kiện giả bị đóng.
+  await page.addInitScript((large) => {
+    if (!large) return;
+    localStorage.setItem('an:text-size', 'large');
+    Reflect.deleteProperty(window, 'EventSource');
+  }, phone.large);
+  await page.route(`**/api/v1/subjects/${SUBJECT.id}/emergency-contacts`, (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: '6f7d8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b',
+            subjectId: SUBJECT.id,
+            name: 'Anh Hai',
+            relationship: 'Con trai',
+            phone: '0900000000',
+            isPrimary: true,
+            createdAt: '2026-11-14T08:00:00.000Z',
+            updatedAt: '2026-11-14T08:00:00.000Z',
+          },
+        ],
+      },
+    }),
+  );
+  for (const path of ['/app', '/app/alerts', `/app/alerts/${INCIDENT.id}`]) {
+    await page.goto(path);
+    const call = page.getByRole('main').getByRole('link', { name: 'Gọi Anh Hai' }).first();
+    await expect(call).toHaveAttribute('href', 'tel:0900000000');
+    const nav = (await page.locator('.shell__bottomnav').boundingBox())!;
+    const box = (await call.boundingBox())!;
+    expect(box.y + box.height, path).toBeLessThanOrEqual(nav.y);
+    const iconTops = await page
+      .locator('.shell__bottomnav .shell__nav-icon')
+      .evaluateAll((icons) => icons.map((icon) => Math.round(icon.getBoundingClientRect().top)));
+    expect(new Set(iconTops).size, `${path}: biểu tượng thanh dưới thẳng hàng`).toBe(1);
+  }
+});
+}

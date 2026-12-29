@@ -3,40 +3,10 @@
    Màn đọc trên web + bản in A4 1 trang. Không dùng thư viện PDF.
    ============================================================ */
 
-.report-page {
-  max-width: 60rem;
-}
-
-/* PageHeader mặc định flex row; breadcrumb là hàng riêng, H1 + action cùng
-   hàng để H1 thẳng trái với nội dung thay vì bị đẩy vào giữa. */
-.report-page .page-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-}
-
-.report-page .page-header > .report-back {
-  grid-column: 1 / -1;
-  justify-self: start;
-}
-
-.report-page .page-header__main {
-  grid-column: 1;
-  grid-row: 2;
-  min-width: 0;
-}
-
-.report-page .page-header__actions {
-  grid-column: 2;
-  grid-row: 2;
-  margin-top: 0;
-  justify-self: end;
-  flex: none;
-}
-
-.report-back {
-  align-self: flex-start;
+@media print {
+  .report-range {
+    display: none;
+  }
 }
 
 .report-actions {
@@ -51,10 +21,12 @@
   gap: var(--space-5);
   width: 100%;
   max-width: 210mm;
+  margin-inline: auto;
   padding: var(--space-5);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-m);
-  background: var(--bg-surface);
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-card);
   color: var(--text-primary);
   min-width: 0;
 }
@@ -94,7 +66,7 @@
 
 .report-sheet__subject {
   margin: 0.15rem 0 0;
-  font-size: var(--text-2xl);
+  font-size: var(--text-xl);
   line-height: var(--leading-title);
   overflow-wrap: anywhere;
 }
@@ -177,7 +149,7 @@
 }
 .report-metric dd {
   margin: 0.1rem 0 0;
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -333,8 +305,7 @@
   }
 
   .report-back,
-  .report-actions,
-  .report-no-print {
+  .report-actions {
     display: none !important;
   }
 

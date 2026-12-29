@@ -123,7 +123,21 @@ export class DevicesService {
    */
   async issueClaimCode(user: UserSummary, deviceId: string): Promise<NewClaimCodeResult> {
     this.access.requireAdmin(user);
+    return this.createClaimCode(deviceId, { actorUserId: user.id, actorKind: 'user' });
+  }
 
+  /**
+   * Vòng đeo vừa có mạng tự xin mã ghép bằng khóa của chính nó, rồi đưa mã cho trình duyệt
+   * qua Bluetooth. Người dùng không phải gõ mã và quản trị không phải cấp tay.
+   */
+  issueClaimCodeForDevice(device: DeviceRow): Promise<NewClaimCodeResult> {
+    return this.createClaimCode(device.id, { actorUserId: null, actorKind: 'device' });
+  }
+
+  private createClaimCode(
+    deviceId: string,
+    actor: { actorUserId: string | null; actorKind: 'user' | 'device' },
+  ): Promise<NewClaimCodeResult> {
     return this.db.transaction(async (tx) => {
       const rows = await tx
         .select()
@@ -157,8 +171,7 @@ export class DevicesService {
         .where(eq(devices.id, device.id));
       await this.audit.record(
         {
-          actorUserId: user.id,
-          actorKind: 'user',
+          ...actor,
           action: 'device.claim_code_issued',
           targetType: 'device',
           targetId: device.id,
@@ -196,7 +209,7 @@ export class DevicesService {
   async claimDevice(user: UserSummary, subjectId: string, claimCode: string): Promise<ClaimResult> {
     const access = await this.access.requireSubject(user.id, subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới có thể gắn thiết bị.');
+      throw AppError.forbidden('Chỉ người quản lý mới có thể gắn thiết bị.');
     }
 
     const claimCodeHash = sha256(claimCode);
@@ -314,7 +327,7 @@ export class DevicesService {
 
     const access = await this.access.requireSubject(user.id, assignment.subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ của thiết bị mới có thể tháo gán.');
+      throw AppError.forbidden('Chỉ người quản lý của thiết bị mới có thể tháo gán.');
     }
 
     const endedAt = new Date();

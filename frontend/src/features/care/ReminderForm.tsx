@@ -2,21 +2,25 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ZodError, ZodIssue } from 'zod';
 import {
   MAX_REMINDER_TIMES,
+  automaticOverdueMinutes,
   createReminderSchema,
   type CreateReminderInput,
   type ReminderKind,
-  type ReminderSummary,
 } from '@heart-iot/contracts/reminders';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/Field';
-import { todayInTimeZone } from '../../lib/format';
+import { formatDayKey, todayInTimeZone } from '../../lib/format';
 import {
   REMINDER_KIND_OPTIONS,
   REMINDER_NOTE_MAX_LENGTH,
   REMINDER_TITLE_MAX_LENGTH,
   WEEKDAY_OPTIONS,
 } from './labels';
+import { formatMinutes } from './timing';
+
+/** Lựa chọn sẵn; giá trị khác (đặt qua API) vẫn được giữ khi sửa. */
+const OVERDUE_CHOICES = [15, 30, 60, 120, 240];
 
 export interface ReminderFormErrors {
   fields: Record<string, string>;
@@ -25,24 +29,22 @@ export interface ReminderFormErrors {
 
 export const EMPTY_REMINDER_FORM_ERRORS: ReminderFormErrors = { fields: {}, general: [] };
 
-export type ReminderFormInitial = Pick<
-  ReminderSummary,
-  'kind' | 'title' | 'times' | 'weekdays' | 'startsOn' | 'active'
-> & { id?: string; note?: string | null; endsOn?: string | null };
-
 interface ReminderFormProps {
   mode: 'create' | 'edit';
   subjectTimezone: string;
-  initial?: ReminderFormInitial;
-  pending: boolean;
-  /** Nhãn nút gửi tùy chọn (dùng lại form cho nháp trợ lý FR-21). */
+  initial?: CreateReminderInput & { id?: string };
   submitLabel?: string;
+  pending: boolean;
   /** Lỗi 422 từ API — gắn theo trường khi đường dẫn khớp. */
   serverErrors?: ReminderFormErrors | null;
   onSubmit: (input: CreateReminderInput) => void;
   onCancel: () => void;
   onEdit?: () => void;
+  /** Mẫu chọn nhanh: điền sẵn, người dùng vẫn xem lại rồi mới lưu. */
+  preset?: ReminderPreset;
 }
+
+export type ReminderPreset = Pick<CreateReminderInput, 'kind' | 'title' | 'times'>;
 
 interface FormValues {
   kind: ReminderKind;
@@ -53,11 +55,14 @@ interface FormValues {
   startsOn: string;
   endsOn: string;
   active: boolean;
+  /** Null = tự động theo số lần trong ngày. */
+  overdueAfterMinutes: number | null;
 }
 
 function initialValues(
-  initial: ReminderFormInitial | undefined,
+  initial: (CreateReminderInput & { id?: string }) | undefined,
   timezone: string,
+  preset?: ReminderPreset,
 ): FormValues {
   if (initial) {
     return {
@@ -69,17 +74,19 @@ function initialValues(
       startsOn: initial.startsOn,
       endsOn: initial.endsOn ?? '',
       active: initial.active,
+      overdueAfterMinutes: initial.overdueAfterMinutes ?? null,
     };
   }
   return {
-    kind: 'medication',
-    title: '',
+    kind: preset?.kind ?? 'medication',
+    title: preset?.title ?? '',
     note: '',
-    times: ['08:00'],
+    times: preset ? [...preset.times] : ['08:00'],
     weekdays: [1, 2, 3, 4, 5, 6, 7],
     startsOn: todayInTimeZone(timezone),
     endsOn: '',
     active: true,
+    overdueAfterMinutes: null,
   };
 }
 
@@ -144,6 +151,38 @@ function mapZodErrors(error: ZodError, values: Record<string, unknown>): Reminde
   return { fields, general };
 }
 
+const two = (value: number) => String(value).padStart(2, '0');
+const HOURS = Array.from({ length: 24 }, (_, hour) => two(hour));
+const MINUTES = Array.from({ length: 12 }, (_, index) => two(index * 5));
+
+/**
+ * Giờ 24 tiếng bằng hai danh sách chọn. Ô giờ của trình duyệt đổi sang AM/PM theo ngôn ngữ
+ * của máy nên người dùng Việt dễ đặt nhầm sáng với tối.
+ */
+function ClockSelect({ id, name, value, invalid, onChange }: {
+  id: string;
+  name: string;
+  value: string;
+  invalid: boolean;
+  onChange: (value: string) => void;
+}) {
+  const [hour = '08', minute = '00'] = value.split(':');
+  // Phút lẻ đặt bằng trợ lý hoặc API vẫn được giữ khi sửa.
+  const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort();
+  const className = `field__input${invalid ? ' field__input--error' : ''}`;
+  return (
+    <span className="care-form__clock" role="group" aria-label={name}>
+      <select id={id} aria-label={`${name}, giờ`} className={className} value={hour} onChange={(event) => onChange(`${event.target.value}:${minute}`)}>
+        {HOURS.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
+      <span aria-hidden="true">:</span>
+      <select aria-label={`${name}, phút`} className={className} value={minute} onChange={(event) => onChange(`${hour}:${event.target.value}`)}>
+        {minutes.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
+    </span>
+  );
+}
+
 /**
  * Form tạo/sửa lịch nhắc tại chỗ.
  * - Chỉ chủ hồ sơ thấy form (quyết định ở trang).
@@ -156,17 +195,19 @@ export function ReminderForm({
   subjectTimezone,
   initial,
   pending,
-  submitLabel,
   serverErrors,
   onSubmit,
   onCancel,
   onEdit,
+  submitLabel,
+  preset,
 }: ReminderFormProps) {
   const [values, setValues] = useState<FormValues>(() =>
-    initialValues(initial, subjectTimezone),
+    initialValues(initial, subjectTimezone, preset),
   );
   const [errors, setErrors] = useState<ReminderFormErrors>(EMPTY_REMINDER_FORM_ERRORS);
   const titleRef = useRef<HTMLInputElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     titleRef.current?.focus();
@@ -191,7 +232,8 @@ export function ReminderForm({
 
   const addTime = (): void => {
     if (values.times.length >= MAX_REMINDER_TIMES) return;
-    update({ times: [...values.times, '08:00'] });
+    const next = ['08:00', '12:00', '20:00', '16:00', '10:00', '14:00', '18:00', '22:00'].find((time) => !values.times.includes(time));
+    update({ times: [...values.times, next ?? '06:00'] });
   };
 
   const removeTime = (index: number): void => {
@@ -223,6 +265,7 @@ export function ReminderForm({
       startsOn: values.startsOn,
       endsOn: values.endsOn.trim() === '' ? null : values.endsOn,
       active: values.active,
+      overdueAfterMinutes: values.overdueAfterMinutes,
     };
 
     const parsed = createReminderSchema.safeParse(input);
@@ -234,112 +277,79 @@ export function ReminderForm({
     onSubmit(parsed.data);
   };
 
+  const overdueChoices = [...new Set([...OVERDUE_CHOICES, values.overdueAfterMinutes ?? 15])].sort(
+    (a, b) => a - b,
+  );
+  const automatic = automaticOverdueMinutes([...new Set(values.times.filter(Boolean))]);
+
   const prefix = mode === 'create' ? 'reminder-create' : `reminder-edit-${initial?.id ?? ''}`;
 
   return (
     <form className="care-form" onSubmit={handleSubmit} noValidate aria-label={
       mode === 'create' ? 'Tạo lịch nhắc' : 'Sửa lịch nhắc'
     }>
-      <div className="care-form__grid">
-        <div className="field">
-          <label className="field__label" htmlFor={`${prefix}-kind`}>
-            Loại
-          </label>
-          <select
-            id={`${prefix}-kind`}
-            className={`field__input${fieldError('kind') ? ' field__input--error' : ''}`}
-            value={values.kind}
-            onChange={(event) => update({ kind: event.target.value as ReminderKind })}
-          >
-            {REMINDER_KIND_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          {fieldError('kind') ? (
-            <p className="field__error" role="alert">
-              {fieldError('kind')}
-            </p>
-          ) : null}
-        </div>
-
+      <div className="field care-form__what">
         <TextField
           id={`${prefix}-title`}
           ref={titleRef}
-          label="Tiêu đề"
+          label="Nhắc việc gì?"
           required
-          hint="2–120 ký tự. Ví dụ: Uống thuốc huyết áp."
+          placeholder="Uống thuốc huyết áp"
           value={values.title}
           error={fieldError('title')}
           maxLength={REMINDER_TITLE_MAX_LENGTH}
           onChange={(event) => update({ title: event.target.value })}
         />
-      </div>
-
-      <div className="field">
-        <label className="field__label" htmlFor={`${prefix}-note`}>
-          Ghi chú
-        </label>
-        <p className="field__hint" id={`${prefix}-note-hint`}>
-          Tối đa {REMINDER_NOTE_MAX_LENGTH} ký tự. Không nhập liều hoặc chỉ định y khoa tại đây.
-        </p>
-        <textarea
-          id={`${prefix}-note`}
-          className={`field__input${fieldError('note') ? ' field__input--error' : ''}`}
-          aria-invalid={fieldError('note') ? true : undefined}
-          aria-describedby={`${prefix}-note-hint`}
-          rows={2}
-          value={values.note}
-          maxLength={REMINDER_NOTE_MAX_LENGTH}
-          onChange={(event) => update({ note: event.target.value })}
-        />
-        {fieldError('note') ? (
+        <div className="care-form__kinds" role="radiogroup" aria-label="Loại">
+          {REMINDER_KIND_OPTIONS.map((option) => (
+            <label key={option.value} className="care-form__weekday">
+              <input
+                type="radio"
+                name={`${prefix}-kind`}
+                checked={values.kind === option.value}
+                onChange={() => update({ kind: option.value })}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
+        {fieldError('kind') ? (
           <p className="field__error" role="alert">
-            {fieldError('note')}
+            {fieldError('kind')}
           </p>
         ) : null}
       </div>
 
-      <fieldset className="care-form__group">
-        <legend className="field__label">Giờ nhắc</legend>
-        <p className="field__hint">
-          Theo giờ của hồ sơ ({subjectTimezone}); 1–{MAX_REMINDER_TIMES} giờ, tự sắp tăng dần.
-        </p>
+      <fieldset className="care-form__group care-form__when">
+        <legend className="field__label">Lúc mấy giờ?</legend>
         <ul className="care-form__times">
           {values.times.map((time, index) => (
             <li key={index} className="care-form__time-row">
-              <label className="visually-hidden" htmlFor={`${prefix}-time-${index}`}>
-                Giờ nhắc {index + 1}
-              </label>
-              <input
+              <ClockSelect
                 id={`${prefix}-time-${index}`}
-                type="time"
-                className={`field__input care-form__time${fieldError('times') ? ' field__input--error' : ''}`}
+                name={`Giờ nhắc ${index + 1}`}
                 value={time}
-                required
-                onChange={(event) => setTime(index, event.target.value)}
+                invalid={Boolean(fieldError('times'))}
+                onChange={(value) => setTime(index, value)}
               />
-              <Button
-                variant="subtle"
-                size="sm"
-                onClick={() => removeTime(index)}
-                disabled={values.times.length <= 1}
-                aria-label={`Xoá giờ nhắc ${index + 1}`}
-              >
-                Xoá giờ
-              </Button>
+              {values.times.length > 1 ? (
+                <Button
+                  variant="subtle"
+                  size="sm"
+                  onClick={() => removeTime(index)}
+                  aria-label={`Xóa giờ nhắc ${index + 1}`}
+                >
+                  Xóa
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={addTime}
-          disabled={values.times.length >= MAX_REMINDER_TIMES}
-        >
-          Thêm giờ
-        </Button>
+        {values.times.length < MAX_REMINDER_TIMES ? (
+          <Button variant="secondary" size="sm" onClick={addTime}>
+            + Thêm giờ
+          </Button>
+        ) : null}
         {fieldError('times') ? (
           <p className="field__error" role="alert">
             {fieldError('times')}
@@ -347,8 +357,8 @@ export function ReminderForm({
         ) : null}
       </fieldset>
 
-      <fieldset className="care-form__group">
-        <legend className="field__label">Ngày trong tuần</legend>
+      <fieldset className="care-form__group care-form__days">
+        <legend className="field__label">Những ngày nào?</legend>
         <div className="care-form__weekdays">
           {WEEKDAY_OPTIONS.map((option) => (
             <label key={option.value} className="care-form__weekday">
@@ -368,36 +378,90 @@ export function ReminderForm({
         ) : null}
       </fieldset>
 
-      <div className="care-form__grid">
-        <TextField
-          id={`${prefix}-starts-on`}
-          label="Từ ngày"
-          required
-          hint="Ngày bắt đầu nhắc, theo ngày địa phương của hồ sơ."
-          type="date"
-          value={values.startsOn}
-          error={fieldError('startsOn')}
-          onChange={(event) => update({ startsOn: event.target.value })}
-        />
-        <TextField
-          id={`${prefix}-ends-on`}
-          label="Đến ngày (tuỳ chọn)"
-          hint="Để trống nếu nhắc không có ngày kết thúc."
-          type="date"
-          value={values.endsOn}
-          error={fieldError('endsOn')}
-          onChange={(event) => update({ endsOn: event.target.value })}
-        />
-      </div>
+      <details
+        className="care-form__more"
+        open={moreOpen || Boolean(fieldError('note') || fieldError('startsOn') || fieldError('endsOn'))}
+        onToggle={(event) => setMoreOpen(event.currentTarget.open)}
+      >
+        <summary>Thêm tùy chọn</summary>
+        <div className="care-form__more-body">
+          <div className="care-form__grid">
+            <TextField
+              id={`${prefix}-starts-on`}
+              label="Từ ngày"
+              required
+              type="date"
+              value={values.startsOn}
+              error={fieldError('startsOn')}
+              hint={formatDayKey(values.startsOn)}
+              onChange={(event) => update({ startsOn: event.target.value })}
+            />
+            <TextField
+              id={`${prefix}-ends-on`}
+              label="Đến ngày"
+              type="date"
+              value={values.endsOn}
+              error={fieldError('endsOn')}
+              hint={values.endsOn ? formatDayKey(values.endsOn) : 'Trống là nhắc mãi'}
+              onChange={(event) => update({ endsOn: event.target.value })}
+            />
+          </div>
 
-      <label className="care-form__check">
-        <input
-          type="checkbox"
-          checked={values.active}
-          onChange={(event) => update({ active: event.target.checked })}
-        />
-        <span>Đang bật lịch nhắc này</span>
-      </label>
+          <div className="field">
+            <label className="field__label" htmlFor={`${prefix}-overdue`}>
+              Báo quá giờ
+            </label>
+            <select
+              id={`${prefix}-overdue`}
+              className="field__input"
+              value={values.overdueAfterMinutes ?? ''}
+              onChange={(event) =>
+                update({
+                  overdueAfterMinutes: event.target.value === '' ? null : Number(event.target.value),
+                })
+              }
+            >
+              <option value="">Tự động (sau {formatMinutes(automatic)})</option>
+              {overdueChoices.map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  Sau {formatMinutes(minutes)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <label className="field__label" htmlFor={`${prefix}-note`}>
+              Ghi chú
+            </label>
+            <textarea
+              id={`${prefix}-note`}
+              className={`field__input${fieldError('note') ? ' field__input--error' : ''}`}
+              aria-invalid={fieldError('note') ? true : undefined}
+              rows={2}
+              value={values.note}
+              maxLength={REMINDER_NOTE_MAX_LENGTH}
+              onChange={(event) => update({ note: event.target.value })}
+            />
+            {fieldError('note') ? (
+              <p className="field__error" role="alert">
+                {fieldError('note')}
+              </p>
+            ) : null}
+          </div>
+
+          {mode === 'edit' ? (
+            <label className="care-form__check">
+              <input
+                type="checkbox"
+                checked={values.active}
+                onChange={(event) => update({ active: event.target.checked })}
+              />
+              <span>Đang bật lịch nhắc này</span>
+            </label>
+          ) : null}
+        </div>
+      </details>
 
       {errors.general.length > 0 || serverErrors?.general.length ? (
         <Alert tone="error" title="Chưa lưu được lịch nhắc">
@@ -413,12 +477,10 @@ export function ReminderForm({
 
       <div className="care-form__actions">
         <Button type="submit" disabled={pending}>
-          {pending
-            ? 'Đang lưu…'
-            : (submitLabel ?? (mode === 'create' ? 'Lưu lịch nhắc' : 'Lưu thay đổi'))}
+          {pending ? 'Đang lưu…' : submitLabel ?? (mode === 'create' ? 'Lưu lịch nhắc' : 'Lưu thay đổi')}
         </Button>
         <Button variant="subtle" onClick={onCancel} disabled={pending}>
-          Huỷ
+          Hủy
         </Button>
       </div>
     </form>

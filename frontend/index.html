@@ -5,25 +5,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#E6E4DE" />
-    <link rel="icon" href="data:," />
     <meta
       name="description"
-      content="Theo dõi sức khỏe người thân: xem dữ liệu thiết bị, xử lý cảnh báo và hỏi trợ lý AI. Dữ liệu mô phỏng · chỉ cập nhật khi ứng dụng đang mở · không tự gọi cấp cứu và không thay thế cấp cứu."
+      content="Theo dõi sức khỏe người thân: xem dữ liệu thiết bị, xử lý cảnh báo và hỏi trợ lý AI."
     />
     <title>Theo dõi sức khỏe</title>
     <script>
-      // Tải ảnh hero trước React, chỉ khi mở trang chủ; giữ srcset/sizes khớp LandingPage.
+      // Tải ảnh trang chủ trước React; giữ srcset/sizes khớp PublicProductVisual.
       if (location.pathname === '/') {
-        const heroPreload = document.createElement('link');
-        heroPreload.rel = 'preload';
-        heroPreload.as = 'image';
-        heroPreload.href = '/images/home/overview.webp';
-        heroPreload.imageSrcset = '/images/home/overview-650.webp 650w, /images/home/overview.webp 1100w';
-        heroPreload.imageSizes = '(max-width: 899px) 88vw, 46vw';
-        heroPreload.fetchPriority = 'high';
-        document.head.appendChild(heroPreload);
+        const preload = document.createElement('link');
+        preload.rel = 'preload';
+        preload.as = 'image';
+        preload.href = '/images/home/today.webp';
+        preload.imageSrcset = '/images/home/today-650.webp 650w, /images/home/today.webp 1100w';
+        preload.imageSizes = '(max-width: 899px) 88vw, 46vw';
+        preload.fetchPriority = 'high';
+        document.head.appendChild(preload);
       }
     </script>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!--
       Khung tĩnh + CSS tối thiểu: trên mạng chậm, người dùng thấy khung và trạng thái
       tải ngay khi HTML tới thay vì màn hình trắng chờ JS.
@@ -39,13 +41,10 @@
         margin: 0;
         color: #151513;
         background-color: #e6e4de;
-        background-image: radial-gradient(rgb(0 0 0 / 0.07) 1px, transparent 1.2px);
-        background-size: 14px 14px;
         font-family: 'Segoe UI', system-ui, sans-serif;
         line-height: 1.55;
       }
       .boot {
-        font-family: 'Segoe UI', system-ui, sans-serif;
         max-width: 70rem;
         margin: 0 auto;
         padding: 2rem 1rem;
@@ -55,11 +54,8 @@
       }
       .boot__brand {
         margin: 0;
-        font-family: ui-monospace, Consolas, monospace;
-        font-size: 0.8125rem;
+        font-size: 1rem;
         font-weight: 700;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
         color: #151513;
       }
       .boot__title {
@@ -76,8 +72,8 @@
       .boot__skeleton span {
         display: block;
         height: 0.875rem;
-        border-radius: 4px;
-        background: repeating-linear-gradient(90deg, #d6d1c7 0 3px, transparent 3px 5px);
+        border-radius: 6px;
+        background: #d6d1c7;
       }
       .boot__skeleton span:nth-child(1) {
         width: min(100%, 18rem);
@@ -89,12 +85,6 @@
       .boot__skeleton span:nth-child(3) {
         width: min(100%, 22rem);
       }
-      .boot__note {
-        margin: 0.75rem 0 0;
-        max-width: 38rem;
-        font-size: 0.875rem;
-        color: #4f4d47;
-      }
     </style>
   </head>
   <body>
@@ -105,9 +95,6 @@
         <div class="boot__skeleton" aria-hidden="true">
           <span></span><span></span><span></span>
         </div>
-        <p class="boot__note">
-          Dữ liệu mô phỏng · cảnh báo chỉ cập nhật khi ứng dụng đang mở · không thay thế cấp cứu.
-        </p>
       </div>
     </div>
     <noscript>

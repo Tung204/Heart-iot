@@ -92,6 +92,18 @@ async function mockApi(page: Page) {
       const offset = cursor ? Number(/^offset-(\d+)$/.exec(cursor)?.[1] ?? 0) : 0;
       return route.fulfill({ json: measurementsPage(offset) });
     }
+    if (path.endsWith('/measurements/series')) {
+      return route.fulfill({
+        json: {
+          bucketSeconds: 240,
+          points: [],
+          coverage: measurementsPage(0).coverage,
+          gaps: [],
+          excludedUnsyncedCount: 0,
+          source: 'synthetic',
+        },
+      });
+    }
     if (path.endsWith('/events')) {
       return route.fulfill({ contentType: 'text/event-stream', body: ': ping\n\n' });
     }
@@ -108,14 +120,16 @@ test('lịch sử giữ nguyên trang đã tải sau 60 giây, không refetch', 
   await page.clock.install();
   const counters = await mockApi(page);
   await page.goto('/app/history');
+  // Bảng số thô thu gọn sẵn để trang không dài; người cần thì mở.
+  await page.getByText(/^Từng lần đo/).click();
 
   const table = page.getByRole('table');
-  await expect(table).toContainText('Đang hiển thị 10/500 dòng');
+  await expect(table).toContainText(`Đang hiện 10/${TOTAL_POINTS} lần đo`);
   await expect(table.locator('tbody tr')).toHaveCount(10);
 
   // v4: một nút duy nhất mở thêm 50 dòng đã tải (10 → 60), không gọi máy chủ.
   await page.getByRole('button', { name: 'Hiện thêm 50 dòng' }).click();
-  await expect(table).toContainText('Đang hiển thị 60/500 dòng');
+  await expect(table).toContainText(`Đang hiện 60/${TOTAL_POINTS} lần đo`);
   await expect(table.locator('tbody tr')).toHaveCount(60);
 
   const callsBefore = counters.measurements;
@@ -141,7 +155,7 @@ test('lịch sử giữ nguyên trang đã tải sau 60 giây, không refetch', 
   await page.clock.fastForward(61_000);
 
   // Không có request mới (cùng from/to) và danh sách đã tải vẫn còn nguyên.
-  await expect(table).toContainText('Đang hiển thị 60/500 dòng');
+  await expect(table).toContainText(`Đang hiện 60/${TOTAL_POINTS} lần đo`);
   await expect(table.locator('tbody tr')).toHaveCount(60);
   expect(counters.measurements).toBe(callsBefore);
   expect(counters.urls).toEqual(urlsBefore);
@@ -150,37 +164,37 @@ test('lịch sử giữ nguyên trang đã tải sau 60 giây, không refetch', 
 test('một nút Hiện thêm 50 dòng mỗi bước, dừng ở trần 400 dòng và chỉ dẫn CSV', async ({ page }) => {
   await mockApi(page);
   await page.goto('/app/history');
+  // Bảng số thô thu gọn sẵn để trang không dài; người cần thì mở.
+  await page.getByText(/^Từng lần đo/).click();
 
   const table = page.getByRole('table');
-  await expect(table).toContainText('Đang hiển thị 10/500 dòng');
+  await expect(table).toContainText(`Đang hiện 10/${TOTAL_POINTS} lần đo`);
   await expect(table.locator('tbody tr')).toHaveCount(10);
 
   // v4 chỉ còn một nút “Hiện thêm N dòng”; không có “Hiện tất cả”/“Hiện tới 400 dòng”.
   const more = page.getByRole('button', { name: 'Hiện thêm 50 dòng' });
   await expect(more).toBeVisible();
   await expect(page.getByRole('button', { name: /Hiện tất cả|Hiện tới/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Tải thêm từ máy chủ/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Hiện thêm', exact: true })).toHaveCount(0);
 
   await more.click();
-  await expect(table).toContainText('Đang hiển thị 60/500 dòng');
+  await expect(table).toContainText(`Đang hiện 60/${TOTAL_POINTS} lần đo`);
   await expect(table.locator('tbody tr')).toHaveCount(60);
 
   // 8 bước 50 dòng: 10 → 60 → … → 400 (trần v4), không render thêm dòng nào.
   for (let step = 0; step < 7; step += 1) {
     await page.getByRole('button', { name: /Hiện thêm \d+ dòng/ }).click();
   }
-  await expect(table).toContainText('Đang hiển thị 400/500 dòng');
+  await expect(table).toContainText(`Đang hiện 400/${TOTAL_POINTS} lần đo`);
   await expect(table.locator('tbody tr')).toHaveCount(400);
   await expect(page.getByRole('button', { name: /Hiện thêm/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Tải thêm từ máy chủ/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Hiện thêm', exact: true })).toHaveCount(0);
 
-  const hint = page.getByText(/Đã hiện tối đa 400\/500 dòng/);
+  const hint = page.getByText(/Bảng hiện tối đa 400 lần đo gần nhất/);
   await expect(hint).toBeVisible();
-  await expect(hint).toContainText(
-    'Dùng nút “Tải CSV” ở trên để xem toàn bộ 500 dòng đã tải.',
-  );
-  const csv = page.getByRole('link', { name: 'Tải CSV' });
-  await expect(csv).toHaveAttribute('href', /\/export\.csv/);
+  await expect(hint).toContainText(`${TOTAL_POINTS} lần đo`);
+  const csv = page.getByRole('link', { name: 'Tải Excel' });
+  await expect(csv).toHaveAttribute('href', /\/export\.xlsx/);
   await expect(csv).toHaveAttribute('download', '');
 
   // Một biến thể danh sách (bảng desktop) + trần 400 dòng ⇒ DOM không phình như trước.
@@ -197,10 +211,11 @@ test.describe('màn hình hẹp', () => {
   test('chỉ render danh sách thẻ, không render bảng', async ({ page }) => {
     await mockApi(page);
     await page.goto('/app/history');
+    await page.getByText(/^Từng lần đo/).click();
 
     await expect(
       page.getByRole('list', { name: 'Dữ liệu đo trong khoảng đã chọn' }),
     ).toBeVisible();
-    await expect(page.locator('table.data-table')).toHaveCount(0);
+    await expect(page.getByRole('table')).toHaveCount(0);
   });
 });

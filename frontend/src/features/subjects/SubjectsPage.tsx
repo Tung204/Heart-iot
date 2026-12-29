@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
 import type { ZodIssue } from 'zod';
 import {
   archiveSubjectSchema,
@@ -15,6 +14,8 @@ import {
 } from '@heart-iot/contracts/subjects';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
+import { Dialog } from '../../components/Dialog';
+import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { TextField } from '../../components/Field';
 import { PageHeader } from '../../components/PageHeader';
@@ -30,7 +31,8 @@ import {
   updateSubject,
 } from './api';
 import { setActiveSubjectId, useActiveSubject } from './selection';
-import { SubjectContextLine } from './SubjectSwitcher';
+import { PersonLinks } from './PersonLinks';
+import { PersonOverview } from './PersonOverview';
 import { SubjectForm } from './SubjectForm';
 import { useSubjects } from './useSubjects';
 import '../../styles/people.css';
@@ -65,8 +67,6 @@ function shareSummary(
             : `xem số đo ${permissions.historyDays} ngày`,
         ];
   parts.push(permissions.canReceiveAlerts ? 'nhận cảnh báo' : 'không nhận cảnh báo');
-  if (role !== 'owner' && permissions.canAcknowledge) parts.push('xác nhận hỗ trợ');
-  if (role !== 'owner' && permissions.canResolve) parts.push('đóng cảnh báo');
   return parts;
 }
 
@@ -85,7 +85,7 @@ function DangerConsequences({ mode }: { mode: DangerMode }) {
     return (
       <ul className="people-danger__list">
         <li>Hồ sơ biến khỏi danh sách, tổng quan và cảnh báo của bạn và người thân.</li>
-        <li>Mọi liên kết chia sẻ đang hiệu lực bị thu hồi ngay; stream đang mở sẽ đóng.</li>
+        <li>Mọi người không xem được nữa ngay lập tức.</li>
         <li>
           Số đo, cảnh báo và bản xuất <strong>không bị xóa</strong> — phiên bản hiện tại chưa có
           quy trình xóa và không có hoàn tác trên giao diện.
@@ -313,10 +313,9 @@ export function SubjectsPage() {
     return (
       <div className="stack people-page">
         <PageHeader
-          title="Người thân"
-          context={<SubjectContextLine scope="collection" />}
+          title="Gia đình"
         />
-        <PageLoader label="Đang tải danh sách hồ sơ…" />
+        <PageLoader label="Đang tải…" />
       </div>
     );
   }
@@ -325,12 +324,11 @@ export function SubjectsPage() {
     return (
       <div className="stack people-page">
         <PageHeader
-          title="Người thân"
-          context={<SubjectContextLine scope="collection" />}
+          title="Gia đình"
         />
         <ErrorState
           headingLevel={2}
-          title="Không tải được danh sách hồ sơ"
+          title="Không tải được danh sách người thân"
           message="Kiểm tra kết nối với máy chủ và thử lại."
           onRetry={() => void subjects.refetch()}
         />
@@ -343,37 +341,14 @@ export function SubjectsPage() {
   return (
     <div className="stack people-page">
       <PageHeader
-        title="Người thân"
-        context={<SubjectContextLine scope="collection" />}
+        title="Gia đình"
         actions={
-          <div className="people-header__actions">
-            <Button
-              variant="primary"
-              onClick={() => setCreateOpen((value) => !value)}
-              aria-expanded={createOpen}
-              aria-controls="subject-create-form"
-            >
-              {createOpen ? 'Đóng' : 'Thêm người'}
-            </Button>
-            <Link className="people-textlink" to="/app/tasks">
-              Công việc bảo trì
-            </Link>
-            <Link className="people-textlink" to="/app/care">
-              Nhắc chăm sóc
-            </Link>
-          </div>
+          <Button onClick={() => setCreateOpen(true)}>Thêm người</Button>
         }
       />
 
       {createOpen ? (
-        <section
-          id="subject-create-form"
-          className="people-surface"
-          aria-labelledby="subject-create-heading"
-        >
-          <h2 id="subject-create-heading" className="people-surface__title">
-            Thêm người
-          </h2>
+        <Dialog id="subject-create-form" title="Thêm người" onClose={() => setCreateOpen(false)}>
           {formError ? <Alert tone="error">{formError}</Alert> : null}
           <SubjectForm
             mode="create"
@@ -381,14 +356,15 @@ export function SubjectsPage() {
             onCancel={() => setCreateOpen(false)}
             onSubmit={(values) => create.mutate(values)}
           />
-        </section>
+        </Dialog>
       ) : null}
 
       {items.length === 0 ? (
-        <p className="people-empty">
-          Chưa có hồ sơ nào. Dùng <strong>Thêm người</strong> để tạo hồ sơ đầu tiên. Người nhận
-          lời mời cần đăng ký đúng email và mở đầy đủ liên kết trong lời mời.
-        </p>
+        <EmptyState
+          art="user"
+          title="Chưa có ai"
+          description="Bấm “Thêm người” ở góc trên, hoặc mở đường dẫn trong lời mời bạn nhận được."
+        />
       ) : (
         <section aria-labelledby="subject-list-heading" className="people-list-block">
           <h2 id="subject-list-heading" className="visually-hidden">
@@ -416,45 +392,21 @@ export function SubjectsPage() {
               const reasonId = `subject-danger-reason-${item.id}`;
               const confirmId = `subject-danger-confirm-${item.id}`;
               return (
-                <li key={item.id} className="people-row">
-                  <div className="people-row__identity">
-                    <p className="people-row__name">{item.displayName}</p>
-                    <p className="people-row__meta">
-                      <span>{item.role === 'caregiver' ? 'Người thân xem hộ' : 'Chủ hồ sơ'}</span>
-                      {shareSummary(item.role, item.permissions).map((part) => (
-                        <Fragment key={part}>
-                          <span aria-hidden="true">·</span>
-                          <span>{part}</span>
-                        </Fragment>
-                      ))}
-                    </p>
+                <li key={item.id} className="panel person">
+                  <div className="person__head">
+                    <span className="person__avatar" aria-hidden="true" />
+                    <div>
+                      <h3 className="person__name">{item.displayName}</h3>
+                      <p className="person__role">
+                        {[isOwner ? 'Bạn quản lý' : 'Bạn xem cùng', ...shareSummary(item.role, item.permissions)].join(' · ')}
+                      </p>
+                    </div>
                   </div>
+                  {items.length > 1 ? <PersonLinks subject={item} /> : null}
                   <div className="people-row__actions">
-                    <Link
-                      className="people-row__action"
-                      to="/app/overview"
-                      onClick={() => setActiveSubjectId(item.id)}
-                    >
-                      Xem sức khỏe
-                    </Link>
-                    <Link
-                      className="people-row__action"
-                      to="/app/devices"
-                      onClick={() => setActiveSubjectId(item.id)}
-                    >
-                      Thiết bị
-                    </Link>
-                    {isOwner ? (
-                      <Link
-                        className="people-row__action"
-                        to={`/app/subjects/${item.id}/share`}
-                      >
-                        Chia sẻ và liên hệ
-                      </Link>
-                    ) : null}
                     {isOwner && editingId !== item.id ? (
                       <details className="people-row__manage">
-                        <summary className="people-row__manage-summary">Quản lý hồ sơ</summary>
+                        <summary className="people-row__manage-summary">Sửa hoặc xóa hồ sơ</summary>
                         <div className="people-row__manage-body">
                           <Button
                             variant="secondary"
@@ -637,6 +589,7 @@ export function SubjectsPage() {
               );
             })}
           </ul>
+          {items.length === 1 ? <PersonOverview subject={items[0]!} /> : null}
         </section>
       )}
     </div>

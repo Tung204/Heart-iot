@@ -200,13 +200,13 @@ describe('LoginPage', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/app'));
   });
 
-  it('giữ khung tối giản: một câu dẫn và đúng một dòng dữ liệu mô phỏng', async () => {
+  it('giữ khung tối giản: một câu dẫn và không gắn nhãn dữ liệu ở trang chưa có số đo', async () => {
     renderApp('/login', () => me401Response());
 
     expect(
       await screen.findByText('Xem tình hình người thân và cảnh báo.'),
     ).toBeInTheDocument();
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
+    expect(screen.queryByText(/mô phỏng|cấp cứu/)).toBeNull();
     expect(document.querySelectorAll('h1')).toHaveLength(1);
   });
 
@@ -216,16 +216,34 @@ describe('LoginPage', () => {
     await screen.findByLabelText(/^Email/);
 
     expect(screen.queryByText('Tài khoản trải nghiệm')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Chủ hồ sơ' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Người quản lý' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Người thân' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Quản trị' })).toBeNull();
     expect(document.querySelector('details')).toBeNull();
 
     // Không có nút tự điền, và form công khai bắt đầu trống.
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Hiện mật khẩu',
+      'Đăng nhập',
+    ]);
     expect(screen.getByLabelText(/^Email/)).toHaveValue('');
     expect(screen.getByLabelText(/^Mật khẩu/)).toHaveValue('');
     expect(screen.queryByDisplayValue(/@demo\.heart-iot\.local/)).toBeNull();
     expect(document.body.textContent).not.toContain('demo-admin-2026');
+  });
+
+  it('nút Hiện cho xem mật khẩu đã gõ rồi che lại, không gửi form', async () => {
+    renderApp('/login', () => me401Response());
+    const user = userEvent.setup();
+    const input = await screen.findByLabelText(/^Mật khẩu/);
+    await user.type(input, 'mat-khau-thu');
+    expect(input).toHaveAttribute('type', 'password');
+
+    await user.click(screen.getByRole('button', { name: 'Hiện mật khẩu' }));
+    expect(input).toHaveAttribute('type', 'text');
+    expect(input).toHaveValue('mat-khau-thu');
+
+    await user.click(screen.getByRole('button', { name: 'Ẩn mật khẩu' }));
+    expect(input).toHaveAttribute('type', 'password');
   });
 });
