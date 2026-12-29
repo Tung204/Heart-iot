@@ -343,7 +343,7 @@ Các hạng mục dưới đây là **yêu cầu bổ sung của người dùng 
 | `FR-20` | Bản tin tóm tắt cuối ngày/cuối tuần tự động | Job nền tổng hợp theo lịch cấu hình từ aggregate đã kiểm `canViewMeasurements` + `canViewAi`, đẩy bản tin gọn vào hộp thông báo (có fallback theo mẫu, chống trùng theo kỳ) |
 | `FR-21` | Nhờ AI tạo lịch nhắc/công việc theo ý định người dùng | **Đã có một phần backend (21–22/11/2026):** `care_reminder.create` và `maintenance_task.create` draft → preview → confirm, owner-only, audit, hết hạn/hủy/digest sai bị chặn; nháp task không ghi `maintenance_tasks`, confirm kiểm thiết bị còn gắn hồ sơ; parser rule-based chỉ cho lịch nhắc, gồm ngày kết thúc dạng ngày/tháng(/năm); cập nhật 25/11/2026 có thời hạn “trong N ngày/tuần” và sửa thứ theo ISO. **Web lịch nhắc đã được duyệt và áp dụng vào màn chính (25/11/2026):** xem/sửa/xác nhận/hủy, khôi phục nháp còn hạn; confirm bắt buộc digest đã xem. **Planner nhiều lượt:** DEV preview dùng DeepSeek, 6/6 smoke thật. **Bổ sung theo yêu cầu 26/11/2026:** command tự tạo nhóm lịch cho lệnh rõ/đủ dữ kiện, receipt/retry và gỡ nhóm trong 15 phút; 8/8 phép kiểm provider thật, UI mới chờ duyệt. Luồng nháp cũ giữ confirm. **Còn thiếu:** UI nháp bảo trì, lịch theo điều kiện/ngoại lệ, nháp phiếu |
 | `FR-22` | Điểm chú ý chuẩn bị đi khám trên phiếu theo dõi | Bổ sung 3–5 điểm thay đổi số liệu/sự cố nổi bật kèm mốc ngày và khoảng thiếu vào phiếu PDF `FR-16`; có hậu kiểm cấm kết luận chẩn đoán |
-| `FR-23` | Hỏi đáp hướng dẫn chăm sóc có trích nguồn đã duyệt | Truy xuất có kiểm soát trên tập tài liệu chăm sóc chính thống đã duyệt trước khi sinh câu trả lời, bắt buộc trích nguồn và từ chối khi vượt ngoài phạm vi nguồn |
+| `FR-23` | Hỏi đáp hướng dẫn chăm sóc có trích nguồn đã duyệt | Truy xuất có kiểm soát trên tập tài liệu chăm sóc chính thống đã duyệt trước khi sinh câu trả lời, bắt buộc trích nguồn và từ chối khi vượt ngoài phạm vi nguồn — **đã có bản đầu 29/12/2026**, xem [báo cáo v24](../reports/qa/v24-huong-dan-cham-soc.md); chờ duyệt nội dung |
 
 ## 14. Đề xuất cải thiện hệ thống sau v8 (soạn 20/11/2026 — đang triển khai từng phần)
 
@@ -481,7 +481,7 @@ Thay đổi notification là **luật dùng chung**, không chỉ một màn hì
 | D4 | Mặc định quy tắc sinh hoạt | Khung giờ/ngưỡng bước/grace | Đề xuất 09:00–18:00, 50 bước, 30 phút; **tắt mặc định**, chủ hồ sơ sửa |
 | D5 | Retention/xóa | Chỉ ghi nhận; xóa mềm; xóa cứng + retention | Đã làm retention tùy chọn, mặc định tắt (một số lớp); **chưa chốt** xóa cứng/backup và luồng duyệt deletion-request trước dữ liệu thật |
 | D6 | MQTT | Hoàn thiện P0-2; hoặc HTTP-only | Đã có event/ACK thử nghiệm; **chưa chốt production** — cần xác thực thiết bị (P0-1), kiểm broker thật rồi chọn HTTP-only hoặc MQTT |
-| D7 | Nguồn cho `FR-23` | Bộ tài liệu nào, giấy phép, người duyệt | Chốt danh mục + giấy phép trước khi viết retrieval |
+| D7 | Nguồn cho `FR-23` | Bộ tài liệu nào, giấy phép, người duyệt | Chốt danh mục + giấy phép trước khi viết retrieval. **Tạm dùng (29/12/2026):** NHS, CDC, MedlinePlus, Hội Tim mạch Hoa Kỳ, Bệnh viện Bạch Mai, Bệnh viện Nguyễn Tri Phương; tóm ý bằng lời mình và dẫn liên kết, chưa có người duyệt |
 | D8 | Leo thang cho `suspected`? | Chỉ `open`; hoặc cả `suspected` | `open` và `unconfirmed` (sửa 27/12/2026), tính từ lúc máy chủ biết; `suspected` không leo thang vì người đeo còn đang trong thời gian tự hủy |
 | D9 | Xoá lịch nhắc | Xoá cứng (mất completion) hoặc lưu trữ mềm | Lưu trữ mềm (`archived_at`), xoá cứng chỉ trong luồng xoá dữ liệu V12 |
 

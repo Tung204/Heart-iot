@@ -24,11 +24,11 @@ Ngày thiết kế/triển khai: 26/11/2026. Người dùng đã giao triển kh
 | Reminders API/AI/manual | Dùng chung create/archive; update/complete/undo serialize bằng row lock và revision |
 | Scheduler/history/adherence/export | Archive/periods giữ quy tắc cũ, completion không bị xóa khi gỡ |
 | Frontend | Tab “Đặt lịch nhắc” của `/app/assistant`; chưa cấu hình AI thì dùng luồng nháp; retry giữ nguyên key/payload; đổi hồ sơ/quyền bỏ phản hồi muộn; history chỉ giữ việc chưa thực hiện |
-| Retention | Receipt chưa tự xóa theo tuổi để không phá idempotency; cascade theo tài khoản/hồ sơ. Raw hội thoại không lưu trong DB/audit; bản retry chỉ giữ ở sessionStorage của tab, phân vùng tài khoản/hồ sơ và xóa khi có kết quả/mất quyền |
+| Retention | Receipt chưa tự xóa theo tuổi để không phá idempotency; cascade theo tài khoản/hồ sơ. Từ v25 (29/12/2026) câu hỏi và câu trả lời lưu ở `assistant_conversations`/`assistant_messages` theo yêu cầu của người dùng, riêng từng tài khoản, tối đa 50 cuộc mỗi hồ sơ, xóa được; audit và receipt vẫn không chứa câu gốc. Tab chỉ giữ yêu cầu chưa rõ kết quả, xóa khi có kết quả/mất quyền |
 
 ## Khôi phục và dữ liệu
 
-Frontend ở `/app/assistant`, owner-only. Khi AI không phản hồi có nút “Đặt lịch theo mẫu câu”. Pending phải được lưu thành công vào sessionStorage trước POST; nếu lưu thất bại thì chưa gửi. Key lưu phân vùng theo user/subject/timezone. Khi mất phản hồi, UI giữ nguyên key/payload và khóa yêu cầu mới; tải lại chỉ GET receipt. Có kết quả thì storage chỉ giữ receiptKey, còn hội thoại tiếp nối giữ trong bộ nhớ. Vì vậy reload một proposal/clarification đã hoàn tất không khôi phục ngữ cảnh hội thoại; pending chưa rõ kết quả vẫn giữ đủ payload/history để retry đúng yêu cầu.
+Frontend ở `/app/assistant`, owner-only. Khi AI không phản hồi có nút “Đặt lịch theo mẫu câu”. Pending phải được lưu thành công vào sessionStorage trước POST; nếu lưu thất bại thì chưa gửi. Key lưu phân vùng theo user/subject/timezone. Khi mất phản hồi, UI giữ nguyên key/payload và khóa yêu cầu mới; tải lại chỉ GET receipt. Có kết quả thì storage bị xóa, cuộc trò chuyện đọc lại từ máy chủ; hội thoại tiếp nối giữ trong bộ nhớ. Vì vậy reload một proposal/clarification đã hoàn tất không khôi phục ngữ cảnh hội thoại; pending chưa rõ kết quả vẫn giữ đủ payload/history để retry đúng yêu cầu.
 
 Receipt lỗi/không khớp schema trong storage khóa composer, hướng người dùng kiểm lịch Chăm sóc và giữ nguyên dữ liệu cũ; chưa có UI reset riêng. Nút gỡ chưa tự khóa khi hết 15 phút, backend trả 409. Nếu mất phản hồi undo có thể bấm gỡ lại theo cùng key (idempotent), chưa có cơ chế recovery riêng cho undo.
 

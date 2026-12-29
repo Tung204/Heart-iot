@@ -2,6 +2,30 @@
 
 **Trạng thái 24/11/2026:** có thêm backend V10a (leo thang cảnh báo trong ứng dụng), nền tảng V10b (Web Push sau cờ), ingest MQTT sự kiện/ACK thử nghiệm, retention tùy chọn mặc định tắt, FR-21 backend cho nháp lịch nhắc và nháp việc bảo trì (parser chỉ cho lịch nhắc), quan sát job nền admin, tổng hợp outbox admin và OpenAPI cho quản trị, trợ lý, hồ sơ/số đo/phiếu đi khám/cảnh báo/thiết bị/chia sẻ chăm sóc/lịch nhắc/liên hệ khẩn cấp/bảo trì/cấu hình chính sách/thông báo/xác thực/studio/ingest telemetry/health/realtime; số API mới nhất **36 suite/331 test** ngày 24/11/2026, web **390 test** ngày 22/11/2026 và E2E **78/78** ngày 24/11/2026 (26 × Chromium/Firefox/WebKit, local + CI). Các lát cắt phần mềm v1–v7 đã có test tự động và kết quả chạy thật trên dữ liệu tổng hợp; **chưa** có kết quả cho firmware, độ chính xác té ngã, Web Push thật trên trình duyệt, MQTT thật/benchmark PostgreSQL, khả dụng người cao tuổi hoặc p95. Đã có smoke PostgreSQL 17 thật (local + CI) và CI GitHub pass ngày 24/11/2026. Ma trận T-01…T-15 dưới đây là thiết kế phép kiểm; chỉ dòng có bằng chứng trong bảng “Bằng chứng chạy” mới được coi là đã chạy một phần.
 
+## Bằng chứng ngày 29/12/2026 — rà từng màn hình, lịch sử trò chuyện (v25)
+
+API 688/688, web 541/541, E2E 108/108 trên ba trình duyệt. Chụp mọi trang với tài khoản có dữ liệu, tài khoản mới tinh và người xem cùng, ở 1400×800, 1024×768, 1920×1000 và 390×844. Lỗi tìm thấy và phần chưa kiểm nằm trong [báo cáo v25](../reports/qa/v25-ra-soat-man-hinh.md).
+
+## Bằng chứng ngày 29/12/2026 — hướng dẫn chăm sóc có nguồn (v24)
+
+API 678/678, web 523/523, E2E 99/99 trên ba trình duyệt. Nguồn, quyết định và phần chưa kiểm nằm trong [báo cáo v24](../reports/qa/v24-huong-dan-cham-soc.md).
+
+## Bằng chứng ngày 29/12/2026 — gọn các màn còn lại, đặt lịch tức thì (v23)
+
+API 630/630, web 516/516, E2E 96/96 trên ba trình duyệt. Phạm vi, quyết định và phần chưa kiểm nằm trong [báo cáo v23](../reports/qa/v23-gon-man-hinh.md).
+
+## Bằng chứng ngày 28/12/2026 — trợ lý một khung, ghép vòng đeo, gọn các màn (v22)
+
+Phạm vi, kết quả chạy, quyết định và phần chưa kiểm nằm trong [báo cáo v22](../reports/qa/v22-tro-ly-va-ghep-vong.md).
+
+## Bằng chứng ngày 28/12/2026 — trang công khai và nhãn mô phỏng (v21)
+
+API 573/573, web 489/489, E2E 96/96 trên ba trình duyệt. Lỗi, quyết định và phần chưa kiểm nằm trong [báo cáo v21](../reports/qa/v21-trang-cong-khai.md).
+
+## Bằng chứng ngày 28/12/2026 — mã khôi phục mật khẩu (v20)
+
+API 572/572, web 489/489, E2E 96/96 trên ba trình duyệt. Đối chiếu NIST, giới hạn và phần chưa kiểm nằm trong [báo cáo v20](../reports/qa/v20-ma-khoi-phuc.md).
+
 ## Bằng chứng ngày 28/12/2026 — giao diện v19
 
 API 560/560, web 476/476, E2E 93/93 trên ba trình duyệt. Phạm vi, số đo trước và sau, phần chưa kiểm nằm trong [báo cáo v19](../reports/qa/v19-giao-dien.md).

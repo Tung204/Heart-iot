@@ -75,7 +75,7 @@ Xem 22 màn ở 390 và 1366 px, thử thao tác trên trình duyệt thật v�
 
 Lỗi nhỏ đã sửa: viền xanh quanh trang khi đổi trang, nút quay lại luôn ở đầu trang, “xoá/huỷ” thống nhất thành “xóa/hủy” trong Lịch nhắc, bỏ khung “Báo trên máy này” khi không có gì để bấm.
 
-**Chưa làm:** “Quên mật khẩu” (cần dịch vụ gửi email).
+“Quên mật khẩu” làm sau ở [v20](v20-ma-khoi-phuc.md), không cần email.
 
 ## Trợ lý từ chối ngưng thuốc
 

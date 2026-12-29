@@ -11,7 +11,10 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 - **Đọc theo chữ Z:** tên trang bên trái, việc chính cùng hàng bên phải; nội dung chính ở giữa, việc phụ ở hàng dưới hoặc cột phải.
 - **Sáu cỡ chữ** trong `styles/tokens.css`: 13, 15, 17, 20, 28 và 48 px (nhân 1,25 khi bật chữ lớn). Không đặt cỡ chữ bằng số ở từng màn; riêng tiêu đề trang giới thiệu co theo bề rộng.
 - **Màu:** xanh lá là bấm được, xanh dương là số đo, đỏ chỉ cho cảnh báo, cam cho giờ nhắc.
-- **Khung dùng chung:** `.panel`, `.tiles`, `.columns`, `.segments`, `.more`, `.switch` trong `components/primitives.css`.
+- **Khung dùng chung:** `.panel`, `.tiles`, `.columns`, `.segments`, `.more`, `.switch`, `.dialog` trong `components/primitives.css`.
+- **Đầu trang một kiểu (v25):** `PageHeader` luôn một hàng, cao bằng nhau ở mọi trang: mũi tên quay lại, tên trang, bộ chọn, nút chính ở mép phải.
+- **Khung cao bằng nhau (v25):** từ 1024 px, khung cuối mỗi cột giãn tới đáy cửa sổ (`.columns--fill`), khung cùng hàng kết thúc cùng một đường. Trang chưa có gì thì hình và câu nằm giữa khung (`EmptyState` có `art`).
+- **Một màn một nút tạo (v25):** khung trống không lặp lại nút đã có ở đầu trang. Tạo và sửa mở trong hộp thoại (`Dialog`), trang phía sau vẫn còn.
 - **Lời:** nói "người quản lý", "xem cùng", "vòng đeo", "nhịp/phút". Từ kỹ thuật chỉ còn trong Thông số kỹ thuật và chi tiết Nhật ký.
 
 ## Nguyên tắc trình bày
@@ -25,16 +28,17 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 
 | Thành phần | Desktop (≥1024px) | Hẹp (<1024px) |
 | --- | --- | --- |
-| Điều hướng | Cột trắng 240px, 6 mục có icon | Topbar (có nút Trợ lý) + thanh dưới 5 mục |
+| Điều hướng | Cột trắng 256px, 6 mục có icon; nút **Thu gọn menu** còn 76px, nhớ theo máy | Topbar (có nút Trợ lý) + thanh dưới 5 mục |
 | Tài khoản | Avatar ở cuối cột | Avatar ở topbar |
 | Nội dung | `main` có `tabIndex=-1`, tự focus sau khi đổi trang | Cùng khung, chừa chỗ cho thanh dưới |
 
 - **Sáu mục:** Hôm nay (`/app`), Cảnh báo (`/app/alerts`), Sức khỏe (`/app/overview`), Lịch nhắc (`/app/care`), Trợ lý (`/app/assistant`), Gia đình (`/app/subjects`). Trên màn hẹp, Trợ lý nằm ở topbar để năm mục còn lại đủ rộng cho chữ. `routeScope` là nguồn duy nhất quyết định mục đang mở.
-- **Tab trong mục** (`SectionTabs`): Gia đình có Người thân / Vòng đeo / Sửa chữa; Lịch nhắc có Việc cần làm / Tự động; Cảnh báo có Cần xử lý / Thông báo. Tab thay cho các link “← quay lại” rải rác.
+- **Tab trong mục:** chỉ Cảnh báo có tab (Cần xử lý / Đã xong / Thông báo). Lịch nhắc và Gia đình không chia tab. Trang con có mũi tên quay lại trước tên trang.
 - **Badge trên mục Cảnh báo** là **số cảnh báo đang mở của hồ sơ đang xem** (không phải số thông báo chưa đọc). Danh sách tải tối đa 20, còn trang sau thì hiện `20+`; trình đọc màn hình đọc câu “N cảnh báo đang mở”, con số chỉ là phần nhìn.
 - **Admin không có hồ sơ:** nav chỉ còn một mục **Quản trị** để không dẫn vào các trang sức khỏe sẽ 404.
 - **Người đang theo dõi** nằm cố định trong khung: dưới tên ứng dụng ở cột trái, hoặc cạnh biểu tượng trên màn hẹp. Nhiều người thì là ô chọn. Trang ghim theo URL (chi tiết cảnh báo, người xem cùng) tự nói tên và khung để trống chỗ này, tránh hiện hai tên khác nhau.
-- **Menu tài khoản ở avatar:** tên + vai trò (không hiện email), mục **Tài khoản** → `/app/settings`, mục **Quản trị** chỉ với admin, công tắc chữ lớn `Aa`, và **Đăng xuất** có hỏi lại. **Không có link Studio trong menu.** Menu đóng bằng `Escape`, click ngoài hoặc mất focus; điều hướng bằng mũi tên/Home/End.
+- **Vai trò theo từng hồ sơ:** ghi ngay trên tên người được theo dõi, “Đang theo dõi” hoặc “Bạn xem cùng”; một tài khoản có thể quản lý người này và xem cùng người kia.
+- **Menu tài khoản ở avatar:** tên, thêm “Quản trị” nếu là admin (không hiện email), mục **Tài khoản** → `/app/settings`, mục **Quản trị** chỉ với admin, công tắc chữ lớn `Aa`, và **Đăng xuất** có hỏi lại. **Không có link Studio trong menu.** Menu đóng bằng `Escape`, click ngoài hoặc mất focus; điều hướng bằng mũi tên/Home/End.
 - **Banner trong khung:** “Có thông báo mới cho hồ sơ …” (`role=status`, có “Xem thông báo” mở đúng incident và “Đóng”), “Mất cập nhật trực tiếp — đang thử lại” khi SSE rớt, và banner thu hồi quyền (`role=alert`) kèm việc dọn dữ liệu hồ sơ khỏi màn hình.
 - Có liên kết bỏ qua nội dung, focus-visible rõ, trạng thái không chỉ dựa vào màu, và tôn trọng `prefers-reduced-motion`.
 
@@ -44,6 +48,7 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 | --- | --- | --- | --- |
 | `/` | Trang chủ công khai | Sản phẩm làm gì, đường vào đăng nhập/đăng ký | — |
 | `/login`, `/register` | Đăng nhập / Đăng ký | Vào hệ thống, hiện lỗi theo trường | — |
+| `/recover` | Quên mật khẩu | Đặt mật khẩu mới bằng mã khôi phục | — |
 | `/invite/:token` | Lời mời chia sẻ | Xem lời mời, đăng nhập/đăng ký nếu cần, chấp nhận quyền | Ghim theo token |
 | `*` (ngoài `/app`) | 404 công khai | Báo đường dẫn sai và đường về | — |
 | `/app` | Hôm nay | Tình trạng, nhịp tim trong ngày, việc cần nhắc, thiết bị | Chọn từ danh sách |
@@ -52,12 +57,12 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 | `/app/alerts` | Cảnh báo | Danh sách cảnh báo đang mở/đã đóng | Chọn từ danh sách |
 | `/app/alerts?view=notifications` | Hộp thông báo | Thông báo trong ứng dụng của toàn tài khoản | Không có |
 | `/app/alerts/:id` | Chi tiết cảnh báo | Xác nhận/đóng, gọi liên hệ khẩn cấp | Ghim theo id |
-| `/app/overview` | Sức khỏe | Ô số, biểu đồ 24 giờ/7/30 ngày, từng ngày, từng lần đo, lối vào Bảng theo dõi | Chọn từ danh sách |
+| `/app/overview` | Sức khỏe | Ô số, biểu đồ 24 giờ/7/30 ngày, từng ngày, từng lần đo, nhờ trợ lý giải thích | Chọn từ danh sách |
 | `/app/history` | Chuyển sang `/app/overview` | Giữ nguyên khoảng `?days=` của đường dẫn cũ | — |
 | `/app/subjects` | Gia đình | Danh sách hồ sơ có quyền, tạo/sửa, lưu trữ | Danh sách nhiều hồ sơ |
 | `/app/subjects/:id/share` | Người xem cùng | Mời/thu hồi quyền, liên hệ khẩn cấp | Ghim theo id |
-| `/app/devices` | Vòng đeo | Kết nối, pin, gắn/gỡ thiết bị | Chọn từ danh sách |
-| `/app/tasks` | Sửa chữa vòng đeo | Việc đang mở/đã đóng, tạo và đóng việc | Danh sách nhiều hồ sơ |
+| `/app/devices` | Vòng đeo | Kết nối, pin, gắn/gỡ thiết bị, báo hỏng và việc cần sửa | Chọn từ danh sách |
+| `/app/tasks` | Chuyển sang `/app/devices` | Việc sửa chữa nằm ngay dưới vòng đeo | — |
 | `/app/settings` | Tài khoản | Tên hiển thị, mật khẩu, phiên đăng nhập | Không có |
 | `/app/admin` | Quản trị | 5 mục: Tổng quan/Người dùng/Vòng đeo/Cài đặt/Nhật ký | Không có |
 | `/app/studio`, `/app/studio/:id`, `/app/studio/:id/data` | Bảng theo dõi (Studio) | Tự chọn khung số đo, xem trước, công bố, xem bảng | Không có (chỉ breadcrumb) |
@@ -69,8 +74,9 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 
 ### Công khai và vào hệ thống
 
-- **Trang chủ `/`:** một câu giá trị, đường vào chính (Tạo tài khoản/Đăng nhập, hoặc “Mở ứng dụng” khi đã có phiên), dòng giới hạn bốn ý (dữ liệu mô phỏng, cảnh báo chỉ hiện khi web đang kết nối, không tự gọi cấp cứu, không thay thế cấp cứu) và biểu đồ một ngày ghi rõ “Hình minh họa”. Đang kiểm phiên thì chỉ báo tải để CTA không nhấp nháy; không kiểm được phiên thì vẫn giữ đường vào và cho thử lại.
-- **Đăng nhập `/login`, đăng ký `/register`:** một thẻ, lỗi theo trường, thông báo lỗi được focus để trình đọc màn hình đọc ngay. Mọi ô mật khẩu có nút **Hiện/Ẩn**. Chưa có “Quên mật khẩu” vì máy chủ chưa gửi email. Không còn khối tự điền tài khoản demo.
+- **Trang chủ `/`:** một câu giá trị, đường vào chính (Tạo tài khoản/Đăng nhập, hoặc “Mở ứng dụng” khi đã có phiên), dòng an toàn (cần có mạng để nhận cảnh báo, không tự gọi cấp cứu, nguy cấp thì gọi 115) và khung xem trước một ngày trong ứng dụng ghi rõ “Hình minh họa”. Đang kiểm phiên thì chỉ báo tải để CTA không nhấp nháy; không kiểm được phiên thì vẫn giữ đường vào và cho thử lại.
+- **Đăng nhập `/login`, đăng ký `/register`:** logo và form trong một khung giữa trang. Lỗi theo trường, thông báo lỗi được focus để trình đọc màn hình đọc ngay. Mọi ô mật khẩu có nút **Hiện/Ẩn**. Đăng ký xong hiện **mã khôi phục** một lần để cất. Không còn khối tự điền tài khoản demo.
+- **Quên mật khẩu `/recover`:** nhập email, mã khôi phục 20 chữ số và mật khẩu mới; xong thì hiện mã mới, chỉ đi tiếp khi bấm “Tôi đã cất mã”. Không có mã thì nói rõ chưa lấy lại được. Tạo mã mới ở Tài khoản. Đổi mật khẩu cũng hủy mã cũ và hiện mã mới.
 - **Lời mời `/invite/:token`:** hiển thị người mời, hồ sơ và quyền sẽ nhận; token sai/thiếu/hết hạn có câu riêng (không gộp thành “lỗi kết nối”); khách được mời đăng nhập/đăng ký rồi quay lại chấp nhận.
 - **404 công khai:** một H1 “Không tìm thấy trang”, gợi ý kiểm tra link lời mời và một đường về trang chủ.
 
@@ -80,19 +86,13 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 
 - **Dải tình trạng** (`aria-label="Trạng thái hôm nay"`) đứng đầu và không chờ số đo. Cảnh báo đang mở là khối duy nhất tô đỏ đặc, có nút Gọi và Xem cảnh báo. Thiết bị ngoại tuyến dùng màu hổ phách.
 - **Nhịp tim hôm nay:** lần đo hợp lệ mới nhất, thấp nhất/trung bình/cao nhất và **trục 24 giờ** (`DayTimeline`). Trục gộp đường nhịp tim, giờ nhắc và mốc cảnh báo theo giờ của hồ sơ. Đường **ngắt** khi hai lần đo cách nhau hơn 30 phút; khoảng thiếu tô nền, không nội suy.
+- **Chưa từng có số đo (v25):** người quản lý thấy bốn bước **Bắt đầu với …** (kết nối vòng đeo, liên hệ khẩn cấp, lịch nhắc, mời người nhà), bước xong được đánh dấu; không vẽ biểu đồ trống. Người thân thấy “Chưa có số đo”.
+- **Sáng sớm chưa có số đo:** khung nhịp tim và vận động cho xem **hôm qua**, ghi rõ “Nhịp tim hôm qua”, “bước hôm qua”; có số đo đầu tiên thì về hôm nay.
 - **Người khác bị ngã:** mọi trang có dải đỏ khi một người thân **không phải** hồ sơ đang xem có cảnh báo chưa ai nhận; số ở mục Cảnh báo cộng cả những ca này. Hỏi lại mỗi 30 giây và ngay khi có thông báo mới. Không tải được thì nói rõ chưa kiểm tra được ai. Thiếu `canReceiveAlerts` thì không gọi API.
 - **Việc hôm nay:** việc vừa đánh dấu đứng yên và đổi nút thành **Hoàn tác**, việc sau không trồi lên chỗ ngón tay. Hoàn tác nhận chạm sau 0,8 giây để chạm đúp không tự gỡ. Việc đã tới giờ có nhãn **Đến giờ**, quá mốc mà chưa đánh dấu thì đổi thành **Quá giờ**. Mốc tự động là 2 giờ (một lần/ngày), 1 giờ (nhiều lần) hoặc 30 phút (dày hơn mỗi 4 giờ); gia đình đặt riêng cho từng lịch được. Tính theo giờ nơi người được theo dõi, Lịch nhắc dùng cùng quy tắc. Việc buổi tối hôm trước chưa đánh dấu hiện ở khung **Tối qua chưa đánh dấu** tới 12:00 trưa. Căn cứ: [chương 16](16-moc-qua-gio.md).
 - **Nhắc hôm nay**, **Vận động**, **Thiết bị** (kết nối, pin) và lối sang Trợ lý. Câu hỏi gợi ý mở Trợ lý với ô đã điền, không tự gửi.
 - Số đo tự làm mới mỗi phút khi tab đang hiện. Trục tải tối đa 4.000 mẫu; thiết bị gửi dày hơn thì ghi rõ biểu đồ dừng ở mốc nào.
 - Thiếu `canViewMeasurements`: không gọi API số đo, không hiện các ô số đo, không hiện số 0 giả.
-
-### Trợ lý — `/app/assistant`
-
-- **v19:** cạnh ô nhập có danh sách lịch đang có để khỏi đặt trùng. Lịch trợ lý đề xuất có nút **Tạo lịch này**, chưa bấm thì chưa lưu.
-
-- Hai chế độ **Đặt lịch nhắc** (chủ hồ sơ; có nháp và bước xác nhận) và **Hỏi dữ liệu**. Hội thoại chỉ xuất hiện sau lượt đầu tiên.
-- Mỗi câu trả lời mang badge nguồn (**AI** hoặc **Tóm tắt theo mẫu**), nhãn “Dữ liệu mô phỏng” khi số liệu là tổng hợp, disclaimer và danh sách nguồn kèm thời điểm.
-- Thiếu quyền xem số đo → 403 hiển thị trạng thái quyền và khóa gửi; `RATE_LIMITED` có câu riêng. Đổi hồ sơ xóa hội thoại cũ và bỏ phản hồi về muộn.
 
 ### Cảnh báo — `/app/alerts` và hộp thông báo
 
@@ -100,24 +100,26 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 
 - Một hàng ba tab dạng liên kết: **Cần xử lý**, **Đã xong** (`?view=closed`), **Thông báo** (`?view=notifications`, kèm số chưa đọc).
 - Mỗi hàng mở chi tiết. Nghi ngã rồi thiết bị im lặng nằm trong **Cần xử lý** với nhãn “Mất liên lạc”, câu nói rõ phải gọi kiểm tra và nút nhận hỗ trợ. Màn Hôm nay đưa ca chưa ai nhận lên trước; đã có người nhận thì nói rõ ai đang hỗ trợ.
-- **Hộp thông báo `?view=notifications`:** phạm vi **toàn tài khoản**, gộp mọi hồ sơ người xem có quyền nhận cảnh báo. Thao tác duy nhất ở đây là **đánh dấu đã đọc** (tối ưu trước, hoàn lại nếu lỗi); **không** xác nhận/đóng cảnh báo, không phải tab “Đã xong”. Mỗi hàng mở đúng `incidentId` của thông báo, không dùng hồ sơ đang chọn. Chưa đọc/đã đọc phân biệt bằng chữ, không chỉ bằng chấm màu.
+- **Hộp thông báo `?view=notifications`:** phạm vi **toàn tài khoản**. Bấm một dòng là mở đúng nơi xử lý (cảnh báo, Lịch nhắc, phần chia sẻ) và dòng đó thành đã đọc; **Đánh dấu đã đọc hết** áp dụng cho những thông báo đang hiện, thông báo tới sau vẫn chưa đọc. Đọc **không** xác nhận hay đóng cảnh báo: tình trạng (“Chưa ai nhận”) ghi ngay trong dòng. Chưa đọc phân biệt bằng chữ đậm, chấm và nhãn cho trình đọc màn hình.
+- Có ca nghi ngã chưa ai nhận thì việc nên làm (**Nếu đúng là bị ngã**) hiện ngay dưới danh sách.
 - Thiếu `canReceiveAlerts` → câu nghiệp vụ thay cho danh sách, không gọi API cảnh báo.
 
 ### Chi tiết cảnh báo — `/app/alerts/:id`
 
 - Trạng thái, loại sự kiện, mốc thời gian (giờ xảy ra và giờ nhận nếu khác nhau), người đã xác nhận và lịch sử thao tác.
 - **Nút Gọi nằm ngay dưới tiêu đề**, trước mọi thao tác đổi trạng thái, để máy nhỏ hoặc chữ lớn vẫn thấy mà không cuộn. Khung liên hệ bên dưới chỉ còn tên, số và các liên hệ khác.
+- Cảnh báo nghi ngã chưa đóng có khung **Nếu đúng là bị ngã**: nút Gọi 115 và việc nên làm, lấy từ thư viện hướng dẫn nên không phụ thuộc AI hay máy chủ. SOS không hiện vì chưa biết chuyện gì.
 - “Tôi đang hỗ trợ” (xác nhận) và “Đóng cảnh báo” (nhập lý do) gửi kèm `expectedVersion`; 409 hiện thông báo “Cảnh báo đã thay đổi ở nơi khác” và tải lại, không tự ghi đè.
 - Ghi chú khi cảnh báo bắt đầu trước mốc chia sẻ quyền: không lộ lịch sử trước mốc.
 
 ### Sức khỏe — `/app/overview`
 
-- Gộp Tổng quan và Lịch sử đo. Hàng đầu có **Phiếu đi khám** và **Tải số đo** (CSV); chọn 24 giờ, 7 hoặc 30 ngày, ghi vào `?days=`.
-- Bốn ô số: nhịp tim trung bình (tính theo số lần đo), thấp nhất – cao nhất, bước chân, thời gian có số đo. Thiếu dữ liệu ghi “—”.
+- Gộp Tổng quan và Lịch sử đo. Hàng đầu có **Phiếu đi khám** và **Tải Excel**; chọn 24 giờ, 7 hoặc 30 ngày, ghi vào `?days=`. Khoảng không có số đo thì ẩn hai nút đó.
+- Bốn ô số: nhịp tim trung bình (tính theo số lần đo), thấp nhất – cao nhất, bước chân, và số giờ (hoặc số ngày) có số đo, tính bằng cả khoảng trừ các lúc trống. Thiếu dữ liệu ghi “—”. Nhãn “Dữ liệu mô phỏng” nằm cạnh ô chọn khoảng; không lặp câu miễn trừ.
 - Biểu đồ vẽ vừa khung; từ 7 ngày có thêm khung **Từng ngày**. Ngày không có số đo ghi “—”.
 - **Từng lần đo** thu gọn sẵn, gồm khoảng thiếu và bảng; vẫn giới hạn 400 dòng, phần đủ nằm trong tệp tải về.
 - Cảnh báo đang mở và trạng thái vòng đeo không lặp lại ở đây; hai thứ này ở Hôm nay, Cảnh báo và Vòng đeo.
-- Cuối trang có hàng dẫn sang **Bảng theo dõi**, cả khi chưa có số đo; ẩn khi không được xem số đo.
+- Có hàng **Nhờ trợ lý giải thích số đo này**. Bảng theo dõi không còn lối vào ở đây; quản trị mở từ trang Quản trị.
 - Khoảng xem vẫn bị cắt theo quyền: số ngày được xem và mốc được mời.
 
 ### Phiếu đi khám — `/app/history/report`
@@ -128,15 +130,16 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 
 ### Gia đình — `/app/subjects`
 
-- H1 “Người thân”. Danh sách hồ sơ người xem có quyền, ghi rõ vai trò (Chủ hồ sơ/Người thân xem hộ) và quyền bằng chữ (“xem số đo N ngày”, “nhận cảnh báo”, …).
-- Mỗi hàng có đường sang **Xem sức khỏe**, **Thiết bị**, và **Chia sẻ và liên hệ** (chỉ chủ hồ sơ). Trang cũng là nơi tạo/sửa hồ sơ và có tab sang **Thiết bị**, **Bảo trì**.
+- H1 “Gia đình”. Mỗi người một khung, ghi vai trò và quyền bằng chữ. Ba ô nói luôn tình hình: **Sức khỏe** (nhịp tim gần nhất, lúc nào), **Người xem cùng** (tên hoặc số người; người thân thấy **Quyền của tôi**: đang được gì và xin thêm gì), **Vòng đeo** (kết nối, pin). Không được xem số đo thì ô ghi “Bạn chưa được xem”.
+- **Chỉ theo dõi một người (v25):** hiện thẳng ba khung Vòng đeo, Người xem cùng, Liên hệ khẩn cấp thay cho ba ô dẫn đường. Từ hai người thì dùng ba ô gọn.
 - **Vùng nguy hiểm:** “Lưu trữ hồ sơ” và “Yêu cầu xóa dữ liệu”, cả hai yêu cầu nhập lại tên hồ sơ. Lưu trữ nói rõ thu hồi chia sẻ nhưng **không xóa** số đo/cảnh báo; yêu cầu xóa trả trạng thái “đã ghi nhận”, không hứa xóa ngay.
 
 ### Lịch nhắc — `/app/care`
 
-- **v19:** cột chính là việc hôm nay và lịch đã đặt, cột phải là 7 ngày qua. Nhắc vận động và bản tin chuyển sang tab **Tự động** (`?view=auto`).
+- **v25:** một trang, không tab. Bên trái là việc hôm nay và lịch đã đặt (cùng dáng hàng); bên phải là kết quả 7/30 ngày và **Nhắc tự động**. Gạt công tắc là lưu ngay với giờ mặc định, bấm **Đổi** mới mở cài đặt.
+- Chưa có lịch nào: chọn Uống thuốc, Đo huyết áp, Đi bộ hoặc Uống nước để điền sẵn tên và giờ, xem lại rồi mới lưu. Không gợi ý thuốc hay liều.
 
-- Mục riêng trên thanh điều hướng; thẻ **Nhắc hôm nay** trên Hôm nay là lối tắt (tối đa 3 việc chưa đánh dấu). Cột chính là việc hôm nay và các lịch đã đặt; cột bên là tổng hợp 7/30 ngày; phần nhắc vận động và bản tin cuối ngày thu gọn ở cuối trang.
+- Mục riêng trên thanh điều hướng; thẻ **Nhắc hôm nay** trên Hôm nay là lối tắt (tối đa 3 việc chưa đánh dấu).
 - Chủ hồ sơ tạo/sửa/xoá lịch: loại (Thuốc/Sinh hoạt/Đo chỉ số/Khác), tiêu đề, ghi chú, 1–6 giờ, thứ trong tuần, khoảng ngày, bật/tắt. Người thân có `canViewMeasurements` xem và đánh dấu **Đã thực hiện/Bỏ qua/Hoàn tác**, không sửa lịch.
 - Thẻ nhắc trên Hôm nay và trang Nhắc chăm sóc đều ghi “Chỉ là nhắc việc bạn tự đặt, không thay tư vấn y tế.”; không có gợi ý liều hay nội dung chẩn đoán. Đây là phần web của FR-15; thiết bị chưa rung/kêu và chưa gửi xác nhận ngược.
 
@@ -147,21 +150,32 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 - Danh sách người nhận ghi rõ quyền bằng chữ; thu hồi có xác nhận đúng người và cảnh báo bản CSV đã tải không thu hồi được.
 - **Liên hệ khẩn cấp:** tối đa 5, chọn một liên hệ chính; chủ hồ sơ thêm/sửa/xóa, caregiver có quyền nhận cảnh báo chỉ đọc.
 
+### Trợ lý — `/app/assistant`
+
+- **Lịch sử trò chuyện (v25):** cột bên trái liệt kê các cuộc theo ngày; màn hẹp mở bằng nút **Lịch sử**. Địa chỉ `?c=` giữ đúng cuộc khi tải lại. Mở cuộc cũ nói tiếp được, kể cả lịch đang nói dở. Xóa từng cuộc, có hỏi lại. Chỉ người hỏi xem được.
+- Lịch được đề xuất có nút **Tạo lịch này**, chưa bấm thì chưa lưu.
+- Câu nói rõ việc và giờ (“nhắc uống nước lúc 9 giờ sáng mỗi ngày”) được máy chủ hiểu ngay bằng luật (`simple-reminder.ts`), không gọi AI nên vẫn chạy khi dịch vụ AI hỏng. Còn một chữ lạ, một con số thừa hay một điều kiện thì chuyển cho AI.
+- Mỗi câu trả lời về số liệu mang badge nguồn (**AI** hoặc **Tóm tắt theo mẫu**), nhãn “Dữ liệu mô phỏng” khi số liệu là tổng hợp, và danh sách nguồn kèm thời điểm. Thiếu quyền xem số đo thì khóa gửi; đổi hồ sơ thì mở cuộc mới.
+- Một khung trò chuyện cao hết màn. Web đoán câu là hỏi hay đặt lịch (`features/assistant/intent.ts`); máy chủ vẫn kiểm quyền và nội dung.
+- Nút **mic** dùng nhận giọng nói của trình duyệt (Chrome, Edge gửi âm thanh tới hãng trình duyệt); chữ vào ô nhập, người dùng tự bấm Gửi. Trình duyệt không hỗ trợ thì ẩn nút.
+- Nút **ảnh** đọc chữ trên đơn thuốc ngay trên máy bằng Tesseract; ảnh không gửi đi. Web bỏ dòng tên, tuổi, địa chỉ, chẩn đoán rồi đưa chữ vào ô nhập để xem lại. Kết quả luôn là đề xuất.
+- Hỏi cách chăm sóc (phòng ngã, vừa bị ngã, nghi đột quỵ, đau ngực, quên thuốc, đo huyết áp…) thì hiện thẻ hướng dẫn: khi nào gọi 115 kèm nút gọi, các bước, điều nên tránh, liên kết nguồn. Không có hướng dẫn thì nói thẳng là chưa có.
+- Câu trả lời mới luôn cuộn về dòng đầu, để câu gọi 115 không bị khuất trên điện thoại.
+- Câu hỏi về nhịp tim kèm biểu đồ của đúng khoảng được hỏi. Câu nhắc “không thay bác sĩ” đứng một lần dưới ô nhập.
+- Chạm câu hỏi ở trang khác thì gửi luôn; mở bằng đường dẫn `?q=` thì chỉ điền sẵn. Câu đặt lịch không bao giờ tự gửi.
+
 ### Vòng đeo — `/app/devices`
 
-- H1 “Thiết bị”. Trạng thái kết nối, lần nhận dữ liệu cuối, pin (khi có) và hồ sơ đang gắn; nhịp tim chỉ hiện khi có quyền xem số đo.
-- Chủ hồ sơ gắn thiết bị bằng mã dùng một lần và gỡ thiết bị (có xác nhận). Gắn thành công chỉ báo “Đã gắn thiết bị”, **không** hứa thiết bị đã trực tuyến.
-- Link sang **Công việc** để tạo/đóng việc bảo trì cho thiết bị đang gắn.
-
-### Sửa chữa vòng đeo — `/app/tasks`
-
-- H1 “Công việc bảo trì”, phạm vi **toàn tài khoản** theo quyền hồ sơ (không phải chỉ hồ sơ đang chọn). Lọc Đang mở/Đã đóng.
-- Chủ hồ sơ tạo việc cho thiết bị **đang gắn** (loại, ưu tiên, hạn xử lý, ghi chú); caregiver không thấy nút tạo, chỉ xem và đóng nếu có quyền. Đóng việc bắt buộc nhập lý do.
+- Trạng thái kết nối, lần nhận dữ liệu cuối, pin (khi có); nhịp tim chỉ hiện khi có quyền xem số đo.
+- Chủ hồ sơ gắn vòng bằng QR, Bluetooth hoặc mã dùng một lần, và tháo ra (có xác nhận). Gắn thành công **không** hứa vòng đã kết nối.
+- **Cần sửa** nằm ngay dưới vòng đeo. **Báo hỏng** chỉ hỏi vòng đeo bị gì; vòng mất kết nối hoặc pin yếu thì chọn sẵn, kèm một cách thử trước khi gửi. Hỏi thêm vòng nào khi có nhiều vòng. Đánh dấu **Đã sửa xong** phải ghi đã làm gì; người khác vừa làm xong thì báo và cho tải lại. Người thân chỉ xem.
+- Việc của vòng đeo chưa gắn với ai nằm ở Quản trị › Vòng đeo, không có thì ẩn.
 
 ### Tài khoản — `/app/settings`
 
-- H1 “Tài khoản”, ba khối: **Tên của bạn**, **Mật khẩu**, **Phiên đăng nhập**. Tài khoản đăng nhập và người được theo dõi là hai thực thể khác nhau nên trang này không có dòng ngữ cảnh hồ sơ và không hiện dữ liệu sức khỏe.
-- Phiên hiện tại có nhãn “Thiết bị này”; phiên khác thu hồi được (có xác nhận). Đổi mật khẩu giữ phiên hiện tại và thu hồi phiên khác.
+- Khung trái: Tên của bạn, Mật khẩu, Mã khôi phục, Thông báo, Chữ lớn, mỗi mục một dòng nói tình trạng và một nút; form chỉ mở khi bấm. Khung phải: **Máy đang đăng nhập**.
+- Máy đang dùng đứng đầu. Mỗi máy có tên như “Chrome trên Windows” để nhận ra máy lạ; phiên tạo trước bản này ghi “Máy khác”. Máy chủ chỉ lưu tên trình duyệt và hệ điều hành, không lưu chuỗi User-Agent. Đăng xuất từng máy hoặc mọi máy khác, có hỏi lại. Đổi mật khẩu giữ máy này và đăng xuất máy khác.
+- Trang này không hiện dữ liệu sức khỏe.
 
 ### Quản trị — `/app/admin`
 
@@ -186,7 +200,7 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 
 ## Dữ liệu mô phỏng hiển thị ở đâu
 
-Dữ liệu telemetry trong demo là tổng hợp (`source=simulator`, `is_synthetic=true`), không phải đo từ người thật. Nhãn xuất hiện ở: dòng giới hạn trên trang chủ, Hôm nay, đăng nhập/đăng ký/lời mời và 404 công khai; chip “Nguồn: dữ liệu mô phỏng” ở Sức khỏe; dòng “Dữ liệu hiển thị là dữ liệu mô phỏng.” ở Lịch sử đo; nhãn trong câu trả lời trợ lý và trong Studio. Không dùng tên hoặc ảnh bệnh nhân thật trong demo.
+Dữ liệu telemetry trong demo là tổng hợp (`source=simulator`), không phải đo từ người thật. Máy chủ nhận ra bộ giả lập qua `firmware_version` có đuôi `-sim`. Nhãn “Dữ liệu mô phỏng” chỉ nằm ở nơi có số đo giả lập: Hôm nay, Sức khỏe, phiếu đi khám, câu trả lời của trợ lý và Bảng theo dõi. Trang chưa có số đo (trang chủ, đăng nhập, đăng ký, lời mời, 404) không gắn nhãn; khung xem trước ghi “Hình minh họa”. Không dùng tên hoặc ảnh bệnh nhân thật trong demo.
 
 ## Luồng chính
 

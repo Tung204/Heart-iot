@@ -27,6 +27,7 @@ Yêu cầu, khuyến nghị và điều còn mở được tách rõ trong [chư
 
 | Nguồn | Nội dung đã đối chiếu | Giới hạn |
 | --- | --- | --- |
+| [NIST SP 800-63B-4 — Account Recovery](https://pages.nist.gov/800-63-4/sp800-63b/events/) | Yêu cầu với mã khôi phục tự cất: độ dài, lưu dạng băm, dùng một lần, báo cho chủ tài khoản | Đọc trích đoạn liên quan ngày 28/12/2026; chưa đánh giá tuân thủ toàn bộ chuẩn |
 | [ESP-IDF — ESP-MQTT](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/protocols/mqtt.html) | ESP-MQTT hỗ trợ MQTT; đã tách component riêng từ ESP-IDF v6.0 | Chưa chọn/built phiên bản cho board thực tế |
 | [ESP-MQTT Programming Guide](https://docs.espressif.com/projects/esp-mqtt/en/latest/) | Hỗ trợ TLS, auth, LWT, QoS; bản tin QoS 1/2 chưa xác nhận có thể được gửi lại; outbox có expiry | Không suy ra queue bền qua mất nguồn; phải thiết kế/đo riêng |
 | [NestJS — Modules](https://docs.nestjs.com/modules) | Tổ chức capability bằng module và quan hệ imports/exports/providers | Chỉ dùng để đánh giá cách tổ chức backend; chưa dựng ứng dụng |
