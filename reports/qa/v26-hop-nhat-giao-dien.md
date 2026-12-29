@@ -1,6 +1,6 @@
 # v26 — Giao diện hướng B của master trên tính năng v25
 
-Ngày 30/12/2026, nhánh `v26-hop-nhat`. Dữ liệu tổng hợp. Chưa push.
+Ngày 30/12/2026, nhánh `v26-hop-nhat`. Dữ liệu tổng hợp.
 
 Yêu cầu của người dùng: lấy bản `master`, đưa sang những gì đã sửa từ v25.
 
