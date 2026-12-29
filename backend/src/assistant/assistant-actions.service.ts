@@ -87,7 +87,7 @@ const CANNOT: AssistantCapabilities['cannot'] = [
   {
     id: 'access.grant',
     label: 'Cấp hoặc thu quyền chia sẻ',
-    reason: 'Quyền riêng tư do chủ hồ sơ quản lý, không tự động qua hội thoại.',
+    reason: 'Quyền riêng tư do người quản lý quyết định, không tự động qua hội thoại.',
   },
   {
     id: 'data.delete',
@@ -156,7 +156,7 @@ export class AssistantActionsService {
       can: CAN.map((capability) => ({
         ...capability,
         available: owner,
-        unavailableReason: owner ? null : 'Chỉ chủ hồ sơ mới được tạo hành động này.',
+        unavailableReason: owner ? null : 'Chỉ người quản lý mới được tạo hành động này.',
       })),
       cannot: CANNOT,
     });
@@ -169,7 +169,7 @@ export class AssistantActionsService {
   ): Promise<AssistantDraft> {
     const access = await this.access.requireSubject(user.id, subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới được tạo nháp hành động.');
+      throw AppError.forbidden('Chỉ người quản lý mới được tạo nháp hành động.');
     }
     const parsed = createAssistantDraftSchema.parse(input);
     const payload = parseDraftPayload(parsed.capability, parsed.input);
@@ -194,7 +194,7 @@ export class AssistantActionsService {
   ): Promise<AssistantDraft> {
     const access = await this.access.requireSubject(user.id, subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới được tạo nháp hành động.');
+      throw AppError.forbidden('Chỉ người quản lý mới được tạo nháp hành động.');
     }
     const parsed = assistantDraftFromTextSchema.parse(input);
     const payload = parseAssistantDraftText(parsed.text, {
@@ -324,7 +324,7 @@ export class AssistantActionsService {
     const initial = await this.requireOwnedDraft(user, draftId);
     const access = await this.access.requireSubject(user.id, initial.subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới được sửa nháp này.');
+      throw AppError.forbidden('Chỉ người quản lý mới được sửa nháp này.');
     }
     const parsed = updateAssistantDraftSchema.parse(input);
     const payload = parseDraftPayload(initial.capability, parsed.input);
@@ -401,7 +401,7 @@ export class AssistantActionsService {
   ): Promise<AssistantDraft[]> {
     const access = await this.access.requireSubject(user.id, subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới được xem nháp hành động.');
+      throw AppError.forbidden('Chỉ người quản lý mới được xem nháp hành động.');
     }
     const rows = await this.db
       .select()
@@ -429,7 +429,7 @@ export class AssistantActionsService {
     const initial = await this.requireOwnedDraft(user, draftId);
     const access = await this.access.requireSubject(user.id, initial.subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ mới được xác nhận nháp này.');
+      throw AppError.forbidden('Chỉ người quản lý mới được xác nhận nháp này.');
     }
     const now = new Date();
 

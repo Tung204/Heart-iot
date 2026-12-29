@@ -81,7 +81,7 @@ export class PermissionRequestsService {
   ): Promise<PermissionRequest> {
     const access = await this.access.requireSubject(user.id, subjectId);
     if (access.role === 'owner') {
-      throw AppError.forbidden('Bạn là chủ hồ sơ nên đã có đủ quyền.');
+      throw AppError.forbidden('Bạn là người quản lý nên đã có đủ quyền.');
     }
     const result = await this.db.transaction(async (tx) => {
       const link = await this.links.lockActive(tx, subjectId, { caregiverUserId: user.id });
@@ -113,7 +113,7 @@ export class PermissionRequestsService {
         );
       if ((recent[0]?.total ?? 0) >= PERMISSION_REQUESTS_PER_DAY) {
         throw AppError.rateLimited(
-          `Mỗi ngày chỉ gửi được ${PERMISSION_REQUESTS_PER_DAY} yêu cầu. Hãy trao đổi trực tiếp với chủ hồ sơ.`,
+          `Mỗi ngày chỉ gửi được ${PERMISSION_REQUESTS_PER_DAY} yêu cầu. Hãy trao đổi trực tiếp với người quản lý.`,
         );
       }
 
@@ -145,7 +145,7 @@ export class PermissionRequestsService {
   ): Promise<PermissionRequest> {
     const access = await this.access.requireSubject(user.id, subjectId);
     if (access.role !== 'owner') {
-      throw AppError.forbidden('Chỉ chủ hồ sơ được trả lời yêu cầu này.');
+      throw AppError.forbidden('Chỉ người quản lý được trả lời yêu cầu này.');
     }
     const result = await this.db.transaction(async (tx) => {
       const { request, link } = await this.lockRequest(tx, subjectId, requestId);
@@ -231,8 +231,8 @@ export class PermissionRequestsService {
     await this.notify(tx, request, link.subjectId, link.caregiverUserId, {
       title:
         status === 'approved'
-          ? 'Chủ hồ sơ đã cấp thêm quyền cho bạn'
-          : 'Chủ hồ sơ chưa đồng ý cấp thêm quyền',
+          ? 'Người quản lý đã cấp thêm quyền cho bạn'
+          : 'Người quản lý chưa đồng ý cấp thêm quyền',
       body: parts.join('\n'),
     });
     await this.record(tx, actorUserId, 'permission_request.decide', request, {

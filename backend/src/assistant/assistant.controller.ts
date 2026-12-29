@@ -1,7 +1,9 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { idSchema, type UserSummary } from '@heart-iot/contracts';
 import {
   assistantAnswerSchema,
+  assistantConversationListSchema,
+  assistantConversationSchema,
   assistantCommandRequestSchema, assistantCommandResponseSchema, type AssistantCommandRequest,
   assistantPlanRequestSchema,
   assistantPlanResponseSchema,
@@ -31,6 +33,7 @@ import { AssistantService } from './assistant.service';
 import { AssistantActionsService } from './assistant-actions.service';
 import { AssistantPlannerService } from './assistant-planner.service';
 import { AssistantCommandsService } from './assistant-commands.service';
+import { AssistantConversationsService } from './assistant-conversations.service';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 
 const idPipe = new ZodValidationPipe(idSchema);
@@ -43,6 +46,7 @@ export class AssistantController {
     private readonly actions: AssistantActionsService,
     private readonly planner: AssistantPlannerService,
     private readonly commands: AssistantCommandsService,
+    private readonly conversations: AssistantConversationsService,
   ) {}
 
   @Post('subjects/:id/assistant/commands')
@@ -53,7 +57,39 @@ export class AssistantController {
     @Body(new ZodValidationPipe(assistantCommandRequestSchema)) input: AssistantCommandRequest,
     @Req() request: AuthenticatedRequest,
   ) {
-    return assistantCommandResponseSchema.parse(await this.commands.execute(user, subjectId, input, request.sessionId!));
+    // Mã cuộc trò chuyện không thuộc nội dung lệnh nên không được đổi dấu vân tay chống trùng.
+    const { conversationId, ...command } = input;
+    const response = assistantCommandResponseSchema.parse(await this.commands.execute(user, subjectId, command, request.sessionId!));
+    if (conversationId) {
+      await this.conversations.record(user.id, subjectId, conversationId, input.text, { requestKey: input.requestKey });
+    }
+    return response;
+  }
+
+  /** Chỉ cuộc trò chuyện của chính người đang đăng nhập với người được theo dõi này. */
+  @Get('subjects/:id/assistant/conversations')
+  async listConversations(@CurrentUser() user: UserSummary, @Param('id', idPipe) subjectId: string) {
+    return assistantConversationListSchema.parse(await this.conversations.list(user.id, subjectId));
+  }
+
+  @Get('subjects/:id/assistant/conversations/:conversationId')
+  async getConversation(
+    @CurrentUser() user: UserSummary,
+    @Param('id', idPipe) subjectId: string,
+    @Param('conversationId', idPipe) conversationId: string,
+  ) {
+    return assistantConversationSchema.parse(await this.conversations.get(user.id, subjectId, conversationId));
+  }
+
+  /** Xóa hẳn các lượt đã lưu; lịch nhắc đã tạo từ cuộc này vẫn giữ. */
+  @Delete('subjects/:id/assistant/conversations/:conversationId')
+  @HttpCode(204)
+  async removeConversation(
+    @CurrentUser() user: UserSummary,
+    @Param('id', idPipe) subjectId: string,
+    @Param('conversationId', idPipe) conversationId: string,
+  ): Promise<void> {
+    await this.conversations.remove(user.id, subjectId, conversationId);
   }
 
   @Get('subjects/:id/assistant/commands/:requestKey')
@@ -95,8 +131,11 @@ export class AssistantController {
     @Param('id', idPipe) subjectId: string,
     @Body(new ZodValidationPipe(assistantAskSchema)) input: AssistantAsk,
   ) {
-    const result = await this.assistant.ask(user.id, subjectId, input);
-    return assistantAnswerSchema.parse(result);
+    const answer = assistantAnswerSchema.parse(await this.assistant.ask(user.id, subjectId, input));
+    if (input.conversationId) {
+      await this.conversations.record(user.id, subjectId, input.conversationId, input.question, { answer });
+    }
+    return answer;
   }
 
   /** Việc trợ lý được/không được làm — chỉ trả sau khi kiểm quyền hồ sơ. */

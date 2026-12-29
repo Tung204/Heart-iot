@@ -12,6 +12,7 @@ import { localDateKey } from '../measurements/insights';
 import { ENV, type AppEnv } from '../config/env';
 import { ASSISTANT_AI_ADAPTER, AssistantAdapterError, type AssistantAiAdapter } from './assistant-adapter';
 import { isDoseChange, isStopMedication } from './assistant-question';
+import { parseSimpleReminder } from './simple-reminder';
 import { PlannerContextService, upcomingCalendar } from './planner-context';
 
 /** Chặn ở server, không trông vào model: hiểu sai liều nguy hiểm hơn việc phải tự nhập form. */
@@ -67,7 +68,7 @@ export class AssistantPlannerService {
 
   private async requireOwner(userId: string, subjectId: string) {
     const access = await this.access.requireSubject(userId, subjectId);
-    if (access.role !== 'owner') throw AppError.forbidden('Chỉ chủ hồ sơ mới được lập lịch nhắc.');
+    if (access.role !== 'owner') throw AppError.forbidden('Chỉ người quản lý mới được lập lịch nhắc.');
     return access.subject;
   }
 
@@ -75,13 +76,56 @@ export class AssistantPlannerService {
     return (await this.interpret(userId, subjectId, input, false)).plan;
   }
 
-  async commandPlan(userId: string, subjectId: string, input: AssistantPlanRequest) {
-    return this.interpret(userId, subjectId, input, true);
+  /**
+   * `photo`: chữ đọc từ đơn thuốc có thể sai nên luôn chỉ đề xuất; vì người dùng phải xem lại
+   * mới lưu, dùng mức suy nghĩ thấp cho nhanh (mức này lưu sai nhiều hơn, xem báo cáo v17).
+   * `accept`: lưu đúng đề xuất người dùng đang thấy, không hỏi model lần nữa.
+   * Câu đầu nói rõ việc và giờ thì hiểu ngay bằng luật: nhanh, không tốn lượt gọi và vẫn chạy khi
+   * dịch vụ AI hỏng. Quyền, thuốc, giờ đã qua và lịch trùng vẫn kiểm như lịch do AI hiểu.
+   */
+  async commandPlan(userId: string, subjectId: string, input: AssistantPlanRequest, mode?: 'photo' | 'accept') {
+    if (mode === 'accept') return this.acceptProposal(userId, subjectId, input);
+    if (mode === undefined && input.history.length === 0) {
+      const simple = await this.simplePlan(userId, subjectId, input.text);
+      if (simple) return simple;
+    }
+    const result = await this.interpret(userId, subjectId, input, true, mode === 'photo' ? 'low' : undefined);
+    return mode === 'photo' ? { ...result, intent: 'propose' as const } : result;
   }
 
-  private async interpret(userId: string, subjectId: string, input: AssistantPlanRequest, command: boolean): Promise<{ plan: AssistantPlanResponse; intent: 'execute' | 'propose' }> {
+  private async simplePlan(userId: string, subjectId: string, text: string): Promise<{ plan: AssistantPlanResponse; intent: 'execute' | 'propose' } | null> {
     const subject = await this.requireOwner(userId, subjectId);
-    const parsed = assistantPlanRequestSchema.parse(input);
+    if (medicationRefusal([text])) return null;
+    const now = new Date();
+    const today = localDateKey(now, subject.timezone);
+    const localTime = new Intl.DateTimeFormat('en-GB', {
+      timeZone: subject.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).format(now);
+    const found = parseSimpleReminder(text, { today, localTime });
+    if (!found) return null;
+    const plan = assistantPlanResponseSchema.parse({
+      schemaVersion: 1, context: { today, timezone: subject.timezone }, provider: 'rules', model: null, result: found.plan,
+    });
+    return { plan, intent: found.intent };
+  }
+
+  private async acceptProposal(userId: string, subjectId: string, input: AssistantPlanRequest): Promise<{ plan: AssistantPlanResponse; intent: 'execute' }> {
+    const subject = await this.requireOwner(userId, subjectId);
+    const proposal = input.history.at(-1)?.reply;
+    if (proposal?.status !== 'ready') throw AppError.validation('Không còn đề xuất nào để tạo. Hãy nói lại yêu cầu.');
+    // Đề xuất đi vòng qua trình duyệt nên kiểm lại như lịch mới: quyền, thuốc; ngày giờ kiểm lúc lưu.
+    const refusal = medicationRefusal(proposal.reminders.flatMap((r) => [r.title, r.note ?? '']));
+    const plan = assistantPlanResponseSchema.parse({
+      schemaVersion: 1,
+      context: { today: localDateKey(new Date(), subject.timezone), timezone: subject.timezone },
+      provider: 'openai-compatible', model: this.env.AI_MODEL ?? null, result: refusal ?? proposal,
+    });
+    return { plan, intent: 'execute' };
+  }
+
+  private async interpret(userId: string, subjectId: string, input: AssistantPlanRequest, command: boolean, effort?: 'low'): Promise<{ plan: AssistantPlanResponse; intent: 'execute' | 'propose' }> {
+    const subject = await this.requireOwner(userId, subjectId);
+    const parsed = assistantPlanRequestSchema.parse({ text: input.text, history: input.history });
     const now = new Date();
     const today = localDateKey(now, subject.timezone);
     const timeFormatter = new Intl.DateTimeFormat('en-GB', {
@@ -111,7 +155,7 @@ export class AssistantPlannerService {
       const completion = await this.ai.complete([
         { role: 'system', content: SYSTEM_PROMPT + (command ? '\n' + COMMAND_PROMPT : '') },
         { role: 'user', content: JSON.stringify({ context: { today, localTime, timezone: subject.timezone, calendar: upcomingCalendar(today) }, ...(existingReminders ? { existingReminders } : {}), ...parsed }) },
-      ], { json: this.env.AI_PLANNER_JSON_MODE === 'json_object', timeoutMs: this.env.AI_PLANNER_TIMEOUT_MS, maxTokens: 3500, reasoningEffort: this.env.AI_PLANNER_REASONING_EFFORT });
+      ], { json: this.env.AI_PLANNER_JSON_MODE === 'json_object', timeoutMs: this.env.AI_PLANNER_TIMEOUT_MS, maxTokens: 3500, reasoningEffort: effort ?? this.env.AI_PLANNER_REASONING_EFFORT });
       if (completion.content.length > 30_000) throw new Error('output_limit');
       const raw: unknown = JSON.parse(completion.content);
       const decision = command ? assistantCommandDecisionSchema.parse(raw) : null;

@@ -1,3 +1,4 @@
+import { inflateRawSync } from 'node:zlib';
 import request from 'supertest';
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
@@ -40,6 +41,21 @@ class TestFiltersModule {}
 const DAY = localDateKey(new Date(Date.now() - 3 * 24 * 3600 * 1000), 'Asia/Ho_Chi_Minh');
 /** Máy đã bật từ lâu: bộ đếm có sẵn không thuộc ngày đang xét. */
 const LONG_UPTIME_MS = 40 * 24 * 3600 * 1000;
+
+/** Gộp chữ trong mọi tệp XML của .xlsx (zip) để kiểm nội dung mà không cần thêm thư viện đọc. */
+function unzipText(zip: Buffer): string {
+  let text = '';
+  let at = zip.indexOf(Buffer.from('PK\x01\x02', 'latin1'));
+  while (at !== -1 && zip.readUInt32LE(at) === 0x02014b50) {
+    const size = zip.readUInt32LE(at + 20);
+    const local = zip.readUInt32LE(at + 42);
+    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    const data = zip.subarray(start, start + size);
+    text += (zip.readUInt16LE(at + 10) === 8 ? inflateRawSync(data) : data).toString('utf8');
+    at += 46 + zip.readUInt16LE(at + 28) + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+  }
+  return text;
+}
 
 let serialCounter = 0;
 const nextSerial = () => `DEV-${String(++serialCounter).padStart(4, '0')}`;
@@ -297,7 +313,7 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
       expect(denied.status).toBe(403);
       expect(denied.body.code).toBe('FORBIDDEN');
       // 403 nghiệp vụ, không phải 404 giả như thể hồ sơ không tồn tại.
-      expect(denied.body.message).toBe('Chủ hồ sơ không chia sẻ số đo và lịch sử với bạn.');
+      expect(denied.body.message).toBe('Người quản lý không chia sẻ số đo và lịch sử với bạn.');
       expect(denied.body.details).toMatchObject({ reason: 'measurements_not_shared' });
     }
 
@@ -700,6 +716,41 @@ describe('Đo lường: measurements, daily-summary, export.csv', () => {
       `/api/v1/subjects/${fixture.subjectId}/export.csv?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
     );
     expect(denied.status).toBe(404);
+  });
+
+  it('export.xlsx: hai trang tiếng Việt theo giờ hồ sơ, tên tệp đọc được, có audit, người ngoài không tải được', async () => {
+    const fixture = await createClaimedDevice(ctx, admin, owner, 'Bà Tư');
+    const at = new Date(Date.now() - 3600 * 1000);
+    await send(ctx, fixture, makeEnvelope(fixture.deviceId, {
+      sequence: 0,
+      measured_at: at.toISOString(),
+      metrics: { heart_rate_bpm: 66, steps_since_boot: 7 },
+      firmware_version: '0.0.0-sim',
+    }));
+    const query = `from=${encodeURIComponent(new Date(at.getTime() - 2_000).toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`;
+    const url = `/api/v1/subjects/${fixture.subjectId}/export.xlsx?${query}`;
+    const response = await owner.agent.get(url).buffer(true).parse((res, done) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => done(null, Buffer.concat(chunks)));
+    });
+    expect(response.status).toBe(200);
+    const name = decodeURIComponent(String(response.headers['content-disposition']).split("UTF-8''")[1] ?? '');
+    expect(name).toMatch(/^Số đo Bà Tư \d{2}-\d{2}-\d{4} đến \d{2}-\d{2}-\d{4}\.xlsx$/);
+
+    const text = unzipText(response.body as Buffer);
+    for (const word of ['Theo ngày', 'Từng lần đo', 'Số đo của Bà Tư', 'Nhịp tim', 'Mô phỏng', 'Có dữ liệu mô phỏng']) {
+      expect(text).toContain(word);
+    }
+    const local = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).format(at);
+    expect(text).toContain(local);
+
+    const audits = await ctx.db.select().from(auditLogs).where(and(
+      eq(auditLogs.action, 'measurement.export'), eq(auditLogs.targetId, fixture.subjectId)));
+    expect(audits.map((row) => (row.metadata as { format?: string }).format)).toEqual(['xlsx']);
+    expect((await (await registerUser(ctx.app)).agent.get(url)).status).toBe(404);
   });
 
   it('mẫu tương lai: quá dung sai bị cách ly, trong dung sai chưa được tính; list/daily/export không vượt hiện tại', async () => {

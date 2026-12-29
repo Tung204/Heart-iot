@@ -9,6 +9,7 @@ import { AssistantService } from './assistant.service';
 import { AssistantActionsService } from './assistant-actions.service';
 import { AssistantPlannerService } from './assistant-planner.service';
 import { AssistantCommandsService } from './assistant-commands.service';
+import { AssistantConversationsService } from './assistant-conversations.service';
 import { PlannerContextService } from './planner-context';
 
 /**
@@ -26,6 +27,7 @@ import { PlannerContextService } from './planner-context';
     AssistantPlannerService,
     PlannerContextService,
     AssistantCommandsService,
+    AssistantConversationsService,
     { provide: ASSISTANT_AI_ADAPTER, useClass: OpenAiCompatibleAdapter },
   ],
   exports: [AssistantService, AssistantActionsService],

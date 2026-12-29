@@ -157,7 +157,7 @@ describe('Trợ lý — hành động có kiểm soát (FR-21)', () => {
       id: 'care_reminder.create',
       available: false,
     });
-    expect(caregiverResponse.body.can[0].unavailableReason).toContain('Chỉ chủ hồ sơ');
+    expect(caregiverResponse.body.can[0].unavailableReason).toContain('Chỉ người quản lý');
     expect(caregiverResponse.body.can).toHaveLength(2);
     expect(caregiverResponse.body.can.every((item: { available: boolean }) => !item.available)).toBe(
       true,

@@ -100,7 +100,7 @@ export class CareService {
       .where(eq(users.id, access.subject.ownerUserId))
       .limit(1);
     if (ownerRows[0]?.emailNormalized === emailNormalized) {
-      throw AppError.validation('Không thể mời chính chủ hồ sơ làm người chăm sóc.');
+      throw AppError.validation('Không thể mời chính người quản lý xem cùng.');
     }
 
     const activeLinkRows = await this.db
@@ -356,7 +356,7 @@ export class CareService {
         permissionChanges(normalizeCarePermissions(input.expectedPermissions), permissions)
       ) {
         throw AppError.conflict(
-          'Chủ hồ sơ vừa đổi quyền trong lời mời này. Hãy xem lại quyền mới rồi đồng ý.',
+          'Người quản lý vừa đổi quyền trong lời mời này. Hãy xem lại quyền mới rồi đồng ý.',
         );
       }
 
@@ -368,7 +368,7 @@ export class CareService {
       const subject = subjectRows[0];
       if (!subject) throw AppError.notFound('Hồ sơ không còn tồn tại.');
       if (subject.ownerUserId === user.id) {
-        throw AppError.conflict('Chủ hồ sơ không thể tạo liên kết chăm sóc cho chính mình.');
+        throw AppError.conflict('Người quản lý không thể tạo liên kết chăm sóc cho chính mình.');
       }
 
       const existingRows = await tx
@@ -521,6 +521,6 @@ export class CareService {
   }
 
   private assertOwner(role: SubjectRole): void {
-    if (role !== 'owner') throw AppError.forbidden('Chỉ chủ hồ sơ được quản lý chia sẻ.');
+    if (role !== 'owner') throw AppError.forbidden('Chỉ người quản lý được quản lý chia sẻ.');
   }
 }

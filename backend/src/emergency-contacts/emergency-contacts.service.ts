@@ -272,7 +272,7 @@ export class EmergencyContactsService {
 
   private assertOwner(role: SubjectRole, action: string): void {
     if (role !== 'owner') {
-      throw AppError.forbidden(`Chỉ chủ hồ sơ được ${action}.`);
+      throw AppError.forbidden(`Chỉ người quản lý được ${action}.`);
     }
   }
 

@@ -27,12 +27,14 @@ import { AccessService } from '../access/access.service';
 import { AuditService } from '../access/audit.service';
 import { AppError } from '../common/app-error';
 import { decodeCursor } from '../common/pagination';
+import { measurementWorkbook } from './measurement-workbook';
 import { PolicyService } from '../policy/policy.service';
 import {
   buildDailyInsights,
   buildInsightDayWindows,
   buildInsightNotes,
   coverageCounts,
+  localDateKey,
   summarizeInsights,
   type InsightIncidentRow,
   type InsightTelemetryRow,
@@ -434,16 +436,18 @@ export class MeasurementsService {
   }
 
   // ---------------------------------------------------------------------------
-  // GET /subjects/:id/export.csv
+  // GET /subjects/:id/export.xlsx, /subjects/:id/export.csv
   // ---------------------------------------------------------------------------
 
-  async exportCsv(
+  /** Cùng kiểm quyền, bộ lọc và nhật ký cho mọi định dạng tải về. */
+  private async exportRows(
     userId: string,
     subjectId: string,
     query: { from?: string; to?: string },
-  ): Promise<{ csv: string; filename: string }> {
+    format: 'csv' | 'xlsx',
+  ) {
     const { from, to } = resolveWindow(query.from, query.to);
-    await this.access.requireMeasurementsHistory(userId, subjectId, from);
+    const { access } = await this.access.requireMeasurementsHistory(userId, subjectId, from);
     const { ids: assignmentIds } = await this.assignmentsForSubject(subjectId);
     // CSV cũng là đường đọc: không xuất mẫu cách ly hoặc mẫu tương lai.
     const windowTo = to.getTime() > Date.now() ? new Date() : to;
@@ -473,6 +477,37 @@ export class MeasurementsService {
         sql`${telemetry.measuredAt} asc nulls last, ${telemetry.receivedAt} asc, ${telemetry.id} asc`,
       );
 
+    await this.audit.record({
+      actorUserId: userId,
+      actorKind: 'user',
+      action: 'measurement.export',
+      targetType: 'subject',
+      targetId: subjectId,
+      outcome: 'success',
+      metadata: { from: from.toISOString(), to: to.toISOString(), rowCount: rows.length, format },
+    });
+    return { from, to, rows, subject: access.subject };
+  }
+
+  async exportXlsx(
+    userId: string,
+    subjectId: string,
+    query: { from?: string; to?: string },
+  ): Promise<{ file: Buffer; filename: string }> {
+    const { from, to, rows, subject } = await this.exportRows(userId, subjectId, query, 'xlsx');
+    const { displayName, timezone } = subject;
+    const file = await measurementWorkbook({ displayName, timezone, from, to, rows });
+    const day = (date: Date) => localDateKey(date, timezone).split('-').reverse().join('-');
+    const name = displayName.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+    return { file, filename: `Số đo ${name} ${day(from)} đến ${day(to)}.xlsx` };
+  }
+
+  async exportCsv(
+    userId: string,
+    subjectId: string,
+    query: { from?: string; to?: string },
+  ): Promise<{ csv: string; filename: string }> {
+    const { from, to, rows } = await this.exportRows(userId, subjectId, query, 'csv');
     const lines = [CSV_HEADER.join(',')];
     for (const row of rows) {
       lines.push(
@@ -492,16 +527,6 @@ export class MeasurementsService {
         ]),
       );
     }
-
-    await this.audit.record({
-      actorUserId: userId,
-      actorKind: 'user',
-      action: 'measurement.export',
-      targetType: 'subject',
-      targetId: subjectId,
-      outcome: 'success',
-      metadata: { from: from.toISOString(), to: to.toISOString(), rowCount: rows.length },
-    });
 
     const datePart = (d: Date): string => d.toISOString().slice(0, 10);
     return {

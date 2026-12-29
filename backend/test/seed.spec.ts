@@ -99,7 +99,7 @@ describe('Seed demo tổng hợp', () => {
       endsOn: null,
       active: true,
     });
-    expect(medication?.note).toContain('không phải chỉ định của hệ thống');
+    expect(medication?.note).toBeNull();
 
     const walk = reminders.find((row) => row.id === DEMO.walkReminderId);
     expect(walk).toMatchObject({

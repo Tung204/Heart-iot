@@ -27,7 +27,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Thông điệp dùng chung cho mọi đường đọc số đo khi chủ hồ sơ đã tắt quyền. */
 export const MEASUREMENTS_NOT_SHARED_MESSAGE =
-  'Chủ hồ sơ không chia sẻ số đo và lịch sử với bạn.';
+  'Người quản lý không chia sẻ số đo và lịch sử với bạn.';
 const MEASUREMENTS_NOT_SHARED_DETAILS = { reason: 'measurements_not_shared' };
 
 @Injectable()

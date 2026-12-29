@@ -145,7 +145,7 @@ describe('Người thân xin thêm quyền (FR-02)', () => {
     expect(await list(caregiver)).toMatchObject([{ id: request.id, status: 'approved' }]);
     expect(await inbox(caregiver)).toMatchObject([
       {
-        title: 'Chủ hồ sơ đã cấp thêm quyền cho bạn',
+        title: 'Người quản lý đã cấp thêm quyền cho bạn',
         body: 'Bạn được cấp: xem lại 60 ngày, nhận cảnh báo.\nChưa được cấp: đóng cảnh báo.',
       },
     ]);
@@ -169,7 +169,7 @@ describe('Người thân xin thêm quyền (FR-02)', () => {
     const request = await ask();
     expect((await decide(owner, request.id, { decision: 'decline' })).status).toBe(200);
     expect(await permissionsNow()).toEqual(LIMITED);
-    expect(await inbox(caregiver)).toMatchObject([{ title: 'Chủ hồ sơ chưa đồng ý cấp thêm quyền' }]);
+    expect(await inbox(caregiver)).toMatchObject([{ title: 'Người quản lý chưa đồng ý cấp thêm quyền' }]);
   });
 
   it('chủ hồ sơ tự sửa quyền: đủ điều được xin thì đóng yêu cầu, thiếu thì vẫn chờ', async () => {

@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { and, asc, desc, eq, isNull, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte } from 'drizzle-orm';
 import {
   notificationListSchema,
   type NotificationKind,
@@ -502,6 +502,16 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
   }
 
   async markRead(userId: string, notificationId: string): Promise<void> {
+    if ((await this.markManyRead(userId, [notificationId])) === 0) {
+      throw AppError.notFound('Không tìm thấy thông báo.');
+    }
+  }
+
+  /**
+   * Đánh dấu đã đọc các thông báo người này đang được xem; trả về số thông báo hợp lệ.
+   * Kiểm lại quyền + ranh giới chia sẻ tại thời điểm đọc, id khác bị bỏ qua.
+   */
+  async markManyRead(userId: string, ids: string[]): Promise<number> {
     const rows = await this.db
       .select({
         id: notificationOutbox.id,
@@ -509,47 +519,44 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
         kind: notificationOutbox.kind,
         createdAt: notificationOutbox.createdAt,
         incidentDetectedAt: incidents.detectedAt,
-        readAt: notificationOutbox.readAt,
       })
       .from(notificationOutbox)
       .leftJoin(incidents, eq(incidents.id, notificationOutbox.incidentId))
       .where(
         and(
-          eq(notificationOutbox.id, notificationId),
+          inArray(notificationOutbox.id, ids),
           eq(notificationOutbox.recipientUserId, userId),
           eq(notificationOutbox.status, 'sent'),
           eq(notificationOutbox.channel, 'in_app'),
         ),
-      )
-      .limit(1);
-    const row = rows[0];
-    if (!row || !row.subjectId) throw AppError.notFound('Không tìm thấy thông báo.');
-
-    // Kiểm lại quyền + ranh giới chia sẻ tại thời điểm đọc; mọi trường hợp đều 404.
-    const visibility = await this.subjectVisibility(userId, [row.subjectId]);
-    const subject = visibility.get(row.subjectId);
-    const kind = row.kind as NotificationKind;
-    if (
-      !subject ||
-      !permissionsAllowKind(subject.permissions, kind) ||
-      !this.isVisibleInWindow(subject.window, row.incidentDetectedAt ?? row.createdAt)
-    ) {
-      throw AppError.notFound('Không tìm thấy thông báo.');
-    }
-
+      );
+    const visibility = await this.subjectVisibility(
+      userId,
+      new Set(rows.flatMap((row) => (row.subjectId ? [row.subjectId] : []))),
+    );
+    const allowed = rows.filter((row) => {
+      const subject = row.subjectId ? visibility.get(row.subjectId) : undefined;
+      return (
+        subject !== undefined &&
+        permissionsAllowKind(subject.permissions, row.kind as NotificationKind) &&
+        this.isVisibleInWindow(subject.window, row.incidentDetectedAt ?? row.createdAt)
+      );
+    });
+    if (allowed.length === 0) return 0;
     // Idempotent: giữ mốc đọc lần đầu, không ghi đè readAt đã có.
-    if (row.readAt) return;
     await this.db
       .update(notificationOutbox)
       .set({ readAt: new Date(), updatedAt: new Date() })
       .where(
         and(
-          eq(notificationOutbox.id, notificationId),
-          eq(notificationOutbox.recipientUserId, userId),
-          eq(notificationOutbox.status, 'sent'),
+          inArray(
+            notificationOutbox.id,
+            allowed.map((row) => row.id),
+          ),
           isNull(notificationOutbox.readAt),
         ),
       );
+    return allowed.length;
   }
 
   /** Dùng trong test/handoff: đếm trạng thái outbox của một incident. */

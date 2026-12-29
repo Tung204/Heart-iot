@@ -1,9 +1,16 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import {
+  RECOVERY_CODE_DIGITS,
+  formatRecoveryCode,
+  normalizeRecoveryCode,
   sessionListSchema,
   type ChangePasswordInput,
+  type CreateRecoveryCodeInput,
   type LoginInput,
+  type RecoverPasswordInput,
+  type RecoveryCode,
+  type RecoveryCodeStatus,
   type RegisterInput,
   type SessionList,
   type UpdateProfileInput,
@@ -15,7 +22,14 @@ import type { AppDb } from '../database/database';
 import { users, sessions } from '../database/schema';
 import { AuditService } from '../access/audit.service';
 import { AppError } from '../common/app-error';
-import { createOpaqueToken, hashPassword, normalizeEmail, sha256, verifyPassword } from './password';
+import {
+  createDigitCode,
+  createOpaqueToken,
+  hashPassword,
+  normalizeEmail,
+  sha256,
+  verifyPassword,
+} from './password';
 import { isUniqueViolation } from '../database/errors';
 
 export type AuthenticatedSession = {
@@ -41,6 +55,10 @@ const LOGIN_MAX_TRACKED_KEYS = 20_000;
 const PASSWORD_CHANGE_WINDOW_MS = LOGIN_WINDOW_MS;
 const PASSWORD_CHANGE_MAX_ATTEMPTS = 10;
 
+/** Mã có 66 bit nên không cần khóa theo email; khóa theo IP để không khóa hộ nạn nhân. */
+const RECOVER_IP_MAX_ATTEMPTS = 10;
+const RECOVER_BLOCKED = 'Quá nhiều lần thử mã khôi phục. Thử lại sau 15 phút.';
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -57,13 +75,21 @@ export class AuthService {
    */
   private readonly passwordChangeAttempts = new Map<string, { count: number; firstAt: number }>();
 
+  /** Riêng cho mã khôi phục: gõ sai mã không khóa đường đăng nhập và ngược lại. */
+  private readonly recoverIpAttempts = new Map<string, { count: number; firstAt: number }>();
+  /** Hash của một mã không ai có, để email lạ cũng tốn thời gian như email thật. */
+  private readonly unusedCodeHash = hashPassword(createDigitCode(RECOVERY_CODE_DIGITS));
+
   constructor(
     @Inject(DB) private readonly db: AppDb,
     @Inject(ENV) private readonly env: AppEnv,
     private readonly audit: AuditService,
   ) {}
 
-  async register(input: RegisterInput): Promise<{ token: string; expiresAt: Date; user: UserSummary }> {
+  async register(
+    input: RegisterInput,
+    device: string | null = null,
+  ): Promise<{ token: string; expiresAt: Date; user: UserSummary }> {
     const emailNormalized = normalizeEmail(input.email);
     const existing = await this.db
       .select({ id: users.id })
@@ -94,7 +120,7 @@ export class AuthService {
     }
     if (!created) throw new Error('Không tạo được tài khoản.');
 
-    const session = await this.createSession(created.id);
+    const session = await this.createSession(created.id, device);
     await this.audit.record({
       actorUserId: created.id,
       actorKind: 'user',
@@ -109,6 +135,7 @@ export class AuthService {
   async login(
     input: LoginInput,
     clientIp: string,
+    device: string | null = null,
   ): Promise<{ token: string; expiresAt: Date; user: UserSummary }> {
     const emailNormalized = normalizeEmail(input.email);
     const ip = normalizeClientIp(clientIp);
@@ -146,7 +173,7 @@ export class AuthService {
       throw AppError.forbidden('Tài khoản đang bị khóa.');
     }
     this.releaseLoginPair(ip, emailNormalized);
-    const session = await this.createSession(user.id);
+    const session = await this.createSession(user.id, device);
     await this.db.update(users).set({ updatedAt: new Date() }).where(eq(users.id, user.id));
     await this.audit.record({
       actorUserId: user.id,
@@ -238,7 +265,21 @@ export class AuthService {
 
     const passwordHash = await hashPassword(input.newPassword);
     const revokedSessions = await this.db.transaction(async (tx) => {
-      await tx.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.id, userId));
+      // Đổi mật khẩu thường vì nghi bị lộ: mã khôi phục cũ là một đường vào khác nên hủy luôn.
+      // Điều kiện theo mật khẩu vừa kiểm: không ghi đè lần đặt lại vừa xong ở nơi khác.
+      const updated = await tx
+        .update(users)
+        .set({
+          passwordHash,
+          recoveryCodeHash: null,
+          recoveryCodeCreatedAt: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(users.id, userId), eq(users.passwordHash, user.passwordHash)))
+        .returning({ id: users.id });
+      if (updated.length === 0) {
+        throw AppError.conflict('Mật khẩu vừa được đổi ở nơi khác. Hãy đăng nhập lại.');
+      }
       const revoked = await tx
         .update(sessions)
         .set({ revokedAt: new Date() })
@@ -267,10 +308,143 @@ export class AuthService {
     return { revokedSessions };
   }
 
+  async recoveryCodeStatus(userId: string): Promise<RecoveryCodeStatus> {
+    const rows = await this.db
+      .select({ createdAt: users.recoveryCodeCreatedAt })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    return { createdAt: rows[0]?.createdAt?.toISOString() ?? null };
+  }
+
+  /**
+   * Tạo (hoặc thay) mã khôi phục. Bắt nhập lại mật khẩu và dùng chung bộ đếm với đổi
+   * mật khẩu: phiên bị chiếm không dò được mật khẩu, cũng không tự tạo được đường vào
+   * lâu dài. Mã chỉ có trong response này; DB giữ bản băm, audit/log không ghi mã.
+   */
+  async createRecoveryCode(userId: string, input: CreateRecoveryCodeInput): Promise<RecoveryCode> {
+    this.reservePasswordChangeAttempt(userId);
+    const rows = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    const user = rows[0];
+    if (!user) throw AppError.notFound('Không tìm thấy tài khoản.');
+    const event = {
+      actorUserId: userId,
+      actorKind: 'user' as const,
+      action: 'auth.recovery_code_create',
+      targetType: 'user',
+      targetId: userId,
+    };
+    if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
+      await this.audit.record({
+        ...event,
+        outcome: 'failed',
+        metadata: { reason: 'current_password_mismatch' },
+      });
+      throw new AppError('VALIDATION_FAILED', 'Mật khẩu hiện tại không đúng.', 400);
+    }
+    this.passwordChangeAttempts.delete(userId);
+
+    const next = await newRecoveryCode();
+    await this.db.transaction(async (tx) => {
+      // Mật khẩu vừa kiểm phải còn nguyên: người khác đổi xen giữa thì không cấp mã.
+      const updated = await tx
+        .update(users)
+        .set({ ...next.columns, updatedAt: new Date() })
+        .where(and(eq(users.id, userId), eq(users.passwordHash, user.passwordHash)))
+        .returning({ id: users.id });
+      if (updated.length === 0) {
+        throw AppError.conflict('Mật khẩu vừa được đổi ở nơi khác. Hãy đăng nhập lại.');
+      }
+      await this.audit.record({ ...event, outcome: 'success' }, tx);
+    });
+    return next.view;
+  }
+
+  /**
+   * Quên mật khẩu: email + mã khôi phục thay cho mật khẩu cũ. Email lạ, chưa có mã và sai
+   * mã trả cùng một lỗi và cùng tốn một lần băm, để không dò được email nào có tài khoản.
+   * Thành công thì trong cùng transaction: đổi mật khẩu, thu hồi mọi phiên cũ, thay mã.
+   */
+  async recoverPassword(
+    input: RecoverPasswordInput,
+    clientIp: string,
+    device: string | null = null,
+  ): Promise<{ token: string; expiresAt: Date; user: UserSummary; recoveryCode: RecoveryCode }> {
+    const emailNormalized = normalizeEmail(input.email);
+    const ip = normalizeClientIp(clientIp);
+    const now = Date.now();
+    // Đếm trước khi băm (kể cả lần đúng) để loạt request song song không vượt ngưỡng.
+    this.pruneLoginAttempts(this.recoverIpAttempts, now);
+    this.assertAttemptBucket(this.recoverIpAttempts, ip, RECOVER_IP_MAX_ATTEMPTS, now, RECOVER_BLOCKED);
+    this.recordAttempt(this.recoverIpAttempts, ip, now);
+
+    const rows = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.emailNormalized, emailNormalized))
+      .limit(1);
+    const user = rows[0];
+    const matched = await verifyPassword(
+      normalizeRecoveryCode(input.code),
+      user?.recoveryCodeHash ?? (await this.unusedCodeHash),
+    );
+    const event = {
+      actorKind: 'user' as const,
+      action: 'auth.password_recover',
+      targetType: 'user',
+      targetId: user?.id ?? null,
+    };
+    if (!user?.recoveryCodeHash || !matched) {
+      await this.audit.record({ ...event, outcome: 'failed', metadata: { emailNormalized } });
+      throw invalidRecovery();
+    }
+    if (user.status !== 'active') throw AppError.forbidden('Tài khoản đang bị khóa.');
+
+    const usedHash = user.recoveryCodeHash;
+    const passwordHash = await hashPassword(input.newPassword);
+    const next = await newRecoveryCode();
+    const session = await this.db.transaction(async (tx) => {
+      // Điều kiện theo mã đang lưu: hai request cùng mã thì chỉ một request thành công.
+      const updated = await tx
+        .update(users)
+        .set({ passwordHash, ...next.columns, updatedAt: new Date() })
+        .where(
+          and(
+            eq(users.id, user.id),
+            eq(users.recoveryCodeHash, usedHash),
+            eq(users.status, 'active'),
+          ),
+        )
+        .returning({ id: users.id });
+      if (updated.length === 0) throw invalidRecovery();
+      const revoked = await tx
+        .update(sessions)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(sessions.userId, user.id), isNull(sessions.revokedAt)))
+        .returning({ id: sessions.id });
+      await this.audit.record(
+        {
+          ...event,
+          actorUserId: user.id,
+          outcome: 'success',
+          metadata: { revokedSessions: revoked.length },
+        },
+        tx,
+      );
+      return this.createSession(user.id, device, tx);
+    });
+    return { ...session, user: toUserSummary(user), recoveryCode: next.view };
+  }
+
   /** Chỉ phiên còn hiệu lực của chính mình; mới nhất trước; không trả token. */
   async listSessions(userId: string, currentSessionId: string): Promise<SessionList> {
     const rows = await this.db
-      .select({ id: sessions.id, createdAt: sessions.createdAt, expiresAt: sessions.expiresAt })
+      .select({
+        id: sessions.id,
+        createdAt: sessions.createdAt,
+        expiresAt: sessions.expiresAt,
+        device: sessions.deviceLabel,
+      })
       .from(sessions)
       .where(
         and(
@@ -286,6 +460,7 @@ export class AuthService {
         createdAt: row.createdAt.toISOString(),
         expiresAt: row.expiresAt.toISOString(),
         current: row.id === currentSessionId,
+        device: row.device,
       })),
     });
   }
@@ -425,10 +600,14 @@ export class AuthService {
     await this.db.delete(sessions).where(sql`expires_at < now() - interval '7 days'`);
   }
 
-  private async createSession(userId: string): Promise<{ token: string; expiresAt: Date }> {
+  private async createSession(
+    userId: string,
+    device: string | null,
+    db: Pick<AppDb, 'insert'> = this.db,
+  ): Promise<{ token: string; expiresAt: Date }> {
     const token = createOpaqueToken();
     const expiresAt = new Date(Date.now() + this.env.SESSION_TTL_HOURS * 60 * 60 * 1000);
-    await this.db.insert(sessions).values({ userId, tokenHash: sha256(token), expiresAt });
+    await db.insert(sessions).values({ userId, tokenHash: sha256(token), deviceLabel: device, expiresAt });
     return { token, expiresAt };
   }
 
@@ -487,6 +666,7 @@ export class AuthService {
     key: string,
     max: number,
     now: number,
+    message = 'Quá nhiều lần đăng nhập sai. Thử lại sau 15 phút.',
   ): void {
     const entry = bucket.get(key);
     if (!entry) return;
@@ -495,7 +675,7 @@ export class AuthService {
       return;
     }
     if (entry.count >= max) {
-      throw AppError.rateLimited('Quá nhiều lần đăng nhập sai. Thử lại sau 15 phút.');
+      throw AppError.rateLimited(message);
     }
   }
 
@@ -534,6 +714,23 @@ export class AuthService {
     }
     entry.count += 1;
   }
+}
+
+function invalidRecovery(): AppError {
+  return new AppError('VALIDATION_FAILED', 'Email hoặc mã khôi phục không đúng.', 400);
+}
+
+/** Mã 66 bit vẫn băm bằng scrypt để lộ DB cũng khó dò. */
+async function newRecoveryCode(): Promise<{
+  view: RecoveryCode;
+  columns: { recoveryCodeHash: string; recoveryCodeCreatedAt: Date };
+}> {
+  const digits = createDigitCode(RECOVERY_CODE_DIGITS);
+  const createdAt = new Date();
+  return {
+    view: { code: formatRecoveryCode(digits), createdAt: createdAt.toISOString() },
+    columns: { recoveryCodeHash: await hashPassword(digits), recoveryCodeCreatedAt: createdAt },
+  };
 }
 
 function normalizeClientIp(raw: string): string {

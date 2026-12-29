@@ -59,7 +59,7 @@ const REMINDER_MISSED_AFTER_MS = 30 * 60_000;
 const REMINDER_CATCH_UP_MS = 15 * 60_000;
 
 const WEEK_DAYS = 7;
-const ALERTS_NOT_SHARED = 'Cảnh báo: chủ hồ sơ chưa chia sẻ phần này với bạn.';
+const ALERTS_NOT_SHARED = 'Cảnh báo: người quản lý chưa chia sẻ phần này với bạn.';
 
 type DigestKind = 'care_digest' | 'care_digest_weekly';
 

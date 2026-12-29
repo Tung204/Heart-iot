@@ -127,6 +127,34 @@
       "when": 1798432423481,
       "tag": "0017_reminder_overdue",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798455237410,
+      "tag": "0018_recovery_code",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798469073274,
+      "tag": "0019_simulator_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798480855175,
+      "tag": "0020_session_device",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798513766598,
+      "tag": "0021_assistant_conversations",
+      "breakpoints": true
     }
   ]
 }

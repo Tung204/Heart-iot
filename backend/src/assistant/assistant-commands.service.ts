@@ -33,7 +33,7 @@ export class AssistantCommandsService {
 
   private async requireOwner(user: UserSummary, subjectId: string) {
     const access = await this.access.requireSubject(user.id, subjectId);
-    if (access.role !== 'owner') throw AppError.forbidden('Chỉ chủ hồ sơ mới được tự động tạo lịch.');
+    if (access.role !== 'owner') throw AppError.forbidden('Chỉ người quản lý mới được tự động tạo lịch.');
   }
 
   /** Khóa cùng các hàng mà thu hồi phiên/khóa user/lưu trữ hồ sơ cập nhật. */
@@ -94,7 +94,7 @@ export class AssistantCommandsService {
     });
     if (reservation.replay) return this.response(reservation.row);
     try {
-      const decision = await this.planner.commandPlan(user.id, subjectId, { text: input.text, history: input.history });
+      const decision = await this.planner.commandPlan(user.id, subjectId, { text: input.text, history: input.history }, input.mode);
       return await this.db.transaction(async (tx) => {
         const subject = await this.lockAuthority(tx, user, subjectId, sessionId);
         const row = await this.lockReceipt(tx, user.id, input.requestKey);

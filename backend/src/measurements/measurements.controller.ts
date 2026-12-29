@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { idSchema, zodDetails, type UserSummary } from '@heart-iot/contracts';
 import {
   dailySummaryQuerySchema,
@@ -78,6 +78,20 @@ export class MeasurementsController {
     }
     const result = await this.measurements.insights(user.id, subjectId, parsed.data);
     return insightsResponseSchema.parse(result);
+  }
+
+  /** Tệp cho gia đình: giờ của hồ sơ, cột tiếng Việt, mở thẳng bằng Excel. */
+  @Get('subjects/:id/export.xlsx')
+  async exportXlsx(
+    @CurrentUser() user: UserSummary,
+    @Param('id', idPipe) subjectId: string,
+    @Query(new ZodValidationPipe(exportQuerySchema)) query: ExportQuery,
+  ) {
+    const result = await this.measurements.exportXlsx(user.id, subjectId, query);
+    return new StreamableFile(result.file, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: `attachment; filename="so-do.xlsx"; filename*=UTF-8''${encodeURIComponent(result.filename)}`,
+    });
   }
 
   @Get('subjects/:id/export.csv')

@@ -15,12 +15,17 @@ import { SESSION_COOKIE, idSchema, type UserSummary } from '@heart-iot/contracts
 import {
   authSessionSchema,
   changePasswordSchema,
+  createRecoveryCodeSchema,
   loginSchema,
   meSchema,
+  recoverPasswordResultSchema,
+  recoverPasswordSchema,
   registerSchema,
   updateProfileSchema,
   type ChangePasswordInput,
+  type CreateRecoveryCodeInput,
   type LoginInput,
+  type RecoverPasswordInput,
   type RegisterInput,
   type UpdateProfileInput,
 } from '@heart-iot/contracts/auth';
@@ -31,6 +36,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AuthService } from './auth.service';
 import { CurrentUser, Public } from './auth.decorators';
 import type { AuthenticatedRequest } from './session.guard';
+import { deviceLabel } from './device-label';
 import { clearSessionCookie, setSessionCookie } from './session-cookie';
 
 @Controller()
@@ -44,9 +50,10 @@ export class AuthController {
   @Post('auth/register')
   async register(
     @Body(new ZodValidationPipe(registerSchema)) body: RegisterInput,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.auth.register(body);
+    const result = await this.auth.register(body, deviceLabel(req.get('user-agent')));
     setSessionCookie(res, result.token, result.expiresAt, this.env);
     return authSessionSchema.parse({
       user: result.user,
@@ -62,11 +69,37 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.auth.login(body, req.ip ?? req.socket.remoteAddress ?? 'unknown');
+    const result = await this.auth.login(
+      body,
+      req.ip ?? req.socket.remoteAddress ?? 'unknown',
+      deviceLabel(req.get('user-agent')),
+    );
     setSessionCookie(res, result.token, result.expiresAt, this.env);
     return authSessionSchema.parse({
       user: result.user,
       sessionExpiresAt: result.expiresAt.toISOString(),
+    });
+  }
+
+  /** POST /auth/recover — đặt lại mật khẩu bằng mã khôi phục đã cất. */
+  @Public()
+  @Post('auth/recover')
+  @HttpCode(200)
+  async recover(
+    @Body(new ZodValidationPipe(recoverPasswordSchema)) body: RecoverPasswordInput,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.auth.recoverPassword(
+      body,
+      req.ip ?? req.socket.remoteAddress ?? 'unknown',
+      deviceLabel(req.get('user-agent')),
+    );
+    setSessionCookie(res, result.token, result.expiresAt, this.env);
+    return recoverPasswordResultSchema.parse({
+      user: result.user,
+      sessionExpiresAt: result.expiresAt.toISOString(),
+      recoveryCode: result.recoveryCode,
     });
   }
 
@@ -94,7 +127,7 @@ export class AuthController {
     return meSchema.parse({ user: updated });
   }
 
-  /** POST /me/password — giữ phiên hiện tại, thu hồi mọi phiên khác. */
+  /** POST /me/password — giữ phiên hiện tại, thu hồi mọi phiên khác và mã khôi phục. */
   @Post('me/password')
   @HttpCode(204)
   async changePassword(
@@ -103,6 +136,22 @@ export class AuthController {
     @Body(new ZodValidationPipe(changePasswordSchema)) body: ChangePasswordInput,
   ): Promise<void> {
     await this.auth.changePassword(user.id, requireSessionId(req), body);
+  }
+
+  /** GET /me/recovery-code — chỉ cho biết đã tạo lúc nào, không trả lại mã. */
+  @Get('me/recovery-code')
+  recoveryCodeStatus(@CurrentUser() user: UserSummary) {
+    return this.auth.recoveryCodeStatus(user.id);
+  }
+
+  /** POST /me/recovery-code — tạo mã mới, mã cũ hết hiệu lực; mã chỉ trả một lần. */
+  @Post('me/recovery-code')
+  @HttpCode(200)
+  createRecoveryCode(
+    @CurrentUser() user: UserSummary,
+    @Body(new ZodValidationPipe(createRecoveryCodeSchema)) body: CreateRecoveryCodeInput,
+  ) {
+    return this.auth.createRecoveryCode(user.id, body);
   }
 
   /** GET /me/sessions — chỉ phiên còn hiệu lực của chính mình, không trả token. */

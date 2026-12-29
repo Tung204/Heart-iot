@@ -380,6 +380,37 @@ describe('Notifications: outbox worker + API trong ứng dụng (R-01, NFR-06)',
     expect(read.status).toBe(404);
   });
 
+  it('N6b: đọc nhiều thông báo một lần — bỏ qua id của người khác, thông báo tới sau vẫn chưa đọc', async () => {
+    const fx = await createNotificationFixture(ctx);
+    const first = await openIncident(ctx, fx, 'incident-n6b-1');
+    const second = await openIncident(ctx, fx, 'incident-n6b-2');
+    await service.processPending(20);
+    const ownerIds = [
+      await sentNotificationId(db, first, fx.ownerId),
+      await sentNotificationId(db, second, fx.ownerId),
+    ];
+    const foreignId = await sentNotificationId(db, first, fx.caregiverId);
+    const later = await openIncident(ctx, fx, 'incident-n6b-3');
+    await service.processPending(20);
+
+    const read = await fx.owner.agent
+      .post('/api/v1/notifications/read')
+      .send({ ids: [...ownerIds, foreignId, crypto.randomUUID()] });
+    expect(read.status).toBe(204);
+
+    const ownerList = await fx.owner.agent.get('/api/v1/notifications');
+    expect(ownerList.body.unreadCount).toBe(1);
+    expect(
+      ownerList.body.items.find((item: { readAt: string | null }) => item.readAt === null).id,
+    ).toBe(await sentNotificationId(db, later, fx.ownerId));
+    const caregiverList = await fx.caregiver.agent.get('/api/v1/notifications');
+    expect(
+      caregiverList.body.items.find((item: { id: string }) => item.id === foreignId).readAt,
+    ).toBeNull();
+
+    expect((await fx.owner.agent.post('/api/v1/notifications/read').send({ ids: [] })).status).toBe(422);
+  });
+
   it('N6: markRead idempotent — đọc lại giữ nguyên readAt lần đầu, vẫn 204 (P2-4)', async () => {
     const fx = await createNotificationFixture(ctx);
     const incidentId = await openIncident(ctx, fx, 'incident-n6');

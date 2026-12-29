@@ -42,6 +42,10 @@
       "types": "./dist/notifications.d.ts",
       "default": "./dist/notifications.js"
     },
+    "./care-guides": {
+      "types": "./dist/care-guides.d.ts",
+      "default": "./dist/care-guides.js"
+    },
     "./assistant": {
       "types": "./dist/assistant.d.ts",
       "default": "./dist/assistant.js"

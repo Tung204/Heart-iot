@@ -126,6 +126,9 @@ export const users = pgTable(
     displayName: text('display_name').notNull(),
     role: userRoleEnum('role').notNull().default('user'),
     status: userStatusEnum('status').notNull().default('active'),
+    /** Băm scrypt của mã khôi phục; null là chưa tạo. Không bao giờ trả ra API. */
+    recoveryCodeHash: text('recovery_code_hash'),
+    recoveryCodeCreatedAt: happenedAt('recovery_code_created_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -140,6 +143,8 @@ export const sessions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     tokenHash: text('token_hash').notNull(),
+    /** Chỉ giữ tên trình duyệt và hệ điều hành, không giữ chuỗi User-Agent. */
+    deviceLabel: text('device_label'),
     createdAt: createdAt(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     revokedAt: happenedAt('revoked_at'),
@@ -699,7 +704,7 @@ export const assistantDrafts = pgTable(
   ],
 );
 
-/** Receipt giữ idempotency; không lưu raw hội thoại. Không purge riêng khỏi lịch. */
+/** Receipt giữ idempotency; câu gốc chỉ nằm ở `assistant_messages`. Không purge riêng khỏi lịch. */
 export const assistantCommands = pgTable('assistant_commands', {
   id: uuid('id').primaryKey().defaultRandom(),
   actorUserId: uuid('actor_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
@@ -713,6 +718,35 @@ export const assistantCommands = pgTable('assistant_commands', {
 }, (table) => [
   uniqueIndex('assistant_commands_actor_key_uq').on(table.actorUserId, table.requestKey),
   index('assistant_commands_subject_idx').on(table.subjectId, table.createdAt),
+]);
+
+/**
+ * Lịch sử trò chuyện với trợ lý: riêng của người hỏi, mất theo tài khoản và hồ sơ.
+ * `id` do máy khách sinh ở lượt đầu; máy chủ chỉ nhận nếu đúng người và đúng hồ sơ.
+ */
+export const assistantConversations = pgTable('assistant_conversations', {
+  id: uuid('id').primaryKey(),
+  actorUserId: uuid('actor_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  subjectId: uuid('subject_id').notNull().references(() => subjects.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (table) => [
+  index('assistant_conversations_actor_idx').on(table.actorUserId, table.subjectId, table.updatedAt),
+]);
+
+/** Một lượt hỏi và trả lời. Lượt đặt lịch chỉ trỏ tới receipt để luôn thấy trạng thái mới nhất. */
+export const assistantMessages = pgTable('assistant_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  conversationId: uuid('conversation_id').notNull().references(() => assistantConversations.id, { onDelete: 'cascade' }),
+  question: text('question').notNull(),
+  answer: jsonb('answer'),
+  commandId: uuid('command_id').references(() => assistantCommands.id, { onDelete: 'cascade' }),
+  createdAt: createdAt(),
+}, (table) => [
+  index('assistant_messages_conversation_idx').on(table.conversationId, table.createdAt),
+  uniqueIndex('assistant_messages_command_uq').on(table.commandId),
+  check('assistant_messages_one_kind_chk', sql`(${table.answer} is null) <> (${table.commandId} is null)`),
 ]);
 
 export const maintenanceTasks = pgTable(

@@ -571,7 +571,7 @@ async function seedReminders(db: AppDb, now: Date): Promise<number> {
         kind: 'medication',
         title: 'Uống thuốc huyết áp',
         // Gia đình tự đặt — không phải chỉ định do hệ thống sinh ra.
-        note: 'Thuốc do gia đình tự đặt, không phải chỉ định của hệ thống',
+        note: null,
         times: ['08:00'],
         weekdays: [1, 2, 3, 4, 5, 6, 7],
         startsOn,

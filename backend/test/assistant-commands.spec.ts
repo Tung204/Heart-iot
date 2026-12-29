@@ -3,6 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { DEFAULT_CARE_PERMISSIONS } from '@heart-iot/contracts';
 import type { AssistantCommandRequest, AssistantCommandResponse, AssistantPlanResponse } from '@heart-iot/contracts/assistant';
 import { AssistantModule } from '../src/assistant/assistant.module';
+import { ASSISTANT_AI_ADAPTER, type AssistantAiAdapter } from '../src/assistant/assistant-adapter';
 import { AssistantPlannerService } from '../src/assistant/assistant-planner.service';
 import { assistantCommands, auditLogs, careLinks, careReminders, sessions, subjects, users } from '../src/database/schema';
 import { RemindersService } from '../src/reminders/reminders.service';
@@ -75,6 +76,65 @@ describe('Command tạo lịch — receipt, transaction và undo', () => {
     expect(response.body).toMatchObject({ status: 'clarification', reminders: [], undoUntil: null });
     expect(response.body.message).toContain('Đã có lịch “ĐI BỘ MẪU” lúc 06:00, 07:00');
     expect(await rows()).toHaveLength(1);
+  });
+
+  it('câu nói rõ việc và giờ được tạo ngay cả khi AI hỏng; vẫn chặn trùng, đổi liều và người không có quyền', async () => {
+    planner.mockRestore();
+    const complete = jest
+      .spyOn(ctx.app.get<AssistantAiAdapter>(ASSISTANT_AI_ADAPTER), 'complete')
+      .mockRejectedValue(new Error('AI hỏng'));
+    try {
+      const sentence = 'Nhắc uống nước lúc 9 giờ sáng mỗi ngày nhé';
+      const created = await post(body(sentence));
+      expect(created.body).toMatchObject({ status: 'created', plan: { provider: 'rules', model: null } });
+      expect((await rows()).map((row) => [row.title, row.times])).toEqual([['Uống nước', ['09:00']]]);
+      expect((await post(body(sentence))).body.status).toBe('clarification');
+
+      const proposal = await post(body('Nhắc đi bộ lúc 5 giờ chiều'));
+      expect(proposal.body).toMatchObject({ status: 'proposal', plan: { provider: 'rules' } });
+      expect(await rows()).toHaveLength(1);
+
+      expect((await post(body('Nhắc tăng liều thuốc lúc 9 giờ sáng mỗi ngày'))).body.status).toBe('unsupported');
+      expect((await post(body(sentence), other)).status).toBe(404);
+      expect(complete).not.toHaveBeenCalled();
+    } finally {
+      complete.mockRestore();
+      planner = jest.spyOn(ctx.app.get(AssistantPlannerService), 'commandPlan');
+    }
+  });
+
+  it('accept tạo đúng đề xuất đang thấy, không gọi model; đề xuất đổi liều hoặc không có đề xuất thì không tạo', async () => {
+    planner.mockRestore();
+    const complete = jest.spyOn(ctx.app.get<AssistantAiAdapter>(ASSISTANT_AI_ADAPTER), 'complete');
+    try {
+      const proposal = (title: string) => ({ ...body('Đồng ý, tạo lịch này.'), mode: 'accept' as const, history: [{ text: 'Theo đơn', reply: { schemaVersion: 1 as const, status: 'ready' as const, message: 'Đề xuất.', reminders: [{ ...reminder, title }] } }] });
+      const created = await post(proposal('Uống Amlodipin'));
+      expect(created.body.status).toBe('created');
+      expect((await rows()).map((row) => row.title)).toEqual(['Uống Amlodipin']);
+      expect((await post(proposal('Tăng liều thuốc huyết áp'))).body.status).toBe('unsupported');
+      expect((await post({ ...body(), mode: 'accept' })).status).toBe(422);
+      expect(await rows()).toHaveLength(1);
+      expect(complete).not.toHaveBeenCalled();
+    } finally {
+      complete.mockRestore();
+      planner = jest.spyOn(ctx.app.get(AssistantPlannerService), 'commandPlan');
+    }
+  });
+
+  it('photo chỉ đề xuất dù model muốn tạo ngay', async () => {
+    planner.mockRestore();
+    const adapter = ctx.app.get<AssistantAiAdapter>(ASSISTANT_AI_ADAPTER);
+    const configured = jest.spyOn(adapter, 'isConfigured').mockReturnValue(true);
+    const complete = jest.spyOn(adapter, 'complete').mockResolvedValue({ provider: 'openai-compatible', model: 'fake', content: JSON.stringify({ intent: 'execute', plan: { schemaVersion: 1, status: 'ready', message: 'Theo đơn.', reminders: [reminder] } }) });
+    try {
+      const response = await post({ ...body('Amlodipin 7 giờ sáng'), mode: 'photo' });
+      expect(response.body.status).toBe('proposal');
+      expect(await rows()).toHaveLength(0);
+      expect(complete.mock.calls[0]?.[1]).toMatchObject({ reasoningEffort: 'low' });
+    } finally {
+      configured.mockRestore(); complete.mockRestore();
+      planner = jest.spyOn(ctx.app.get(AssistantPlannerService), 'commandPlan');
+    }
   });
 
   it('cùng key khác nội dung hoặc hồ sơ trả 409 trước model', async () => {

@@ -535,7 +535,7 @@ export class RemindersService {
   private assertOwner(access: SubjectAccess, action: string): void {
     if (access.role !== 'owner') {
       // Đã có link hồ sơ nhưng không đủ quyền ghi → 403 (không phải 404).
-      throw AppError.forbidden(`Chỉ chủ hồ sơ mới được ${action}.`);
+      throw AppError.forbidden(`Chỉ người quản lý mới được ${action}.`);
     }
   }
 

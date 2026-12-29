@@ -345,6 +345,27 @@ paths['/subjects/{id}/assistant/commands/{requestKey}/undo'] = {
   },
 };
 
+const conversationParam = { name: 'conversationId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } };
+paths['/subjects/{id}/assistant/conversations'] = {
+  get: {
+    tags: ['Assistant'], operationId: 'assistantListConversations', summary: 'Các cuộc trò chuyện gần đây của chính người đăng nhập.',
+    parameters: [subjectParam],
+    responses: { 200: ok(ref('AssistantConversationList')), ...auth(), 404: notFound() },
+  },
+};
+paths['/subjects/{id}/assistant/conversations/{conversationId}'] = {
+  get: {
+    tags: ['Assistant'], operationId: 'assistantGetConversation', summary: 'Mở lại một cuộc trò chuyện của mình; cần đủ quyền như lúc hỏi.',
+    parameters: [subjectParam, conversationParam],
+    responses: { 200: ok(ref('AssistantConversation')), ...auth(), 404: notFound(), 422: validation() },
+  },
+  delete: {
+    tags: ['Assistant'], operationId: 'assistantDeleteConversation', summary: 'Xóa hẳn một cuộc trò chuyện của mình; lịch đã tạo vẫn giữ.',
+    parameters: [subjectParam, conversationParam],
+    responses: { 204: { description: 'Đã xóa cuộc trò chuyện' }, ...auth(), 404: notFound(), 422: validation() },
+  },
+};
+
 paths['/subjects/{id}/assistant/capabilities'] = {
   get: {
     tags: ['Assistant'],
@@ -601,6 +622,28 @@ paths['/subjects/{id}/export.csv'] = {
   },
 };
 
+paths['/subjects/{id}/export.xlsx'] = {
+  get: {
+    tags: ['Measurements'],
+    operationId: 'exportMeasurementsXlsx',
+    summary: 'Xuất Excel số đo: theo ngày và từng lần đo, giờ của hồ sơ',
+    parameters: [subjectParam, ...queryParams(measurements.exportQuerySchema)],
+    responses: {
+      200: {
+        description: 'Tệp .xlsx',
+        content: {
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
+            schema: { type: 'string', format: 'binary' },
+          },
+        },
+      },
+      ...auth(),
+      404: notFound(),
+      422: validation(),
+    },
+  },
+};
+
 paths['/subjects/{id}/visit-report'] = {
   get: {
     tags: ['Reports'],
@@ -629,6 +672,22 @@ paths['/ingest/events'] = {
       202: ok(ref('IngestAck'), 'Đã xử lý sự kiện (kể cả duplicate/rejected có ACK)'),
       401: errorResponse('Thiếu hoặc sai x-device-id/x-device-key'),
       422: validation(),
+    },
+  },
+};
+
+paths['/ingest/pairing-code'] = {
+  post: {
+    tags: ['Ingest'],
+    operationId: 'requestPairingCode',
+    summary: 'Vòng đeo chưa có chủ xin mã ghép một lần',
+    description: 'Xác thực bằng header thiết bị. Vòng đeo đưa mã cho trình duyệt qua Bluetooth; mã mới thay mã cũ.',
+    security: [],
+    parameters: headerParams(telemetry.ingestHeadersSchema),
+    responses: {
+      200: ok(ref('NewClaimCode')),
+      401: errorResponse('Thiếu hoặc sai x-device-id/x-device-key'),
+      409: conflict(),
     },
   },
 };
@@ -1280,6 +1339,16 @@ paths['/notifications'] = {
   },
 };
 
+paths['/notifications/read'] = {
+  post: {
+    tags: ['Notifications'],
+    operationId: 'markNotificationsRead',
+    summary: 'Đánh dấu nhiều thông báo đã đọc; id không thuộc mình bị bỏ qua',
+    requestBody: body('ReadNotifications'),
+    responses: { 204: { description: 'Đã đánh dấu đã đọc' }, ...auth(), 422: validation() },
+  },
+};
+
 paths['/notifications/{id}/read'] = {
   post: {
     tags: ['Notifications'],
@@ -1414,16 +1483,57 @@ paths['/me'] = {
   },
 };
 
+paths['/auth/recover'] = {
+  post: {
+    tags: ['Auth'],
+    operationId: 'recoverPassword',
+    summary: 'Đặt lại mật khẩu bằng mã khôi phục, thu hồi mọi phiên cũ và cấp mã mới',
+    security: [],
+    requestBody: body('RecoverPasswordInput'),
+    responses: {
+      200: ok(ref('RecoverPasswordResult'), 'Đã đặt lại mật khẩu, tạo phiên và cấp mã mới'),
+      400: errorResponse('Email hoặc mã khôi phục không đúng'),
+      403: errorResponse('Tài khoản đang bị khóa'),
+      422: validation(),
+      429: errorResponse('Quá nhiều lần nhập sai mã'),
+    },
+  },
+};
+
+paths['/me/recovery-code'] = {
+  get: {
+    tags: ['Auth'],
+    operationId: 'getRecoveryCodeStatus',
+    summary: 'Đã có mã khôi phục chưa; không trả lại mã',
+    responses: { 200: ok(ref('RecoveryCodeStatus')), ...auth() },
+  },
+  post: {
+    tags: ['Auth'],
+    operationId: 'createRecoveryCode',
+    summary: 'Tạo mã khôi phục mới, mã cũ hết hiệu lực',
+    requestBody: body('CreateRecoveryCodeInput'),
+    responses: {
+      200: ok(ref('RecoveryCode'), 'Mã chỉ trả một lần'),
+      ...auth(),
+      400: errorResponse('Mật khẩu hiện tại không đúng'),
+      409: errorResponse('Mật khẩu vừa được đổi ở nơi khác'),
+      422: validation(),
+      429: errorResponse('Quá nhiều lần nhập sai mật khẩu'),
+    },
+  },
+};
+
 paths['/me/password'] = {
   post: {
     tags: ['Auth'],
     operationId: 'changePassword',
-    summary: 'Đổi mật khẩu, giữ phiên hiện tại và thu hồi phiên khác',
+    summary: 'Đổi mật khẩu, giữ phiên hiện tại, thu hồi phiên khác và hủy mã khôi phục',
     requestBody: body('ChangePasswordInput'),
     responses: {
-      204: { description: 'Đã đổi mật khẩu và thu hồi phiên khác' },
+      204: { description: 'Đã đổi mật khẩu, thu hồi phiên khác và hủy mã khôi phục' },
       ...auth(),
       400: errorResponse('Mật khẩu hiện tại không đúng hoặc trùng mật khẩu mới'),
+      409: errorResponse('Mật khẩu vừa được đổi ở nơi khác'),
       422: validation(),
       429: errorResponse('Quá nhiều lần thử đổi mật khẩu'),
     },
@@ -1625,6 +1735,8 @@ const componentSchemas = {
   AssistantPlanResponse: assistant.assistantPlanResponseSchema,
   AssistantCommandRequest: assistant.assistantCommandRequestSchema,
   AssistantCommandResponse: assistant.assistantCommandResponseSchema,
+  AssistantConversationList: assistant.assistantConversationListSchema,
+  AssistantConversation: assistant.assistantConversationSchema,
   AssistantDraft: assistant.assistantDraftSchema,
   CreateAssistantDraft: assistant.createAssistantDraftSchema,
   AssistantDraftFromText: assistant.assistantDraftFromTextSchema,
@@ -1697,6 +1809,7 @@ const componentSchemas = {
   CareRulePreview: careRules.careRulePreviewSchema,
   CareRuleConfig: careRules.careRuleConfigSchema,
   NotificationList: notifications.notificationListSchema,
+  ReadNotifications: notifications.readNotificationsSchema,
   NotificationPreferences: notificationPreferences.notificationPreferencesSchema,
   NotificationPreferencesUpdate: notificationPreferences.notificationPreferencesUpdateSchema,
   PushSubscriptionInput: notificationPreferences.pushSubscriptionInputSchema,
@@ -1709,6 +1822,11 @@ const componentSchemas = {
   Me: authContract.meSchema,
   UpdateProfileInput: authContract.updateProfileSchema,
   ChangePasswordInput: authContract.changePasswordSchema,
+  CreateRecoveryCodeInput: authContract.createRecoveryCodeSchema,
+  RecoveryCode: authContract.recoveryCodeSchema,
+  RecoveryCodeStatus: authContract.recoveryCodeStatusSchema,
+  RecoverPasswordInput: authContract.recoverPasswordSchema,
+  RecoverPasswordResult: authContract.recoverPasswordResultSchema,
   SessionList: authContract.sessionListSchema,
   ViewList: studio.viewListSchema,
   ViewSummary: studio.viewSummarySchema,

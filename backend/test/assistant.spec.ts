@@ -13,6 +13,8 @@ import {
   type AssistantChatMessage,
   type AssistantCompletion,
 } from '../src/assistant/assistant-adapter';
+import { careGuide } from '@heart-iot/contracts/care-guides';
+import { NO_GUIDE_ANSWER, OUT_OF_SCOPE_ANSWER } from '../src/assistant/assistant.service';
 import { AssistantModule } from '../src/assistant/assistant.module';
 import { AuditModule } from '../src/access/audit.module';
 import { AccessModule } from '../src/access/access.module';
@@ -1234,7 +1236,7 @@ describe('Trợ lý AI — fake adapter (không gọi mạng thật)', () => {
       .set('Origin', TEST_ORIGIN)
       .send({ question: 'Tuần này bà có bị ngã lần nào không?' });
     expect(onlyAlerts.body.answer).toBe(
-      'Chủ hồ sơ chưa chia sẻ cảnh báo với bạn nên trợ lý không trả lời được phần này.',
+      'Người quản lý chưa chia sẻ cảnh báo với bạn nên trợ lý không trả lời được phần này.',
     );
     expect(fake.calls).toHaveLength(2);
 
@@ -1245,7 +1247,7 @@ describe('Trợ lý AI — fake adapter (không gọi mạng thật)', () => {
     fake.mode = 'error';
     const fallback = await caregiver.agent.get(`/api/v1/subjects/${subjectId}/assistant/summary`);
     const alerts = fallback.body.sections.find((s: { kind: string }) => s.kind === 'alerts');
-    expect(alerts).toMatchObject({ body: 'Chủ hồ sơ chưa chia sẻ cảnh báo với bạn.', facts: [] });
+    expect(alerts).toMatchObject({ body: 'Người quản lý chưa chia sẻ cảnh báo với bạn.', facts: [] });
     expect(JSON.stringify(fallback.body)).not.toMatch(/Té ngã|Việc riêng|Không có cảnh báo/);
   });
 
@@ -1309,6 +1311,44 @@ describe('Trợ lý AI — fake adapter (không gọi mạng thật)', () => {
       .send({ question: 'Có cảnh báo nào chưa ai xử lý không?' });
     expect(response.status).toBe(200);
     expect(response.body.answer).toMatch(/Ngoài khoảng này còn 1 cảnh báo chưa xử lý xong, gần nhất: SOS lúc/);
+  });
+
+  it('FR-23: hướng dẫn chăm sóc lấy nguyên văn từ thư viện, model chỉ được chọn và không thêm chữ', async () => {
+    // Người dùng riêng: test này hỏi gần chạm giới hạn 10 câu/5 phút.
+    const asker = await registerUser(ctx.app);
+    const subject = await createSubject(ctx, asker.session.user.id, 'Bà Hướng Dẫn');
+    const ask = (question: string) =>
+      asker.agent.post(`/api/v1/subjects/${subject.id}/assistant/ask`).send({ question });
+    const complete = jest.spyOn(fake, 'complete');
+    try {
+      // Câu quen thuộc và câu khẩn: không gọi model, kể cả khi câu chứa chữ bị chặn chẩn đoán.
+      const urgent = await ask('Bà có dấu hiệu bệnh đột quỵ, méo miệng, phải làm gì?');
+      expect(urgent.body).toMatchObject({ status: 'ready', provider: 'template', guide: { id: 'dot-quy' } });
+      expect(urgent.body.guide).toEqual(careGuide('dot-quy'));
+      expect((await ask('Cách phòng ngã trong nhà')).body.guide.id).toBe('phong-nga');
+      expect(complete).not.toHaveBeenCalled();
+
+      // Câu lạ: model chọn mục; phần chữ model viết thêm bị bỏ.
+      complete.mockResolvedValueOnce({
+        content: '{"guide":"giac-ngu","answer":"Cho bà uống thuốc ngủ."}', provider: 'openai-compatible', model: 'fake',
+      });
+      const picked = await ask('Làm sao để bà đêm khỏi trằn trọc?');
+      expect(picked.body.guide).toEqual(careGuide('giac-ngu'));
+      expect(JSON.stringify(picked.body)).not.toContain('thuốc ngủ');
+
+      // Không có mục phù hợp, model bịa mã hoặc model lỗi: nói chưa có hướng dẫn.
+      for (const content of ['{"guide":null}', '{"guide":"chua-benh"}', 'không phải JSON']) {
+        complete.mockResolvedValueOnce({ content, provider: 'openai-compatible', model: 'fake' });
+        const none = await ask('Làm sao để bà ăn ngon hơn?');
+        expect(none.body).toMatchObject({ status: 'degraded', answer: NO_GUIDE_ANSWER });
+        expect(none.body.guide).toBeUndefined();
+      }
+      // Hỏi thuốc, chẩn đoán vẫn bị từ chối.
+      expect((await ask('Bà mất ngủ thì nên uống thuốc gì?')).body.answer).toBe(OUT_OF_SCOPE_ANSWER);
+      expect(complete).toHaveBeenCalledTimes(4);
+    } finally {
+      complete.mockRestore();
+    }
   });
 
   it('câu hỏi chẩn đoán với AI sẵn sàng vẫn bị từ chối trước khi gọi adapter', async () => {

@@ -42,3 +42,7 @@ export const notificationListSchema = z.object({
   unreadCount: z.number().int().nonnegative(),
 });
 export type NotificationList = z.infer<typeof notificationListSchema>;
+
+/** POST /notifications/read — chỉ nhận id đang hiện, để thông báo vừa tới không bị đánh dấu nhầm. */
+export const readNotificationsSchema = z.object({ ids: z.array(idSchema).min(1).max(200) }).strict();
+export type ReadNotificationsInput = z.infer<typeof readNotificationsSchema>;

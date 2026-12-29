@@ -356,7 +356,7 @@ describe('Scheduler chăm sóc (V9.2)', () => {
     await scheduler.runOnce(DIGEST_NOW);
     const bodies = await digestBodies();
     expect(bodies.owner).toContain('Cảnh báo đang mở: 1.');
-    expect(bodies.caregiver).toContain('Cảnh báo: chủ hồ sơ chưa chia sẻ phần này với bạn.');
+    expect(bodies.caregiver).toContain('Cảnh báo: người quản lý chưa chia sẻ phần này với bạn.');
     expect(bodies.caregiver).not.toContain('Cảnh báo đang mở');
   });
 

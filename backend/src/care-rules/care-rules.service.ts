@@ -209,7 +209,7 @@ export class CareRulesService {
 
   private assertOwner(isOwner: boolean): void {
     if (!isOwner) {
-      throw AppError.forbidden('Chỉ chủ hồ sơ được thay đổi quy tắc chăm sóc.');
+      throw AppError.forbidden('Chỉ người quản lý được thay đổi quy tắc chăm sóc.');
     }
   }
 }

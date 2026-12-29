@@ -222,7 +222,7 @@ function sentence(topic: Topic, facts: AnswerFacts): string {
         ? 'Chưa biết mức pin.'
         : `Pin ở lần đo cuối là ${facts.batteryPercent}%.`;
     case 'alerts': {
-      if (!facts.alerts) return 'Chủ hồ sơ chưa chia sẻ cảnh báo với bạn nên trợ lý không trả lời được phần này.';
+      if (!facts.alerts) return 'Người quản lý chưa chia sẻ cảnh báo với bạn nên trợ lý không trả lời được phần này.';
       const outside = facts.alerts.activeOutsidePeriod;
       const older =
         outside.count > 0
@@ -234,7 +234,7 @@ function sentence(topic: Topic, facts: AnswerFacts): string {
       return `Có ${facts.alerts.total} cảnh báo${active}.${latest}${older}`;
     }
     case 'tasks':
-      if (!facts.tasks) return 'Chủ hồ sơ chưa chia sẻ việc bảo trì với bạn.';
+      if (!facts.tasks) return 'Người quản lý chưa chia sẻ việc bảo trì với bạn.';
       return facts.tasks.open === 0
         ? 'Không có việc bảo trì đang mở.'
         : `Có ${facts.tasks.open} việc bảo trì đang mở: ${facts.tasks.titles.join('; ')}.`;
@@ -256,6 +256,11 @@ function sentence(topic: Topic, facts: AnswerFacts): string {
 function askedTopics(question: string): Topic[] {
   const text = normalizeQuestion(question);
   return TOPIC_PATTERNS.filter(([, pattern]) => pattern.test(text)).map(([topic]) => topic);
+}
+
+/** Câu có nhắc tới thứ ứng dụng đang theo dõi (nhịp tim, bước, pin, cảnh báo, lịch nhắc…). */
+export function mentionsMonitoring(question: string): boolean {
+  return askedTopics(question).length > 0;
 }
 
 /**

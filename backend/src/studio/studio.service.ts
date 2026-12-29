@@ -541,7 +541,7 @@ export class StudioService {
         throw AppError.notFound('Không tìm thấy hồ sơ hoặc bạn không có quyền truy cập.');
       }
       if (subjectAccess.role !== 'owner') {
-        throw AppError.forbidden('Chỉ chủ hồ sơ mới được tạo view cho hồ sơ đó.');
+        throw AppError.forbidden('Chỉ người quản lý mới được tạo view cho hồ sơ đó.');
       }
       subjectId = input.subjectId as string;
     } else if (input.scope === 'global') {
