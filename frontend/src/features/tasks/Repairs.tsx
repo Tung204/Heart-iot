@@ -10,6 +10,7 @@ import { StatusPill } from '../../components/StatusPill';
 import { formatDate, formatRelativeTime } from '../../lib/format';
 import { getApiErrorMessage, isConflictError } from '../../lib/api';
 import { zodFieldErrorMap } from '../../lib/validation';
+import { useReturnFocus } from '../../lib/useReturnFocus';
 import { closeMaintenanceTask, closeTaskSchema, fetchMaintenanceTasks, tasksQueryKeys } from './api';
 import { ReportProblem } from './ReportProblem';
 import './tasks.css';
@@ -48,6 +49,7 @@ export function Repairs({
   const canReport = subject?.role === 'owner' && devices.length > 0;
   const headingId = useId();
   const reportRef = useRef<HTMLButtonElement | null>(null);
+  const returnFocus = useReturnFocus(reportRef);
   const [reporting, setReporting] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -65,8 +67,7 @@ export function Repairs({
 
   const closeReport = () => {
     setReporting(false);
-    // Nút “Báo hỏng” vừa gắn lại sau khi form đóng.
-    requestAnimationFrame(() => reportRef.current?.focus());
+    returnFocus();
   };
 
   return (

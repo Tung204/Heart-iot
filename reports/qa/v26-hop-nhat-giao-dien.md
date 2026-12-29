@@ -35,11 +35,13 @@ Yêu cầu của người dùng: lấy bản `master`, đưa sang những gì đ
 
 ## Kiểm
 
-API 692/692, web 544/544, E2E 114/114 (Chromium, Firefox, WebKit). Typecheck, build, `openapi:check`, tài liệu `--check` đạt.
+API 692/692, web 545/545, E2E 114/114 (Chromium, Firefox, WebKit). Typecheck, build, `openapi:check`, tài liệu `--check` đạt.
 
 Chụp 15 trang bằng tài khoản quản lý ở 1400×800 và 390×844: không tràn ngang, không chữ nào dưới 13 px (trừ nhãn trong hình vẽ). Chụp thêm một số trang chính với vai xem cùng, tài khoản mới tinh, quản trị; Hôm nay ở 1024×768, 1920×1000, 320×568 chữ lớn; trang chủ và đăng nhập nền tối.
 
 Lỗi tìm thấy khi ghép và đã sửa: nút Gọi trên máy 320×568 chữ lớn bị che 3 px; thông báo đẩy mở nhầm người khi tài khoản theo dõi nhiều người; câu trả lời “đóng trình duyệt không nhận được cảnh báo” ở trang chủ đã sai so với tính năng.
+
+CI lần đầu hỏng một bài: trên máy chậm, con trỏ không về nút “Báo hỏng” sau khi gửi vì trang đưa con trỏ trước khi nút hiện lại. Sửa bằng `lib/useReturnFocus.ts`, áp dụng cho cả Trợ lý, Đổi mật khẩu và Sửa tên.
 
 **Chưa kiểm:** điện thoại thật, trình đọc màn hình, người dùng thật, PostgreSQL thật với migration 0022, thông báo đẩy thật sau khi tách công tắc.
 

@@ -5,6 +5,7 @@ import { Button } from '../../components/Button';
 import { TextField } from '../../components/Field';
 import { getApiErrorMessage } from '../../lib/api';
 import { apiValidationFieldErrors, fieldErrorMap } from '../../lib/validation';
+import { useReturnFocus } from '../../lib/useReturnFocus';
 import { updateProfileSchema } from '../auth/api';
 import { SettingRow } from './SettingRow';
 import { useUpdateProfile } from './useAccountSettings';
@@ -28,14 +29,14 @@ export function ProfileCard({ user }: ProfileCardProps) {
   const [saved, setSaved] = useState(false);
   const [editing, setEditing] = useState(false);
   const editRef = useRef<HTMLButtonElement | null>(null);
+  const returnFocus = useReturnFocus(editRef);
 
   const close = () => {
     setEditing(false);
     setDisplayName(user.displayName);
     setFieldError(undefined);
     setFormError(null);
-    // Nút “Sửa” vừa gắn lại sau khi form đóng.
-    requestAnimationFrame(() => editRef.current?.focus());
+    returnFocus();
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {

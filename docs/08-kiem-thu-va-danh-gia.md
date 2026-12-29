@@ -4,7 +4,7 @@
 
 ## Bằng chứng ngày 30/12/2026 — ghép giao diện master với tính năng v25 (v26)
 
-API 692/692, web 544/544, E2E 114/114 trên ba trình duyệt. Quyết định, lỗi tìm thấy và phần chưa kiểm nằm trong [báo cáo v26](../reports/qa/v26-hop-nhat-giao-dien.md).
+API 692/692, web 545/545, E2E 114/114 trên ba trình duyệt. Quyết định, lỗi tìm thấy và phần chưa kiểm nằm trong [báo cáo v26](../reports/qa/v26-hop-nhat-giao-dien.md).
 
 ## Bằng chứng ngày 29/12/2026 — rà từng màn hình, lịch sử trò chuyện (v25)
 

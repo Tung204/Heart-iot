@@ -9,6 +9,7 @@ import { Button } from '../../components/Button';
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { useMe } from '../auth/useAuth';
 import { formatDayKey } from '../../lib/format';
+import { useReturnFocus } from '../../lib/useReturnFocus';
 import { formatWeekdays } from '../care/labels';
 import { RequestAccessLink } from '../share/RequestAccessLink';
 import {
@@ -129,6 +130,7 @@ export function AssistantChat({ subjectId, displayName, timezone, owner, canUseA
   const controller = useRef<AbortController | null>(null);
   const draftKeys = useRef(new Map<string, string>());
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const returnFocus = useReturnFocus(inputRef, { preventScroll: true });
   const fileRef = useRef<HTMLInputElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
 
@@ -269,7 +271,7 @@ export function AssistantChat({ subjectId, displayName, timezone, owner, canUseA
       lock.current = false;
       if (mounted.current) {
         setSending(null);
-        requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+        returnFocus();
       }
     }
   };

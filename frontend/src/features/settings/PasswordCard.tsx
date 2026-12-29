@@ -4,6 +4,7 @@ import { Button } from '../../components/Button';
 import { PasswordField } from '../../components/Field';
 import { getApiErrorMessage } from '../../lib/api';
 import { apiValidationFieldErrors, zodFieldErrorMap } from '../../lib/validation';
+import { useReturnFocus } from '../../lib/useReturnFocus';
 import { changePasswordSchema } from '../auth/api';
 import { RecoveryCodeNotice } from '../auth/RecoveryCodeNotice';
 import { SettingRow } from './SettingRow';
@@ -27,6 +28,7 @@ export function PasswordCard() {
   const [saved, setSaved] = useState(false);
   const [open, setOpen] = useState(false);
   const openRef = useRef<HTMLButtonElement | null>(null);
+  const returnFocus = useReturnFocus(openRef);
 
   const clearSecretFields = () => {
     setCurrentPassword('');
@@ -39,8 +41,7 @@ export function PasswordCard() {
     setFieldErrors({});
     setFormError(null);
     setOpen(false);
-    // Nút “Đổi” vừa gắn lại sau khi form đóng.
-    requestAnimationFrame(() => openRef.current?.focus());
+    returnFocus();
   };
 
   const focusField = (id: string) => {
