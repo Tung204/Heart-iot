@@ -227,6 +227,7 @@ export function AlertsPage() {
         <PageLoader label="Đang tải…" />
       ) : !activeSubject ? (
         <EmptyState
+          art="user"
           title="Chưa có ai để theo dõi"
           headingLevel={2}
           description="Thêm người thân để nhận cảnh báo của họ."
@@ -387,7 +388,7 @@ export function AlertsPage() {
                         <div className="alerts-row__actions">
                           {canAct && callFirst ? (
                             <a
-                              className="button button--primary button--sm"
+                              className="button button--danger button--sm"
                               href={toTelHref(callFirst.phone)}
                               aria-label={`Gọi ${callFirst.name}`}
                             >

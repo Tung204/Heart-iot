@@ -24,8 +24,9 @@
   margin-inline: auto;
   padding: var(--space-5);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-m);
-  background: var(--bg-surface);
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-card);
   color: var(--text-primary);
   min-width: 0;
 }

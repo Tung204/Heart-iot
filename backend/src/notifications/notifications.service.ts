@@ -27,6 +27,7 @@ import { AppError } from '../common/app-error';
 import { AccessService } from '../access/access.service';
 import type { DbExecutor } from '../incidents/incidents.service';
 import { ENV, loadEnv, type AppEnv } from '../config/env';
+import { carePushText } from './care-push';
 import {
   PUSH_TRANSPORT,
   PushTransportError,
@@ -305,11 +306,19 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
   ): Promise<'sent' | 'superseded'> {
     if (!this.env.WEB_PUSH_ENABLED) return 'superseded';
     const preferenceRows = await tx
-      .select({ enabled: notificationPreferences.webPushEnabled })
+      .select({
+        webPushEnabled: notificationPreferences.webPushEnabled,
+        webPushCareEnabled: notificationPreferences.webPushCareEnabled,
+      })
       .from(notificationPreferences)
       .where(eq(notificationPreferences.userId, row.recipientUserId))
       .limit(1);
-    if (!preferenceRows[0]?.enabled) return 'superseded';
+    const kind = row.kind as NotificationKind;
+    const isCare = kind === 'care_rule' || kind === 'care_digest';
+    const pref = preferenceRows[0];
+    if (isCare ? !pref?.webPushCareEnabled : !pref?.webPushEnabled) {
+      return 'superseded';
+    }
 
     const subscriptions = await tx
       .select({
@@ -325,12 +334,22 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       );
     if (subscriptions.length === 0) return 'superseded';
 
-    const payload: PushPayload = {
-      title: row.title ?? 'Cảnh báo mới',
-      body: row.body ?? 'Mở ứng dụng để xem và xác nhận cảnh báo.',
-      url: row.incidentId ? `/app/alerts/${row.incidentId}` : '/app/care',
-      tag: row.incidentId ? `alert:${row.incidentId}` : `notification:${row.id}`,
-    };
+    const payload: PushPayload = isCare
+      ? {
+          ...carePushText(kind, row.title),
+          url: row.subjectId ? `/app/care?subjectId=${row.subjectId}` : '/app/care',
+          tag: row.subjectId ? `care:${row.subjectId}:${kind}` : `notification:${row.id}`,
+          ...(row.subjectId ? { target: { kind: 'care', subjectId: row.subjectId } } : {}),
+        }
+      : {
+          title: row.title ?? (kind === 'escalation' ? 'Nhắc lại cảnh báo' : 'Cảnh báo mới'),
+          body: row.body ?? 'Mở ứng dụng để xem và xác nhận cảnh báo.',
+          url: row.incidentId ? `/app/alerts/${row.incidentId}` : '/app/care',
+          tag: row.incidentId ? `alert:${row.incidentId}` : `notification:${row.id}`,
+          ...(row.incidentId && row.subjectId
+            ? { target: { kind: 'alert', alertId: row.incidentId, subjectId: row.subjectId } }
+            : {}),
+        };
 
     let success = 0;
     let lastTransient: unknown = null;

@@ -11,11 +11,17 @@ export type PushSubscriptionData = {
   auth: string;
 };
 
+/** Đích điều hướng chuẩn hóa dùng chung cho Web Service Worker và Mobile App sau này. */
+export type PushPayloadTarget =
+  | { kind: 'alert'; alertId: string; subjectId: string }
+  | { kind: 'care'; subjectId: string };
+
 export type PushPayload = {
   title: string;
   body: string;
   url: string;
   tag: string;
+  target?: PushPayloadTarget;
 };
 
 export interface PushTransport {

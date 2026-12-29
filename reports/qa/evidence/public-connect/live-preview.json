@@ -1,0 +1,24 @@
+{
+  "checkedAt": "2026-11-27T04:20:17.945Z",
+  "api": "local, không mock",
+  "results": [
+    {
+      "route": "/",
+      "h1": "Hiểu sức khỏe. Gần người thân.",
+      "meStatus": 401,
+      "overflow": 0
+    },
+    {
+      "route": "/login",
+      "h1": "Đăng nhập",
+      "meStatus": 401,
+      "overflow": 0
+    },
+    {
+      "route": "/register",
+      "h1": "Tạo tài khoản",
+      "meStatus": 401,
+      "overflow": 0
+    }
+  ]
+}

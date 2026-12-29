@@ -63,6 +63,14 @@ export function buildAlertPolicyPreview(
   };
 }
 
+function hasPreviewBody(input: unknown): boolean {
+  if (input === undefined || input === null) return false;
+  if (typeof input === 'object' && !Array.isArray(input)) {
+    return Object.keys(input as Record<string, unknown>).length > 0;
+  }
+  return true;
+}
+
 @Injectable()
 export class AlertPolicyService {
   private readonly logger = new Logger(AlertPolicyService.name);
@@ -162,10 +170,21 @@ export class AlertPolicyService {
     return this.toView(subjectId, row);
   }
 
-  async preview(user: UserSummary, subjectId: string): Promise<AlertPolicyPreview> {
-    const view = await this.get(user, subjectId);
+  async preview(
+    user: UserSummary,
+    subjectId: string,
+    draftInput?: unknown,
+  ): Promise<AlertPolicyPreview> {
+    const access = await this.access.requireSubject(user.id, subjectId);
+    this.assertOwner(access.role === 'owner');
+    const config = hasPreviewBody(draftInput)
+      ? this.parseConfig(draftInput)
+      : await (async () => {
+          const row = await this.activeRow(subjectId);
+          return (row ? this.toView(subjectId, row) : defaultAlertPolicyView(subjectId)).config;
+        })();
     const recipients = await listAlertRecipients(this.db, subjectId);
-    return buildAlertPolicyPreview(view.config, new Date(), recipients);
+    return buildAlertPolicyPreview(config, new Date(), recipients);
   }
 
   /** Cho scheduler/test: chỉ đọc bản active, không cần user. */

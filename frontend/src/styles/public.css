@@ -5,8 +5,7 @@
 .public {
   display: flex;
   flex-direction: column;
-    min-height: 100vh;
-  background: #fffdf7;
+  min-height: 100vh;
 }
 
 .public > main {
@@ -40,25 +39,6 @@
 
 /* ---------- Giới thiệu: lời mời bên trái, một ngày trong ứng dụng bên phải ---------- */
 
-.landing-hero {
-  padding-block: var(--space-4) var(--space-6);
-  background: linear-gradient(#fffdf7 62%, #eef6ed);
-}
-.landing-hero__inner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5) var(--space-6);
-  align-items: center;
-}
-@media (min-width: 900px) {
-  .landing-hero {
-    padding-block: var(--space-6) var(--space-7);
-  }
-  .landing-hero__inner {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 .landing-hero__copy {
   display: flex;
   flex-direction: column;
@@ -66,57 +46,12 @@
   gap: var(--space-4);
   min-width: 0;
 }
-
-.landing-hero__title {
-    font-size: clamp(2.15rem, 5vw, 3.75rem);
-  letter-spacing: -0.03em;
-  line-height: 1.12;
-  text-wrap: balance;
-}
-
-@media (min-width: 768px) {
-  .landing-hero__title {
-    line-height: 1.1;
-  }
-}
-
-.landing-hero__title span {
-  display: inline-block;
-}
-.landing-hero__title span:first-child {
-  color: var(--action);
-  background: linear-gradient(transparent 80%, #ffe2a2 80%, #ffe2a2 93%, transparent 93%);
-}
-.landing-hero__lead {
-  max-width: 40ch;
-  font-size: var(--text-lg);
-  line-height: 1.5;
-  color: var(--text-secondary);
-  text-wrap: pretty;
-}
-
 .landing-hero__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  width: 100%;
 }
 
-@media (max-width: 430px) {
-  .landing-hero__actions .button {
-    flex: 1 1 max-content;
-  }
-}
-
-/* Dòng an toàn ngay dưới CTA, không ẩn bớt bằng CSS. */
-.landing-hero__note {
-  max-width: 54ch;
-  font-size: var(--text-sm);
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-/* Trạng thái phiên: đang kiểm tra hoặc lỗi mạng-5xx (khác khách 401). */
 .landing-session {
   display: flex;
   flex-direction: column;
@@ -135,54 +70,6 @@
 }
 
 /* ---------- Ba việc chính ---------- */
-
-.landing-rows {
-  padding-block: var(--space-5) var(--space-7);
-  background: #eef6ed;
-}
-.landing-rows__title {
-  margin: 0 0 var(--space-4);
-  font-size: var(--text-xl);
-}
-.landing-rows__list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5) var(--space-6);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-@media (min-width: 768px) {
-  .landing-rows__list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-.landing-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--space-4);
-}
-.landing-row__icon {
-  grid-row: span 2;
-  display: block;
-  width: 3.25rem;
-  height: 3.25rem;
-  padding: 0.75rem;
-  border-radius: var(--radius-s);
-  background: #fff;
-  color: var(--action);
-}
-.landing-row__title {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-lg);
-}
-.landing-row__text {
-  margin: 0;
-  max-width: 40ch;
-  color: var(--text-secondary);
-}
-
-/* ---------- 404 công khai: layout phẳng, không dùng thẻ auth ---------- */
 
 .public-main {
   display: flex;

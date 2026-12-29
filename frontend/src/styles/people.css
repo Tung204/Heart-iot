@@ -413,7 +413,7 @@
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 10px;
-  background: var(--action-soft) var(--glyph) center / 58% no-repeat;
+  background: var(--tint, var(--bg-well)) var(--glyph) center / 58% no-repeat;
 }
 .person-overview__title--watch {
   --glyph: url('../art/watch.svg');
@@ -423,6 +423,7 @@
 }
 .person-overview__title--phone {
   --glyph: url('../art/phone.svg');
+  --tint: var(--danger-led);
 }
 .person-overview__list {
   padding: 0;

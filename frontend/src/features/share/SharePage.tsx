@@ -440,17 +440,14 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
       });
   };
 
-  const pageHeader = (pinned?: typeof subject) => (
-      <PageHeader
-        title={pinned ? `Người xem cùng · ${pinned.displayName}` : 'Người xem cùng'}
-        breadcrumb={<BackLink to="/app/subjects" label="Gia đình" />}
-      />
+  const pageHeader = (
+    <PageHeader title="Người xem cùng" breadcrumb={<BackLink to="/app/subjects" label="Gia đình" />} />
   );
 
   if (subjects.isPending) {
     return (
       <div className="stack people-page">
-        {pageHeader()}
+        {pageHeader}
         <PageLoader label="Đang tải…" />
       </div>
     );
@@ -458,7 +455,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
   if (subjects.isError) {
     return (
       <div className="stack people-page">
-        {pageHeader()}
+        {pageHeader}
         <ErrorState
           headingLevel={2}
           title="Không tải được hồ sơ"
@@ -471,7 +468,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
   if (!subject) {
     return (
       <div className="stack people-page">
-        {pageHeader()}
+        {pageHeader}
         <EmptyState
           title="Không tìm thấy hồ sơ"
           description="Hồ sơ không tồn tại hoặc bạn không còn quyền truy cập."
@@ -575,14 +572,14 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
 
   return (
     <div className="stack people-page">
-      {pageHeader(subject)}
+      {pageHeader}
       {inviteDialog}
 
       <div className="share-columns">
       <section id="share" aria-labelledby="share-heading" className="panel share-block">
         <div className="share-block__head">
           <h2 id="share-heading" className="panel__title" tabIndex={-1} ref={shareHeadingRef}>
-            Ai đang xem cùng
+            Ai đang xem cùng {subject.displayName}
           </h2>
           <Button ref={inviteButtonRef} size="sm" onClick={() => setInviteOpen(true)}>
             Mời người thân

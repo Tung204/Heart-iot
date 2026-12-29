@@ -27,18 +27,17 @@ test('landing hiển thị tên sản phẩm, trợ lý AI và dòng an toàn tr
   await page.goto('/');
 
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Biết người thân ở nhà có ổn không' }),
+    page.getByRole('heading', { level: 1, name: 'Hiểu sức khỏe. Gần người thân.' }),
   ).toBeVisible();
   await expect(page).toHaveTitle(/Theo dõi sức khỏe/);
   await expect(page.getByText('Theo dõi sức khỏe', { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole('heading', { level: 3, name: 'Trợ lý' })).toBeVisible();
-  // Biểu đồ trang chủ là minh họa và phải ghi rõ điều đó.
-  await expect(page.getByText('Hình minh họa')).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Trợ lý AI/ })).toBeVisible();
+  // Ảnh trang chủ là dữ liệu mẫu và phải ghi rõ điều đó.
+  await expect(page.getByText('Hình minh họa với dữ liệu mẫu')).toBeVisible();
 
-  // Header chỉ logo; hero là nơi duy nhất có CTA, mỗi đích đúng một link.
-  // v7 giữ header một link nhưng không còn là nơi đặt CTA — kiểm bằng landmark.
+  // Header có logo và ba mục trong trang; hero là nơi duy nhất có CTA, mỗi đích đúng một link.
   const header = page.getByRole('banner');
-  await expect(header.getByRole('link')).toHaveCount(1);
+  await expect(header.getByRole('link')).toHaveCount(4);
   await expect(page.getByRole('link', { name: 'Tạo tài khoản' })).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Đăng nhập' })).toHaveCount(1);
 

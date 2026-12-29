@@ -13,14 +13,14 @@ const HERO_NOTE =
   'Cần có mạng để nhận cảnh báo. Ứng dụng không tự gọi cấp cứu, khi nguy cấp hãy gọi 115.';
 const SESSION_UNKNOWN = 'Không kiểm tra được phiên đăng nhập.';
 
-// FR-01 (phần công khai) — landing v7: một H1, một câu giá trị, CTA rõ, sơ đồ
-// chữ và ba hàng thông tin ngắn; không hero nhịp tim/ba thẻ tính năng.
+// FR-01 (phần công khai): một H1, một câu giá trị, nút rõ, dòng an toàn ngay dưới nút;
+// ba tính năng có ảnh thật, sơ đồ kết nối và câu hỏi thường gặp.
 describe('LandingPage', () => {
   it('khách: một H1, một câu giá trị, CTA đúng đích và dòng giới hạn sau CTA', async () => {
     renderApp('/', () => me401Response());
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Biết người thân ở nhà có ổn không' }),
+      screen.getByRole('heading', { level: 1, name: 'Hiểu sức khỏe. Gần người thân.' }),
     ).toBeInTheDocument();
     expect(
       screen.getByText('Xem nhịp tim, nhận cảnh báo té ngã và nhắc thuốc cho ông bà, cha mẹ từ xa.'),
@@ -34,11 +34,13 @@ describe('LandingPage', () => {
     expect(loginLinks).toHaveLength(1);
     expect(loginLinks[0]).toHaveAttribute('href', '/login');
 
-    // Header chỉ logo, hero là nơi duy nhất có CTA.
+    // Header có logo và mục lục trong trang; hero là nơi duy nhất có CTA.
     const header = document.querySelector('header.site-header') as HTMLElement | null;
     expect(header).not.toBeNull();
     if (header) {
-      expect(within(header).getAllByRole('link')).toHaveLength(1);
+      expect(within(header).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+        '/', '#landing-rows-title', '#home-connection-title', '#home-questions-title',
+      ]);
       expect(within(header).getByRole('link', { name: 'Theo dõi sức khỏe' })).toHaveAttribute(
         'href',
         '/',
@@ -55,9 +57,9 @@ describe('LandingPage', () => {
     expect(note).toHaveTextContent('không tự gọi cấp cứu');
     expect(note).toHaveTextContent('khi nguy cấp hãy gọi 115');
 
-    // Biểu đồ trang chủ là minh họa, phải ghi rõ để không bị hiểu là số đo thật.
-    const preview = document.querySelector('figure.day-preview') as HTMLElement;
-    expect(within(preview).getByText('Hình minh họa')).toBeInTheDocument();
+    // Ảnh trang chủ là dữ liệu mẫu, phải ghi rõ để không bị hiểu là số đo thật.
+    const preview = document.querySelector('figure.public-product') as HTMLElement;
+    expect(within(preview).getByText('Hình minh họa với dữ liệu mẫu')).toBeInTheDocument();
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.queryByText(/An Nhiên/)).toBeNull();
@@ -66,24 +68,34 @@ describe('LandingPage', () => {
     expect(document.body.textContent).not.toMatch(/chẩn đoán|điều trị|tự gọi cấp cứu thay bạn/i);
   });
 
-  it('ba hàng thông tin ngắn thay cho khối ba thẻ tính năng', () => {
+  it('khám phá ba tính năng bằng chuột và bàn phím, ảnh đúng mục và ghi rõ dữ liệu mẫu', async () => {
     renderApp('/', () => me401Response());
+    const user = userEvent.setup();
 
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Ba việc ứng dụng làm giúp bạn' }),
-    ).toBeInTheDocument();
-    const rows = document.querySelectorAll('.landing-row');
-    expect(rows).toHaveLength(3);
-    expect(document.querySelector('.capability')).toBeNull();
-    expect(document.querySelectorAll('.card')).toHaveLength(0);
-    expect(screen.getByRole('heading', { level: 3, name: 'Theo dõi' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Cảnh báo' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Trợ lý' })).toBeInTheDocument();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(3);
+    const panel = screen.getByRole('tabpanel');
+    const shown = () => within(panel).getByRole('img').getAttribute('src');
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(shown()).toBe('/images/home/today.webp');
+    expect(within(panel).getByText('Ảnh chụp ứng dụng với dữ liệu mẫu.')).toBeInTheDocument();
+    await user.click(tabs[1]!);
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(tabs[0]).toHaveAttribute('tabindex', '-1');
+    expect(shown()).toBe('/images/home/alerts.webp');
+    await user.keyboard('{ArrowRight}');
+    expect(tabs[2]).toHaveFocus();
+    expect(shown()).toBe('/images/home/assistant.webp');
+    await user.keyboard('{ArrowRight}');
+    expect(tabs[0]).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(tabs[2]).toHaveFocus();
+  });
 
-    // Copy dài/khối lặp của bản cũ đã bỏ hẳn.
-    expect(screen.queryByRole('heading', { name: 'Cách hoạt động' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Trợ lý ở trung tâm' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Ranh giới an toàn' })).toBeNull();
+  it('câu hỏi thường gặp nói đúng việc ứng dụng đang làm được', () => {
+    renderApp('/', () => me401Response());
+    expect(screen.getByText(/Có, nếu bật Thông báo trong mục Tài khoản/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/chủ hồ sơ/i);
   });
 
   it('đã đăng nhập thì chỉ có đúng một CTA mở ứng dụng', async () => {

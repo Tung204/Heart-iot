@@ -155,6 +155,13 @@
       "when": 1798513766598,
       "tag": "0021_assistant_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798564074433,
+      "tag": "0022_web_push_care",
+      "breakpoints": true
     }
   ]
 }

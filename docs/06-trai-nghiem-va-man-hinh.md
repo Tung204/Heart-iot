@@ -4,13 +4,24 @@
 
 **Trạng thái 27/12/2026 (v13):** bố cục và hình thức được làm lại, giữ nguyên API và luật quyền. **Hôm nay** (`/app`) là màn theo dõi có số đo, **Lịch nhắc** (`/app/care`) và **Trợ lý** (`/app/assistant`) là mục điều hướng riêng. Người dùng đã yêu cầu thay trực tiếp bản cũ; **giảng viên chưa duyệt** và chưa thử với người cao tuổi hoặc người chăm sóc thật.
 
+## Hiện trạng giao diện v26 (30/12/2026): hướng B “Thiết bị” trên tính năng v25
+
+Theo yêu cầu của người dùng, giao diện lấy từ nhánh `master` (hướng B “Thiết bị”, 23/12/2026), tính năng và các chỗ đã sửa lấy từ v25. Lý do từng lựa chọn, phương án khác và kết quả kiểm ở [báo cáo v26](../reports/qa/v26-hop-nhat-giao-dien.md). Giảng viên chưa duyệt, chưa thử với gia đình thật.
+
+- **Vật liệu:** nền nhôm có lưới chấm, khung là mô-đun có hai ốc vít, nút là phím có gờ và lún khi nhấn, nhãn trạng thái có đèn LED kèm chữ.
+- **Màu:** mực là bấm được; cam `--signal` chỉ cho đồ họa (kim, đường biểu đồ, gạch chân), không dùng làm chữ trên nền sáng; đỏ chỉ cho cảnh báo. Sọc vàng đen chỉ hiện khi có cảnh báo chưa ai nhận.
+- **Chữ:** Space Grotesk cho mọi nội dung; JetBrains Mono chỉ cho số đo, giờ trên trục và số thứ tự. Giữ thang cỡ của v25, nhỏ nhất 13 px, không viết hoa cả câu.
+- **Số đo:** Hôm nay có đồng hồ kim (40 đến 160 nhịp/phút, không vẽ vùng bình thường vì chưa có ngưỡng được duyệt) cạnh trục 24 giờ trên màn tối. Khoảng không có số đo gạch chéo và có chú giải bằng chữ.
+- **Trang công khai:** trang chủ có ảnh ứng dụng, ba tính năng, sơ đồ kết nối và câu hỏi thường gặp; đăng nhập, đăng ký, quên mật khẩu chung một khung. Có chế độ sáng, tối, tự động (chỉ ở ba trang này).
+
+Các quy tắc bố cục của v19 đến v25 bên dưới vẫn đang dùng; riêng mục màu đã được thay bằng mục màu ở trên.
+
 ## Hiện trạng giao diện v19 (28/12/2026)
 
 Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu làm gọn lại. Lớp xem trước v17/v18 đã được gộp vào một hệ CSS và bỏ chế độ `dev:design`. Giảng viên chưa duyệt, chưa thử với gia đình thật. Lý do, phương án khác và kết quả kiểm ở [báo cáo v19](../reports/qa/v19-giao-dien.md), ảnh ở [trang so sánh](../reports/qa/evidence/v19-giao-dien/index.html).
 
 - **Đọc theo chữ Z:** tên trang bên trái, việc chính cùng hàng bên phải; nội dung chính ở giữa, việc phụ ở hàng dưới hoặc cột phải.
 - **Sáu cỡ chữ** trong `styles/tokens.css`: 13, 15, 17, 20, 28 và 48 px (nhân 1,25 khi bật chữ lớn). Không đặt cỡ chữ bằng số ở từng màn; riêng tiêu đề trang giới thiệu co theo bề rộng.
-- **Màu:** xanh lá là bấm được, xanh dương là số đo, đỏ chỉ cho cảnh báo, cam cho giờ nhắc.
 - **Khung dùng chung:** `.panel`, `.tiles`, `.columns`, `.segments`, `.more`, `.switch`, `.dialog` trong `components/primitives.css`.
 - **Đầu trang một kiểu (v25):** `PageHeader` luôn một hàng, cao bằng nhau ở mọi trang: mũi tên quay lại, tên trang, bộ chọn, nút chính ở mép phải.
 - **Khung cao bằng nhau (v25):** từ 1024 px, khung cuối mỗi cột giãn tới đáy cửa sổ (`.columns--fill`), khung cùng hàng kết thúc cùng một đường. Trang chưa có gì thì hình và câu nằm giữa khung (`EmptyState` có `art`).
@@ -28,15 +39,15 @@ Người dùng đã đồng ý dùng v18 làm giao diện chính và yêu cầu 
 
 | Thành phần | Desktop (≥1024px) | Hẹp (<1024px) |
 | --- | --- | --- |
-| Điều hướng | Cột trắng 256px, 6 mục có icon; nút **Thu gọn menu** còn 76px, nhớ theo máy | Topbar (có nút Trợ lý) + thanh dưới 5 mục |
-| Tài khoản | Avatar ở cuối cột | Avatar ở topbar |
+| Điều hướng | Một thanh ngang dính đầu trang: thương hiệu, 6 phím đánh số 01 đến 06, người đang theo dõi, tài khoản. Dưới 1280px bỏ số thứ tự và chữ thương hiệu; đồng hồ chỉ hiện từ 1440px | Topbar (có nút Trợ lý) + thanh dưới 5 mục |
+| Tài khoản | Avatar ở cuối thanh | Avatar ở topbar |
 | Nội dung | `main` có `tabIndex=-1`, tự focus sau khi đổi trang | Cùng khung, chừa chỗ cho thanh dưới |
 
 - **Sáu mục:** Hôm nay (`/app`), Cảnh báo (`/app/alerts`), Sức khỏe (`/app/overview`), Lịch nhắc (`/app/care`), Trợ lý (`/app/assistant`), Gia đình (`/app/subjects`). Trên màn hẹp, Trợ lý nằm ở topbar để năm mục còn lại đủ rộng cho chữ. `routeScope` là nguồn duy nhất quyết định mục đang mở.
 - **Tab trong mục:** chỉ Cảnh báo có tab (Cần xử lý / Đã xong / Thông báo). Lịch nhắc và Gia đình không chia tab. Trang con có mũi tên quay lại trước tên trang.
 - **Badge trên mục Cảnh báo** là **số cảnh báo đang mở của hồ sơ đang xem** (không phải số thông báo chưa đọc). Danh sách tải tối đa 20, còn trang sau thì hiện `20+`; trình đọc màn hình đọc câu “N cảnh báo đang mở”, con số chỉ là phần nhìn.
 - **Admin không có hồ sơ:** nav chỉ còn một mục **Quản trị** để không dẫn vào các trang sức khỏe sẽ 404.
-- **Người đang theo dõi** nằm cố định trong khung: dưới tên ứng dụng ở cột trái, hoặc cạnh biểu tượng trên màn hẹp. Nhiều người thì là ô chọn. Trang ghim theo URL (chi tiết cảnh báo, người xem cùng) tự nói tên và khung để trống chỗ này, tránh hiện hai tên khác nhau.
+- **Người đang theo dõi** nằm cố định trong khung: cạnh avatar trên thanh ngang, hoặc cạnh biểu tượng trên màn hẹp. Nhiều người thì là ô chọn. Trang ghim theo URL (chi tiết cảnh báo, người xem cùng) tự nói tên và khung để trống chỗ này, tránh hiện hai tên khác nhau.
 - **Vai trò theo từng hồ sơ:** ghi ngay trên tên người được theo dõi, “Đang theo dõi” hoặc “Bạn xem cùng”; một tài khoản có thể quản lý người này và xem cùng người kia.
 - **Menu tài khoản ở avatar:** tên, thêm “Quản trị” nếu là admin (không hiện email), mục **Tài khoản** → `/app/settings`, mục **Quản trị** chỉ với admin, công tắc chữ lớn `Aa`, và **Đăng xuất** có hỏi lại. **Không có link Studio trong menu.** Menu đóng bằng `Escape`, click ngoài hoặc mất focus; điều hướng bằng mũi tên/Home/End.
 - **Banner trong khung:** “Có thông báo mới cho hồ sơ …” (`role=status`, có “Xem thông báo” mở đúng incident và “Đóng”), “Mất cập nhật trực tiếp — đang thử lại” khi SSE rớt, và banner thu hồi quyền (`role=alert`) kèm việc dọn dữ liệu hồ sơ khỏi màn hình.

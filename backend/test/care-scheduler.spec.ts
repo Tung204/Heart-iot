@@ -429,7 +429,7 @@ describe('Scheduler chăm sóc (V9.2)', () => {
     // Bật thông báo đẩy: nhận thêm qua kênh đó, màn hình khóa không lộ tên thuốc.
     const env = ctx.app.get<AppEnv>(ENV);
     Object.assign(env, { WEB_PUSH_ENABLED: true });
-    await db.insert(notificationPreferences).values({ userId: owner.session.user.id, webPushEnabled: true });
+    await db.insert(notificationPreferences).values({ userId: owner.session.user.id, webPushCareEnabled: true });
     await db.insert(pushSubscriptions).values({
       userId: owner.session.user.id,
       endpoint: 'https://push.example.test/send/scheduler',
@@ -474,5 +474,53 @@ describe('Scheduler chăm sóc (V9.2)', () => {
       .from(notificationOutbox);
     expect(rows.find((row) => row.recipient === owner.session.user.id)?.status).toBe('sent');
     expect(rows.find((row) => row.recipient === caregiver.session.user.id)?.status).toBe('superseded');
+  });
+
+  it('khi WEB_PUSH_ENABLED bật: chỉ xếp web_push nhóm chăm sóc cho người bật webPushCare và không lộ số đo', async () => {
+    const env = ctx.app.get<AppEnv>(ENV);
+    const previous = env.WEB_PUSH_ENABLED;
+    (env as { WEB_PUSH_ENABLED: boolean }).WEB_PUSH_ENABLED = true;
+    try {
+      await db.delete(notificationPreferences);
+      await db.delete(pushSubscriptions);
+      await db.insert(notificationPreferences).values([
+        { userId: owner.session.user.id, webPushEnabled: true, webPushCareEnabled: true },
+        { userId: caregiver.session.user.id, webPushEnabled: true, webPushCareEnabled: false },
+      ]);
+      await db.insert(pushSubscriptions).values([
+        {
+          userId: owner.session.user.id,
+          endpoint: `https://push.example.test/care/${crypto.randomUUID()}`,
+          p256dh: 'BL7ELU24fJTAlH5Kyl8N6BDCac8u9li_U5PIwG963MOvdYs9s7LSzj8x_7v7RFdLZ9Eap50PiiyF5K0TDAis7t0',
+          auth: 'juarI8x__VnHvsOgfeAPHg',
+        },
+        {
+          userId: caregiver.session.user.id,
+          endpoint: `https://push.example.test/care/${crypto.randomUUID()}`,
+          p256dh: 'BL7ELU24fJTAlH5Kyl8N6BDCac8u9li_U5PIwG963MOvdYs9s7LSzj8x_7v7RFdLZ9Eap50PiiyF5K0TDAis7t0',
+          auth: 'juarI8x__VnHvsOgfeAPHg',
+        },
+      ]);
+
+      await setDigest();
+      await insertWornDay(120);
+      await scheduler.runOnce(DIGEST_NOW);
+
+      const pushRows = await db
+        .select()
+        .from(notificationOutbox)
+        .where(eq(notificationOutbox.channel, 'web_push'));
+      expect(pushRows).toHaveLength(1);
+      expect(pushRows[0]).toMatchObject({
+        recipientUserId: owner.session.user.id,
+        kind: 'care_digest',
+        title: 'Bản tin chăm sóc',
+      });
+      expect(pushRows[0]?.body).not.toContain('120');
+    } finally {
+      (env as { WEB_PUSH_ENABLED: boolean }).WEB_PUSH_ENABLED = previous;
+      await db.delete(pushSubscriptions);
+      await db.delete(notificationPreferences);
+    }
   });
 });

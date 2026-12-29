@@ -52,6 +52,7 @@ function installBrowser(permission: NotificationPermission = 'default') {
 function api(options: { available?: boolean; saveFails?: boolean } = {}) {
   const calls: Array<{ path: string; method: string; body: unknown }> = [];
   let webPush = false;
+  let webPushCare = false;
   let saved = false;
   const handler: FetchHandler = (url, init) => {
     const path = url.replace('/api/v1', '');
@@ -66,11 +67,15 @@ function api(options: { available?: boolean; saveFails?: boolean } = {}) {
     };
     if (path === '/me') return mockResponse({ user: USER });
     if (path === '/me/notification-preferences') {
-      if (method === 'PUT') webPush = body.webPush;
+      if (method === 'PUT') {
+        webPush = body.webPush ?? webPush;
+        webPushCare = body.webPushCare ?? webPushCare;
+      }
       const available = options.available !== false;
       return mockResponse({
         inApp: true,
         webPush,
+        webPushCare,
         webPushAvailable: available,
         webPushPublicKey: available ? PUBLIC_KEY : null,
       });
@@ -122,6 +127,26 @@ describe('Cài đặt › Thông báo (FR-12)', () => {
     await user.click(screen.getByRole('button', { name: 'Tắt trên máy này' }));
     expect(await screen.findByRole('button', { name: 'Bật trên máy này' })).toBeInTheDocument();
     expect(browser.subscribed()).toBe(false);
+  });
+
+  it('tắt riêng nhắc chăm sóc, cảnh báo vẫn bật; bật lại máy này vẫn nhớ lựa chọn', async () => {
+    installBrowser();
+    const { handler, calls } = api();
+    const user = userEvent.setup();
+    renderPage(<PushCard />, handler);
+    await user.click(await screen.findByRole('button', { name: 'Bật trên máy này' }));
+    const care = await screen.findByRole('switch', { name: 'Báo cả giờ nhắc và bản tin' });
+    expect(care).toBeChecked();
+    await user.click(care);
+    await waitFor(() => expect(care).not.toBeChecked());
+    const puts = () => calls.filter((call) => call.method === 'PUT').map((call) => call.body);
+    expect(puts()).toEqual([{ webPush: true, webPushCare: true }, { webPushCare: false }]);
+    expect(screen.getByText('Máy này đang nhận cảnh báo')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Tắt trên máy này' }));
+    await user.click(await screen.findByRole('button', { name: 'Bật trên máy này' }));
+    expect(await screen.findByRole('switch', { name: 'Báo cả giờ nhắc và bản tin' })).not.toBeChecked();
+    expect(puts().at(-1)).toEqual({ webPush: true, webPushCare: false });
   });
 
   it('máy chủ không lưu được → trình duyệt cũng bỏ đăng ký, không báo nhầm là đã bật', async () => {

@@ -1,13 +1,13 @@
 /* ============================================================
-   v13 — shell: rail desktop, header + thanh dưới mobile, menu tài khoản,
-   dòng ngữ cảnh người được theo dõi, banner toàn cục.
+   Hướng B "Thiết bị" — khung ứng dụng.
+   - Từ 1024px: một thanh ngang nổi: thương hiệu, sáu phím, đồng hồ, người đang
+     theo dõi, tài khoản. Không có cột trái nên nội dung dùng hết bề ngang.
+   - Dưới 1024px: thanh trên gọn và thanh dưới năm phím.
    Chỉ selector của khung; không selector trang nghiệp vụ.
-   Đặc tả: reports/orchestration/v7/design-system.md §3.
    ============================================================ */
 
 .shell {
   min-height: 100vh;
-  background: var(--bg-app);
   color: var(--text-primary);
 }
 
@@ -59,86 +59,99 @@
   }
 }
 
-/* ---------- Sidebar / rail (desktop) ---------- */
+/* ---------- Thanh ngang (màn rộng) ---------- */
 
 .shell__sidebar {
   display: none;
 }
 
 .shell__brand {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  min-width: 0;
+  flex: none;
 }
 .shell__brand .brand {
-  min-width: 0;
-  padding-inline-start: var(--space-2);
   font-size: var(--text-sm);
   white-space: nowrap;
 }
-.shell__brand .brand__mark {
-  width: 2rem;
-}
-.shell__toggle {
-  color: var(--text-secondary);
-}
 
+/* Rãnh lõm, mục đang mở là phím mực. */
 .shell__nav {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  gap: 4px;
   min-width: 0;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--bg-well);
+  box-shadow: var(--shadow-well);
+  counter-reset: nav;
 }
-
 .shell__nav-link {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  min-height: 3.25rem;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-s);
-  color: var(--nav-text);
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border-radius: 11px;
+  color: var(--text-secondary);
   text-decoration: none;
-  font-size: var(--text-md);
-  font-weight: var(--weight-medium);
-  line-height: 1.4;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  counter-increment: nav;
   transition:
     background-color var(--motion-fast),
     color var(--motion-fast);
 }
-.shell__nav-link.is-active,
-.shell__nav-link[aria-current='page'] {
-  background: var(--nav-active);
+/* Số thứ tự là trang trí: chữ thay thế rỗng nên trình đọc màn hình chỉ đọc tên mục. */
+.shell__nav-link::before {
+  content: counter(nav, decimal-leading-zero) / '';
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+}
+.shell__nav-link:is(.is-active, [aria-current='page']) {
+  background: var(--action);
   color: var(--color-white);
-  font-weight: var(--weight-semibold);
+  box-shadow: 0 2px 0 #000;
+}
+.shell__nav-link:is(.is-active, [aria-current='page'])::before {
+  color: var(--focus-on-dark);
 }
 @media (hover: hover) {
   .shell__nav-link:hover:not(.is-active) {
-    background: var(--action-soft);
-    color: var(--action-hover);
+    background: rgb(255 255 255 / 0.6);
+    color: var(--text-primary);
   }
 }
 .shell__nav-icon {
   flex: none;
-  width: 1.375rem; /* 22px */
+  width: 1.375rem;
   height: 1.375rem;
+}
+.shell__sidebar .shell__nav-icon {
+  display: none;
 }
 .shell__nav-badge {
   flex: none;
-  margin-inline-start: auto;
   min-width: 1.5rem;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-chip);
-  background: var(--danger);
+  padding: 0 var(--space-1);
+  border-radius: 6px;
+  background: var(--danger-led);
   color: var(--color-white);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.5;
+  line-height: 1.6;
   text-align: center;
+  box-shadow: 0 0 10px rgb(209 31 53 / 0.5);
+}
+.shell__clock {
+  flex: none;
+  margin-inline: auto;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
 }
 
 /* ---------- Header mobile / tablet ---------- */
@@ -147,7 +160,7 @@
   position: sticky;
   top: 0;
   z-index: var(--z-topbar);
-  background: var(--bg-surface);
+  background: rgb(243 241 236 / 0.94);
   border-bottom: 1px solid var(--border-subtle);
   padding: 0 var(--space-4);
 }
@@ -188,15 +201,17 @@
   gap: var(--space-2);
   min-height: var(--target-min);
   padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-chip);
-  background: var(--action-soft);
-  color: var(--action-hover);
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
+  box-shadow: 0 2px 0 var(--border-subtle), 0 0 0 1px var(--border-subtle);
+  color: var(--text-primary);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   text-decoration: none;
 }
 .shell__topbar-link.is-active {
   background: var(--action);
+  box-shadow: 0 2px 0 #000;
   color: var(--color-white);
 }
 
@@ -238,12 +253,13 @@
 }
 .shell__bottomnav > a.is-active,
 .shell__bottomnav > a[aria-current='page'] {
-  color: var(--action);
+  color: var(--text-primary);
   font-weight: var(--weight-semibold);
 }
 .shell__bottomnav > a.is-active .shell__nav-icon {
   background: var(--action);
   color: var(--color-white);
+  box-shadow: 0 2px 0 #000;
 }
 @media (hover: hover) {
   .shell__bottomnav > a:hover {
@@ -257,7 +273,7 @@
   width: 1.375rem;
   height: 1.375rem;
   padding: 0.25rem 0.75rem;
-  border-radius: var(--radius-chip);
+  border-radius: 9px;
 }
 .shell__bottomnav .shell__nav-badge {
   position: absolute;
@@ -282,10 +298,11 @@
 .subject-context:not(.subject-context--muted)::before {
   content: '';
   flex: none;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: var(--radius-round);
-  background: var(--action-soft) url('../art/user.svg') center / 1.375rem no-repeat;
+  background: var(--signal);
+  box-shadow: 0 0 8px var(--signal-glow);
 }
 .subject-context__who {
   display: flex;
@@ -353,15 +370,21 @@
 .shell__subject {
   display: flex;
   align-items: center;
-  min-height: 4rem;
-  padding: var(--space-2);
-  border-radius: var(--radius-m);
+  max-width: 18rem;
+  min-height: 3rem;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-key);
+  background: var(--bg-raised);
 }
-.shell__subject:has(.subject-context) {
-  background: var(--bg-subtle);
+.shell__subject .subject-context {
+  line-height: 1.2;
 }
-.shell__subject > .subject-context {
-  flex: 1 1 auto;
+.shell__subject .subject-context__label {
+  font-size: var(--text-xs);
+}
+.shell__subject :is(.subject-context__name, .subject-context__select) {
+  font-size: var(--text-sm);
 }
 .shell__topbar .subject-context {
   flex: 0 1 auto;
@@ -424,7 +447,7 @@
   background: var(--warning-soft);
 }
 .shell__banner--danger {
-  background: var(--danger);
+  background: var(--danger-led);
   color: #fff;
 }
 .shell__banner--danger .shell__banner-text {
@@ -456,10 +479,8 @@
   position: relative;
   min-width: 0;
 }
-.shell__sidebar .shell__account {
-  margin-top: auto;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border-subtle);
+.shell__sidebar:not(:has(.shell__subject > *)) > .shell__account {
+  margin-inline-start: auto;
 }
 .shell__account-trigger {
   display: flex;
@@ -477,9 +498,6 @@
   cursor: pointer;
   transition: background-color var(--motion-fast), border-color var(--motion-fast);
 }
-.shell__sidebar .shell__account-trigger {
-  color: var(--nav-text);
-}
 @media (hover: hover) {
   .shell__account-trigger:hover {
     background: var(--bg-subtle);
@@ -496,8 +514,9 @@
   width: var(--target-min);
   height: var(--target-min);
   border-radius: var(--radius-round);
-  background: #fff0d3;
-  color: #754514;
+  background: var(--action);
+  color: var(--color-white);
+  font-family: var(--font-mono);
   font-size: var(--text-sm);
   font-weight: var(--weight-bold);
   letter-spacing: 0.01em;
@@ -558,12 +577,7 @@
   color: var(--text-primary);
   box-shadow: var(--shadow-pop);
 }
-.shell__sidebar .shell__account-menu {
-  inset-inline: 0;
-  bottom: calc(100% + var(--space-2));
-  width: auto;
-}
-.shell__topbar .shell__account-menu {
+.shell__account-menu {
   top: calc(100% + var(--space-2));
   inset-inline-end: 0;
 }
@@ -612,8 +626,8 @@
   }
 }
 .shell__account-item.is-active {
-  background: var(--action-soft);
-  color: var(--action-hover);
+  background: var(--action);
+  color: var(--color-white);
 }
 .shell__account-item:disabled {
   cursor: not-allowed;
@@ -674,36 +688,42 @@
 
 @media (min-width: 1024px) {
   .shell {
-    display: grid;
-    grid-template-columns: var(--shell-rail-width) minmax(0, 1fr);
-    align-items: start;
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    --gutter: clamp(1rem, 1.8vw, 2rem);
   }
   .shell__topbar,
   .shell__bottomnav {
     display: none;
   }
   .shell__sidebar {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
     position: sticky;
-    top: 0;
-    height: 100vh;
-    overflow-y: auto;
-    padding: var(--space-4) var(--space-3);
-    border-inline-end: 1px solid var(--border-subtle);
-    background: var(--nav-bg);
-    color: var(--nav-text);
+    top: 0.75rem;
+    z-index: var(--z-topbar);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: calc(100% - 2 * var(--gutter));
+    max-width: calc(var(--max-content) - 2 * var(--gutter));
+    min-height: var(--shell-topbar-height);
+    margin: 0.75rem auto 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-m);
+    background: rgb(243 241 236 / 0.96);
+    box-shadow: var(--shadow-card);
   }
   .shell__main {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
     max-width: var(--max-content);
-    padding: var(--space-5) clamp(1.5rem, 2.2vw, 2.5rem);
+    padding: var(--space-4) var(--gutter) var(--space-5);
   }
   .shell__body {
-    min-height: 100vh;
+    flex: 1 1 auto;
+    min-height: 0;
   }
   /* Nội dung luôn cao tới đáy cửa sổ, để khung chính của trang giãn ra thay vì chừa nền trống. */
   .shell__content,
@@ -715,80 +735,31 @@
   .shell__route > :not(.error-state) {
     flex: 1 1 auto;
   }
-
-  /* Menu thu gọn: chỉ còn biểu tượng, tên hiện khi rê chuột và vẫn đọc được bằng trình đọc màn hình. */
-  .shell.shell--rail,
-  html[data-text-size='large'] .shell.shell--rail {
-    grid-template-columns: 4.75rem minmax(0, 1fr);
-  }
-  .shell--rail .shell__sidebar {
-    z-index: var(--z-topbar);
-    overflow: visible;
-  }
-  .shell--rail .shell__brand {
-    flex-direction: column;
-  }
-  .shell--rail .shell__brand .brand {
-    padding: 0;
-  }
-  .shell--rail :is(.brand > span, .shell__nav-label, .shell__account-trigger-text) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .shell--rail .shell__account-chevron {
-    display: none;
-  }
-  .shell--rail .shell__nav-link,
-  .shell--rail .shell__account-trigger {
-    justify-content: center;
-    padding-inline: 0;
-  }
-  .shell--rail .shell__nav-badge {
-    position: absolute;
-    top: 0.125rem;
-    inset-inline-end: 0;
-  }
-  .shell--rail .shell__subject {
-    position: relative;
-    justify-content: center;
-    min-height: 3.25rem;
-    padding: 0;
-  }
-  .shell--rail .shell__subject > .subject-context {
-    flex: none;
-  }
-  /* Ô chọn người vẫn phủ lên ảnh đại diện nên bấm vào là đổi được. */
-  .shell--rail .subject-context__who {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    opacity: 0;
-  }
-  .shell--rail .subject-context__picker {
-    position: static;
-  }
-  .shell--rail .subject-context__select {
-    inset: 0;
-    height: 100%;
-    transform: none;
-  }
-  .shell--rail .shell__subject:has(select:focus-visible) {
-    outline: 3px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .shell--rail .shell__sidebar .shell__account-menu {
-    inset-inline: 0 auto;
-    width: 18rem;
-  }
 }
 
-/* Chữ lớn trên desktop: rail rộng hơn để nhãn không bị bóp, không co nav. */
+/* Thanh hẹp dần: bỏ đồng hồ và tên tài khoản, rồi số thứ tự và chữ thương hiệu; tên mục luôn còn. */
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .shell__clock,
+  .shell__sidebar :is(.shell__account-trigger-text, .shell__account-chevron) {
+    display: none;
+  }
+  .shell__subject {
+    margin-inline-start: auto;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .shell__nav-link::before {
+    content: none;
+  }
+  .shell__brand .brand > span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+/* Chữ lớn: thanh xuống hai hàng thay vì bóp tên mục. */
 @media (min-width: 1024px) {
-  html[data-text-size='large'] .shell {
-    grid-template-columns: 16.5rem minmax(0, 1fr);
+  html[data-text-size='large'] .shell__sidebar {
+    flex-wrap: wrap;
   }
 }
 

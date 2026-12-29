@@ -5,6 +5,7 @@ import type { DailySummary, MeasurementSeriesResponse } from '@heart-iot/contrac
 import type { SubjectSummary } from '@heart-iot/contracts/subjects';
 import type { DeviceStatus } from '@heart-iot/contracts/telemetry';
 import { Button } from '../../components/Button';
+import { BatterySegments, Gauge } from '../../components/Instrument';
 import { StatusPill } from '../../components/StatusPill';
 import { clampRangeToHistoryDays, formatMoment, formatRelativeTime } from '../../lib/format';
 import { queryKeys } from '../../lib/query';
@@ -96,17 +97,18 @@ export function HeartCard({
         </Link>
       </div>
 
-      <div className="today-heart__figures">
-        <p className="today-heart__now">
-          {latest ? (
-            <>
-              <strong>{latest.bpm}</strong> nhịp/phút
-              <span>đo lúc {formatMoment(latest.at, subject.timezone)}</span>
-            </>
-          ) : (
-            <span>{devicesPending ? 'Đang tải số đo…' : 'Chưa có lần đo nhịp tim hợp lệ'}</span>
-          )}
-        </p>
+      <div className="today-heart__body">
+      <div className="today-heart__dial">
+        <Gauge value={latest?.bpm ?? null} min={40} max={160} majorStep={20} minorStep={5}>
+          <p className="today-heart__now">
+            {latest ? (
+              <>
+                <strong>{latest.bpm}</strong> nhịp/phút
+              </>
+            ) : devicesPending ? 'Đang tải số đo…' : 'Chưa có số đo'}
+          </p>
+        </Gauge>
+        {latest ? <p className="today-heart__at">Đo lúc {formatMoment(latest.at, subject.timezone)}</p> : null}
         {heart ? (
           <dl className="today-heart__range">
             <div>
@@ -149,6 +151,7 @@ export function HeartCard({
           />
         </>
       )}
+      </div>
     </section>
   );
 }
@@ -213,10 +216,8 @@ export function DeviceCard({ devices }: { devices: DeviceStatus[] }) {
               {device.lastSeenAt ? ` · ${formatRelativeTime(device.lastSeenAt)}` : ''}
             </p>
             {device.batteryPercent !== null ? (
-              <p className={`today-battery${device.batteryPercent <= 20 ? ' today-battery--low' : ''}`}>
-                <span className="today-battery__track" aria-hidden="true">
-                  <span style={{ width: `${device.batteryPercent}%` }} />
-                </span>
+              <p className="today-battery">
+                <BatterySegments percent={device.batteryPercent} />
                 Pin {device.batteryPercent}%
               </p>
             ) : (

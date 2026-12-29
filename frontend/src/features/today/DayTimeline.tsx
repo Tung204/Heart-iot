@@ -126,10 +126,10 @@ export function DayTimeline({
   return (
     <figure className="day-line">
       <div className="day-line__plot" onPointerMove={track} onPointerDown={track} onPointerLeave={() => setHover(null)}>
+        {chart.missing.map((gap) => (
+          <span key={gap.from} className="day-line__gap" style={{ left: left(gap.from), width: left(gap.to - gap.from) }} />
+        ))}
         <svg viewBox={`0 0 ${DAY} 100`} preserveAspectRatio="none" role="img" aria-label={label}>
-          {chart.missing.map((gap) => (
-            <rect key={gap.from} x={gap.from} y={0} width={gap.to - gap.from} height={100} className="day-line__gap" />
-          ))}
           {HOURS.map((hour) => (
             <line key={hour} x1={hour * 60} x2={hour * 60} y1={0} y2={100} className="day-line__grid" />
           ))}

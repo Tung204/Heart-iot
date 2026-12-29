@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMe } from '../auth/useAuth';
-import { disablePush, enablePush, isPushSupported, readPushState, sendTestPush } from './push';
+import { disablePush, enablePush, isPushSupported, readPushState, sendTestPush, setCarePush } from './push';
 
 /** Nằm dưới `auth/me` để đăng nhập/đăng xuất làm mới theo. */
 const pushKey = (userId: string) => ['auth', 'me', 'push', userId] as const;
@@ -18,7 +18,7 @@ export function usePush() {
     retry: false,
   });
   const enable = useMutation({
-    mutationFn: (publicKey: string) => enablePush(userId!, publicKey),
+    mutationFn: (options: { publicKey: string; care: boolean }) => enablePush(userId!, options),
     onSettled: refresh,
   });
   const disable = useMutation({ mutationFn: disablePush, onSettled: refresh });
@@ -28,5 +28,6 @@ export function usePush() {
       if (status === 'gone') void refresh();
     },
   });
-  return { state, enable, disable, test };
+  const care = useMutation({ mutationFn: setCarePush, onSettled: refresh });
+  return { state, enable, disable, test, care };
 }

@@ -31,6 +31,7 @@ import {
 import { AccessService } from '../access/access.service';
 import { AuditService } from '../access/audit.service';
 import { ENV, type AppEnv } from '../config/env';
+import { CARE_PUSH } from '../notifications/care-push';
 import { listPushRecipientIds } from '../notifications/push-recipients';
 import { PolicyService } from '../policy/policy.service';
 import { MeasurementsService } from '../measurements/measurements.service';
@@ -332,10 +333,9 @@ export class CareSchedulerService implements OnModuleInit, OnModuleDestroy {
             : `Lịch nhắc lúc ${item.time} đã quá 30 phút mà chưa ai đánh dấu. Có thể đã làm nhưng quên bấm.`,
           now,
           `reminder:${stage}:${item.reminder.id}:${item.time}`,
-          // Màn hình khóa không nêu tên việc: tiêu đề do người dùng nhập có thể là tên thuốc.
           stage === 'due'
-            ? { title: 'Đến giờ một việc cần làm', body: 'Mở ứng dụng để xem và đánh dấu.' }
-            : { title: 'Có việc chưa được đánh dấu', body: 'Mở ứng dụng để xem lịch nhắc hôm nay.' },
+            ? CARE_PUSH.due
+            : CARE_PUSH.overdue,
         );
       }
     }
@@ -411,7 +411,7 @@ export class CareSchedulerService implements OnModuleInit, OnModuleDestroy {
     }
     const title = 'Nhắc vận động nhẹ';
     const body = `Trong khung ${config.windowStart}–${config.windowEnd} hôm nay, hệ thống chưa ghi nhận đủ vận động theo cài đặt của bạn. Đây là nhắc nhẹ, không phải cảnh báo khẩn.`;
-    const created = await this.enqueue(subject.id, recipients, date, 'care_rule', title, body, now);
+    const created = await this.enqueue(subject.id, recipients, date, 'care_rule', title, body, now, 'care_rule', CARE_PUSH.inactivity);
     await this.auditNotification(subject.id, 'inactivity', date, created);
     return created;
   }
@@ -481,6 +481,7 @@ export class CareSchedulerService implements OnModuleInit, OnModuleDestroy {
         body,
         now,
         rule,
+        CARE_PUSH.digest,
       );
     }
     await this.auditNotification(subject.id, rule, date, created);
@@ -652,12 +653,12 @@ export class CareSchedulerService implements OnModuleInit, OnModuleDestroy {
     body: string,
     now: Date,
     dedupeScope: string = kind,
-    /** Có thì gửi thêm qua thông báo đẩy; hộp thư trong ứng dụng luôn có đủ nội dung. */
-    push: { title: string; body: string } | null = null,
+    /** Câu trung tính cho màn hình khóa; hộp thư trong ứng dụng mới có đủ nội dung. */
+    push: { title: string; body: string } = CARE_PUSH.other,
   ): Promise<number> {
     const pushRecipients =
-      push && this.env.WEB_PUSH_ENABLED
-        ? await listPushRecipientIds(this.db, recipients)
+      this.env.WEB_PUSH_ENABLED
+        ? await listPushRecipientIds(this.db, recipients, 'care')
         : new Set<string>();
     for (const recipientUserId of pushRecipients) {
       await this.db

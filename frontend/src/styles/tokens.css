@@ -1,74 +1,111 @@
 /* ============================================================
-   Biến thiết kế. Xanh lá là bấm được, xanh dương là số đo.
-   Đỏ chỉ dành cho cảnh báo; hổ phách chỉ dành cho dữ liệu cũ/mô phỏng/giờ nhắc.
+   Hướng B "Thiết bị" — design tokens.
+   Panel nhôm ấm + mô-đun sáng, mực gần đen, cam tín hiệu chỉ cho đồ họa
+   (kim, sóng, LED, mục đang chọn). Chữ nội dung Space Grotesk, số đo/giờ/nhãn
+   ngắn JetBrains Mono.
+   Tương phản (WCAG 2.x, đo bằng công thức relative luminance):
+   - Chữ: mọi token --text-* và chữ trạng thái ≥4.5:1 trên panel, mô-đun,
+     nền mềm tương ứng. Cam #FF4F12 KHÔNG dùng làm chữ trên nền sáng.
+   - Viền control #7D776C ≥3:1 trên trắng/mô-đun/panel (WCAG 1.4.11).
    Màu không bao giờ là tín hiệu duy nhất — luôn kèm chữ/biểu tượng.
+   Giữ nguyên tên biến v7 để CSS nghiệp vụ hiện có nhận bảng màu mới.
    ============================================================ */
 
 :root {
   color-scheme: light;
 
   /* ---------- Bề mặt ---------- */
-  --bg-app: #f3f6f2;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f2;
+  --bg-app: #e6e4de; /* panel nhôm — nền ngoài cùng */
+  --bg-surface: #f3f1ec; /* mô-đun */
+  --bg-subtle: #eae7e0; /* header bảng, vùng phụ */
+  --bg-raised: #ffffff; /* ô nhập, phím sáng */
+  --bg-well: #e3e0d9; /* rãnh lõm: công tắc phân đoạn, thước */
+  --bg-screen: #121311; /* màn hình tối: dao động ký, đồng hồ */
+  --bg-screen-2: #1b1c19;
+  --panel-dot: rgb(0 0 0 / 0.07); /* lưới chấm 14px trên panel */
 
   /* ---------- Chữ ---------- */
-  --text-primary: #152f30;
-  --text-secondary: #49605e;
-  --text-disabled: #5c706e;
+  --text-primary: #151513; /* 14.4:1 panel · 16.2:1 mô-đun */
+  --text-secondary: #4f4d47; /* 6.6:1 panel */
+  --text-tertiary: #615d55; /* nhãn mono — 5.1:1 panel */
+  --text-disabled: #67635b; /* 4.7:1 panel; vẫn phải có lý do bằng chữ */
+  --text-on-dark: #edebe5; /* 15.6:1 trên màn tối */
+  --text-on-dark-2: #b5b0a6; /* 8.6:1 trên màn tối */
+  --digit-ghost: #c4bfb5; /* số 0 dẫn đầu mờ — trang trí, số thật vẫn đậm */
 
   /* ---------- Đường viền ---------- */
-  --border-subtle: #dbe5df;
-  --border-control: #788d87;
+  --border-subtle: #d2cdc3; /* đường kẻ mô-đun */
+  --border-control: #7d776c; /* viền ô nhập/control — ≥3:1 */
+  --border-strong: #151513;
+
+  /* ---------- Tín hiệu thương hiệu ---------- */
+  --signal: #ff4f12; /* chỉ đồ họa: kim, sóng, LED, mục đang chọn */
+  --signal-text: #a93509; /* chữ cam — 5.2:1 panel */
+  --signal-soft: #fbe4d8;
+  --signal-glow: rgb(255 79 18 / 0.55);
 
   /* ---------- Hành động ---------- */
-  --action: #096b5d;
-  --action-hover: #064d43;
-  --action-soft: #d9f2e9;
+  --action: #151513; /* phím chính = mực */
+  --action-hover: #000000;
+  --action-soft: #fbe4d8; /* mục đang chọn, câu hỏi của user */
 
   /* ---------- Điều hướng ---------- */
-  --nav-bg: #ffffff;
-  --nav-text: #35504e;
-  --nav-active: #096b5d;
-  --nav-text-muted: #49605e;
+  --nav-bg: #151513;
+  --nav-text: #ffffff;
+  --nav-active: #2a2925;
+  --nav-text-muted: #b9b4aa;
 
-  /* ---------- Tín hiệu ---------- */
-  --danger: #af2337;
-  --danger-soft: #ffedf0;
-  --warning: #82480a;
-  --warning-soft: #fff1d6;
-  --success: #066852;
-  --success-soft: #dff6ed;
+  /* ---------- Trạng thái (chữ + LED) ---------- */
+  --danger: #b0142b; /* chữ đỏ — 5.5:1 panel · 5.9:1 nền mềm */
+  --danger-led: #d11f35; /* LED/nền nút khẩn — chữ trắng 5.3:1 */
+  --danger-soft: #fbe7e7;
+  --warning: #7a5100; /* chữ hổ phách — 5.5:1 panel */
+  --warning-led: #d99100;
+  --warning-soft: #f7ebcd;
+  --success: #126a39; /* chữ xanh — 5.3:1 panel; chỉ thao tác/kết nối đã xác nhận */
+  --success-led: #1f9d55;
+  --success-soft: #ddefe3;
+  --ack: #0b625b; /* "đã có người xác nhận" — 5.7:1 panel */
+  --ack-led: #0f9488;
+  --ack-soft: #d9eeea;
+  --hazard-a: #111111; /* sọc cảnh báo khẩn cấp */
+  --hazard-b: #ffc21a;
 
-  /* ---------- Dữ liệu trên biểu đồ ---------- */
-  --data-heart: #23609b;
-  --data-heart-soft: #dce8f6;
-  --data-reminder: #9d5a06;
+  /* ---------- Số đo ---------- */
+  --data-heart: #a93509; /* chữ; đường biểu đồ dùng --signal trên màn tối */
+  --data-heart-soft: #fbe4d8;
+  --data-reminder: #7a5100;
 
   /* ---------- Focus ---------- */
-  --focus: #006356;
-  --focus-on-dark: #ffffff;
+  --focus: #151513; /* ring 3px + offset 3px — 14.4:1 trên panel */
+  --focus-on-dark: #ff7a45; /* 7.1:1 trên mực */
   --color-white: #ffffff;
 
   /* ---------- Chữ ---------- */
-  /* Một family cho heading, thân bài, form và chỉ số (giữ dependency sẵn có). */
-  --font-ui: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: ui-monospace, Consolas, 'Courier New', monospace;
+  --font-ui: 'Space Grotesk Variable', 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Consolas, monospace;
 
-  /* Sáu cỡ chữ cho cả ứng dụng. Không đặt cỡ chữ bằng số trong CSS của từng màn. */
-  --text-xs: 0.8125rem; /* 13px — vạch trục biểu đồ, nhãn thanh dưới */
+  /* Cỡ chữ chung cho cả ứng dụng, không đặt cỡ bằng số trong CSS của từng màn.
+     Nhỏ nhất 13px: người dùng chính gồm cả người lớn tuổi. */
+  --text-xs: 0.8125rem; /* 13px — vạch trục, nhãn thanh dưới */
+  --text-label: 0.8125rem; /* 13px — số thứ tự, đơn vị */
   --text-sm: 0.9375rem; /* 15px — chữ phụ */
   --text-md: 1.0625rem; /* 17px — chữ thường, nút, ô nhập */
   --text-lg: 1.25rem; /* 20px — tiêu đề khung */
-  --text-xl: 1.75rem; /* 28px — tiêu đề trang, số phụ */
+  --text-xl: 1.75rem; /* 28px — số phụ */
+  --text-2xl: 2rem; /* 32px — tiêu đề trang */
+  --text-3xl: 2.75rem; /* 44px — tiêu đề khu ở trang chủ */
   --text-num: 3rem; /* 48px — một con số chính mỗi khung */
-  --leading-tight: 1.25;
-  --leading-title: 1.3;
+  --text-hero: 4.25rem; /* H1 trang chủ */
+  --leading-tight: 1.1;
+  --leading-title: 1.2;
   --leading-body: 1.55;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
+  --tracking-label: 0.1em; /* nhãn mono */
+  --tracking-title: -0.035em; /* H1/H2 */
   --measure-text: 68ch;
   --measure-conversation: 64ch;
   --measure-form: 32rem;
@@ -84,33 +121,40 @@
   --space-8: 4rem;
 
   /* ---------- Bán kính ---------- */
-  --radius-chip: 999px;
-  --radius-s: 12px;
-  --radius-m: 18px;
-  --radius-l: 24px;
-  --radius-round: 50%; /* chỉ avatar */
+  --radius-chip: 8px; /* nhãn trạng thái, bộ đếm */
+  --radius-s: 10px; /* control */
+  --radius-key: 12px; /* phím bấm */
+  --radius-m: 16px; /* mô-đun */
+  --radius-l: 20px;
+  --radius-round: 50%; /* avatar, LED */
 
-  /* Bề mặt trắng nổi trên nền xám bằng một bóng rất nhẹ, không cần viền. */
-  --shadow-card: 0 0 0 1px rgb(32 74 55 / 0.08), 0 6px 18px -8px rgb(22 56 48 / 0.14);
-  --shadow-pop: 0 12px 40px rgb(16 33 30 / 0.18);
+  /* ---------- Bóng: mô-đun nổi nhẹ, phím có gờ dưới ---------- */
+  --shadow-card: inset 0 1px 0 #ffffff, 0 1px 0 rgb(0 0 0 / 0.03),
+    0 14px 28px -22px rgb(50 40 20 / 0.45);
+  --shadow-key-dark: 0 4px 0 #000000, 0 10px 16px -8px rgb(0 0 0 / 0.5);
+  --shadow-key-light: 0 4px 0 #d2cdc3, 0 0 0 1px #d2cdc3;
+  --shadow-key-danger: 0 4px 0 #7d0c1b, 0 10px 16px -8px rgb(125 12 27 / 0.55);
+  --shadow-well: inset 0 1px 3px rgb(0 0 0 / 0.12), inset 0 0 0 1px rgb(0 0 0 / 0.04);
+  --shadow-screen: inset 0 2px 10px rgb(0 0 0 / 0.7);
+  --shadow-pop: 0 18px 40px -12px rgb(30 24 12 / 0.35), 0 0 0 1px #d2cdc3;
 
   /* ---------- Kích thước khung ---------- */
-  --shell-rail-width: 16rem;
-  --shell-topbar-height: 3.5rem; /* 56px */
-  --shell-bottomnav-height: 4rem; /* 64px */
+    --shell-topbar-height: 4.5rem; /* 72px */
+  --shell-bottomnav-height: 4.25rem; /* 68px */
   --target-min: 2.75rem; /* 44px — target tối thiểu cho nút/link độc lập */
   --control-min: 3rem; /* 48px — control mặc định */
-  --max-content: 100rem;
+  --max-content: 100rem; /* màn rộng thì khung giãn theo, không bỏ trống hai bên */
   --max-page: 78rem;
   --max-today: 100rem;
 
-  /* ---------- Chuyển động ---------- */
-  /* Chỉ đổi nền/opacity 120ms; không slide cả route, không pulse/shimmer dài. */
+  /* ---------- Chuyển động "cơ khí" ---------- */
+  --ease-mech: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1);
   --motion-fast: 120ms ease-out;
   --motion-press: 90ms ease-out;
-  --motion-route: 120ms ease-out;
-  --motion-banner: 120ms ease-out;
-  --motion-route-shift: 0; /* v7: không dịch chuyển trang */
+  --motion-route: 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-banner: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-route-shift: 10px;
 
   /* ---------- Z-index ---------- */
   --z-content: 0;
@@ -118,7 +162,6 @@
   --z-bottomnav: 30;
   --z-popup: 50;
   --z-skip-link: 100;
-
 }
 
 html {

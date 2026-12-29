@@ -1,0 +1,212 @@
+{
+  "checkedAt": "2026-11-27T04:13:06.161Z",
+  "base": "http://localhost:5173",
+  "results": [
+    {
+      "condition": {
+        "name": "desktop",
+        "width": 1440,
+        "height": 900,
+        "colorScheme": "light"
+      },
+      "initial": {
+        "noteBottom": 679.40625,
+        "ctaBottom": 609.84375,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(250, 251, 252)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/home/overview.webp",
+          "width": 662
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 770
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "colorScheme": "light"
+      },
+      "initial": {
+        "noteBottom": 428.90625,
+        "ctaBottom": 366.546875,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(250, 251, 252)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/home/overview.webp",
+          "width": 343
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 314
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "compact-large",
+        "width": 320,
+        "height": 640,
+        "colorScheme": "light",
+        "large": true
+      },
+      "initial": {
+        "noteBottom": 535.296875,
+        "ctaBottom": 385.515625,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(250, 251, 252)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/home/overview.webp",
+          "width": 281
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 243
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "desktop-dark",
+        "width": 1440,
+        "height": 900,
+        "colorScheme": "dark"
+      },
+      "initial": {
+        "noteBottom": 679.40625,
+        "ctaBottom": 609.84375,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(21, 25, 31)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/home/overview.webp",
+          "width": 662
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 770
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "mobile-dark",
+        "width": 390,
+        "height": 844,
+        "colorScheme": "dark"
+      },
+      "initial": {
+        "noteBottom": 428.90625,
+        "ctaBottom": 366.546875,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(21, 25, 31)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/home/overview.webp",
+          "width": 343
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 314
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    },
+    {
+      "condition": {
+        "name": "reduced-motion",
+        "width": 1280,
+        "height": 720,
+        "colorScheme": "light",
+        "reducedMotion": "reduce"
+      },
+      "initial": {
+        "noteBottom": 631,
+        "ctaBottom": 561.4375,
+        "overflow": 0,
+        "headings": 1,
+        "themeBackground": "rgb(250, 251, 252)",
+        "reducedAnimations": 0
+      },
+      "images": [
+        {
+          "src": "/images/home/overview.webp",
+          "width": 588
+        },
+        {
+          "src": "/images/home/mobile-app.webp",
+          "width": 390
+        },
+        {
+          "src": "/images/home/overview.webp",
+          "width": 770
+        }
+      ],
+      "keyboardTabs": "pass",
+      "questions": "pass",
+      "themeSwitch": "pass",
+      "pageErrors": []
+    }
+  ]
+}

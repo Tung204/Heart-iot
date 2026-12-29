@@ -65,7 +65,7 @@ describe('MeasurementChart', () => {
     // Một ô lẻ loi vẫn thấy được dưới dạng điểm.
     expect(container.querySelectorAll('circle')).toHaveLength(1);
     expect(container.querySelectorAll('rect.measure-chart__gap')).toHaveLength(1);
-    expect(screen.getByText(/Nền vàng là lúc không có dữ liệu/)).toBeInTheDocument();
+    expect(screen.getByText(/Chỗ gạch chéo là lúc không có dữ liệu/)).toBeInTheDocument();
   });
 
   it('không có lần đo hợp lệ: nói bằng chữ, không vẽ điểm giả', () => {

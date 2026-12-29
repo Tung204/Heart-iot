@@ -1,83 +1,80 @@
 /* ============================================================
-   v7 lane H — biểu đồ nhịp tim (component riêng, không dùng
-   selector `.chart` legacy trong layout.css).
-   - Vẽ theo bề rộng thật của khung: không cuộn ngang, chữ trục đọc
-     được ở 360px và chế độ chữ lớn.
-   - Không gradient/trang trí; lưới và vùng thiếu dữ liệu dùng
-     token trung tính.
+   Biểu đồ nhịp tim nhiều ngày: màn dao động tối, đường cam, chỗ thiếu gạch chéo.
+   Vẽ theo bề rộng thật của khung: không cuộn ngang, chữ trục đọc được ở 360px
+   và chế độ chữ lớn.
    ============================================================ */
 
 .measure-chart {
   margin: 0;
-  padding: var(--space-5);
-  box-shadow: var(--shadow-card);
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-m);
   background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
 }
-
 .measure-chart__frame {
   min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: var(--bg-screen);
+  box-shadow: var(--shadow-screen);
 }
-
 .measure-chart__svg {
   display: block;
   width: 100%;
   height: auto;
 }
-
 .measure-chart__grid {
-  stroke: var(--border-subtle);
-  stroke-width: 1;
+  stroke: rgb(255 255 255 / 0.12);
 }
-
 .measure-chart__tick,
 .measure-chart__axis {
-  fill: var(--text-secondary);
-  font-family: var(--font-ui);
+  fill: var(--text-on-dark-2);
   font-size: var(--text-xs);
 }
-
+.measure-chart__tick {
+  font-family: var(--font-mono);
+}
 .measure-chart__line {
-  stroke: var(--data-heart);
+  stroke: var(--signal);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
+  filter: drop-shadow(0 0 4px rgb(255 79 18 / 0.6));
 }
-
 .measure-chart__area {
-  fill: var(--data-heart);
-  opacity: 0.16;
+  fill: var(--signal);
+  opacity: 0.25;
 }
-
 .measure-chart__dot {
-  fill: var(--data-heart);
-  stroke: var(--bg-surface);
-  stroke-width: 1;
+  fill: var(--signal);
 }
-
-/* Khoảng thiếu dữ liệu: nền cảnh báo nhạt + luôn có chú giải bằng chữ. */
-.measure-chart__gap {
-  fill: var(--warning-soft);
-  opacity: 1;
+.measure-chart__hatch {
+  stroke: #5d5a52;
+  stroke-width: 2;
 }
-
 .measure-chart__empty {
-  fill: var(--text-secondary);
-  font-family: var(--font-ui);
+  fill: var(--text-on-dark);
   font-size: var(--text-sm);
 }
-
 .measure-chart__caption {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
   margin-top: var(--space-3);
   color: var(--text-secondary);
   font-size: var(--text-sm);
 }
-
 @media (max-width: 767px) {
   .measure-chart {
     padding: var(--space-3);
+  }
+}
+/* In: nền trắng, đường đen. */
+@media print {
+  .measure-chart__frame {
+    background: #fff;
+    box-shadow: none;
+  }
+  .measure-chart__line {
+    stroke: #000;
+    filter: none;
   }
 }

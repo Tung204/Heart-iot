@@ -338,6 +338,7 @@ export function TodayPage() {
         <PageLoader label="Đang tải…" />
       ) : subjects.isError ? null /* Dòng hồ sơ của khung đã báo lỗi và có nút thử lại. */ : !activeSubject ? (
         <EmptyState
+          art="user"
           title="Chưa có ai để theo dõi"
           description="Thêm người cần theo dõi để xem số đo, cảnh báo và đặt lịch nhắc cho họ."
           action={<ButtonLink to="/app/subjects">Thêm người</ButtonLink>}

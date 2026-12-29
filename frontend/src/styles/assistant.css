@@ -10,8 +10,10 @@
   min-height: 26rem;
 }
 /* Khung chat nhận phần còn lại của màn, nên có thanh cảnh báo phía trên thì ô nhập vẫn thấy đủ. */
-.shell__body:has(.assistant-page) {
-  min-height: 100dvh;
+@media (max-width: 1023px) {
+  .shell__body:has(.assistant-page) {
+    min-height: 100dvh;
+  }
 }
 .shell__body:has(.assistant-page) :is(.shell__main, .shell__content, .shell__route) {
   display: flex;

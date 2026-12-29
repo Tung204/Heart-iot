@@ -11,7 +11,10 @@ import { idSchema, isoDateTimeSchema } from './core';
 export const notificationPreferencesSchema = z
   .object({
     inApp: z.literal(true),
+    /** Web Push cho cảnh báo té ngã/SOS và nhắc lại leo thang. */
     webPush: z.boolean(),
+    /** Web Push cho nhắc vận động nhẹ và bản tin chăm sóc cuối ngày (mặc định tắt). */
+    webPushCare: z.boolean(),
     webPushAvailable: z.boolean(),
     /** Khóa công khai để trình duyệt gọi pushManager.subscribe; null khi cờ tắt. */
     webPushPublicKey: z.string().min(1).max(500).nullable(),
@@ -19,10 +22,17 @@ export const notificationPreferencesSchema = z
   .strict();
 export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
 
-/** Chỉ cho bật/tắt Web Push; in-app không tắt được trong phạm vi V10. */
+/** Chỉ cho bật/tắt Web Push (cảnh báo khẩn và/hoặc chăm sóc); in-app không tắt được trong phạm vi V10. */
 export const notificationPreferencesUpdateSchema = z
-  .object({ webPush: z.boolean() })
-  .strict();
+  .object({
+    webPush: z.boolean().optional(),
+    webPushCare: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (value) => value.webPush !== undefined || value.webPushCare !== undefined,
+    'Cần chọn ít nhất một tùy chọn thông báo để cập nhật.',
+  );
 export type NotificationPreferencesUpdate = z.infer<typeof notificationPreferencesUpdateSchema>;
 
 const base64UrlSchema = (min: number, max: number) =>

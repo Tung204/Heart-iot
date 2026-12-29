@@ -21,8 +21,9 @@ export type PushState =
   | { kind: 'unavailable' }
   /** Người dùng đã chặn trong trình duyệt; chỉ họ mở lại được. */
   | { kind: 'blocked' }
-  | { kind: 'off'; publicKey: string }
-  | { kind: 'on'; publicKey: string; subscriptionId: string; otherDevices: number };
+  /** `care`: có nhận cả nhắc chăm sóc không. Lựa chọn theo tài khoản, dùng chung mọi máy. */
+  | { kind: 'off'; publicKey: string; care: boolean }
+  | { kind: 'on'; publicKey: string; subscriptionId: string; otherDevices: number; care: boolean };
 
 export function isPushSupported(): boolean {
   return (
@@ -98,14 +99,26 @@ export async function readPushState(userId: string, signal?: AbortSignal): Promi
     readOwner() !== userId ||
     !sameKey(subscription, publicKey)
   ) {
-    return { kind: 'off', publicKey };
+    // Lần đầu bật thì nhận cả hai; đã từng tắt nhắc chăm sóc thì giữ nguyên lựa chọn đó.
+    return { kind: 'off', publicKey, care: preferences.webPush ? preferences.webPushCare : true };
   }
   const subscriptionId = await saveSubscription(subscription);
   const list = parseResponse(
     pushSubscriptionListSchema,
     await apiRequest('/me/push-subscriptions', { signal }),
   );
-  return { kind: 'on', publicKey, subscriptionId, otherDevices: Math.max(0, list.items.length - 1) };
+  return {
+    kind: 'on',
+    publicKey,
+    subscriptionId,
+    otherDevices: Math.max(0, list.items.length - 1),
+    care: preferences.webPushCare,
+  };
+}
+
+/** Bật/tắt riêng nhắc chăm sóc; cảnh báo ngã và SOS không bị ảnh hưởng. */
+export async function setCarePush(webPushCare: boolean): Promise<void> {
+  await apiRequest('/me/notification-preferences', { method: 'PUT', body: { webPushCare } });
 }
 
 /** Lần đầu trình duyệt phải tự đăng ký với dịch vụ đẩy; đo trên Chrome mới cài mất ~30 giây. */
@@ -134,7 +147,10 @@ async function subscribeWithTimeout(
 }
 
 /** Phải gọi ngay trong lúc người dùng bấm nút, nếu không trình duyệt từ chối hỏi quyền. */
-export async function enablePush(userId: string, publicKey: string): Promise<'on' | 'blocked'> {
+export async function enablePush(
+  userId: string,
+  { publicKey, care }: { publicKey: string; care: boolean },
+): Promise<'on' | 'blocked'> {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return 'blocked';
   await navigator.serviceWorker.register('/sw.js', { scope: '/' });
@@ -147,7 +163,7 @@ export async function enablePush(userId: string, publicKey: string): Promise<'on
   });
   try {
     await saveSubscription(subscription);
-    await apiRequest('/me/notification-preferences', { method: 'PUT', body: { webPush: true } });
+    await apiRequest('/me/notification-preferences', { method: 'PUT', body: { webPush: true, webPushCare: care } });
   } catch (error) {
     // Máy chủ chưa lưu thì không để trình duyệt tưởng là đã bật.
     await subscription.unsubscribe();

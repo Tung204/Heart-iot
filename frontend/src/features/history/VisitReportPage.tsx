@@ -109,6 +109,7 @@ export function VisitReportPage() {
       <div className="stack report-page">
         <PageHeader title="Phiếu đi khám" breadcrumb={backLink} />
         <EmptyState
+          art="user"
           title="Chưa có ai để tạo phiếu"
           description="Thêm người thân trước."
           action={<ButtonLink to="/app/subjects">Thêm người</ButtonLink>}

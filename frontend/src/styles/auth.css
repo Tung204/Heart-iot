@@ -5,7 +5,6 @@
 
 .auth-page {
   min-height: 100vh;
-  background: var(--bg-surface);
 }
 
 .auth-column {
@@ -28,15 +27,15 @@
 }
 
 @media (min-width: 640px) {
-  .auth-page {
+  .auth-page:not(.auth-editorial) {
     display: grid;
     place-items: center;
     padding: var(--space-5);
-    background: var(--bg-app);
   }
   .auth-column {
     gap: var(--space-5);
     padding: var(--space-6);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-l);
     background: var(--bg-surface);
     box-shadow: var(--shadow-card);

@@ -337,18 +337,19 @@ test('có thanh cảnh báo của người khác: ô nhập vẫn nằm trọn t
   }
 });
 
-test('menu trái thu gọn: nội dung rộng ra, tải lại vẫn gọn, mục vẫn bấm được', async ({ page }) => {
-  await page.setViewportSize({ width: 1400, height: 800 });
+test('thanh ngang: đủ sáu mục, tên người và tài khoản trên một hàng, không tràn ở các cỡ máy tính', async ({ page }) => {
   await mockApi(page);
-  await page.goto('/app/assistant');
-  const main = page.getByRole('main');
-  const before = (await main.boundingBox())!.width;
-  await page.getByRole('button', { name: 'Thu gọn menu' }).click();
-  await expect.poll(async () => (await main.boundingBox())!.width).toBeGreaterThan(before + 100);
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Mở rộng menu' })).toBeVisible();
-  await page.getByRole('navigation', { name: 'Điều hướng ứng dụng' }).first().getByRole('link', { name: 'Hôm nay' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Hôm nay' })).toBeVisible();
+  for (const width of [1024, 1280, 1400, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/app');
+    const nav = page.getByRole('navigation', { name: 'Điều hướng ứng dụng' }).first();
+    await expect(nav.getByRole('link')).toHaveText([/Hôm nay/, /Cảnh báo/, /Sức khỏe/, /Lịch nhắc/, /Trợ lý/, /Gia đình/]);
+    await expect(page.getByRole('group', { name: 'Người được theo dõi' })).toContainText('Bà Năm');
+    const bar = page.locator('.shell__sidebar');
+    expect(await bar.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+    expect((await bar.boundingBox())!.height).toBeLessThan(90);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  }
 });
 
 test('từ /app/overview quay về Hôm nay bằng nav đầu tiên', async ({ page }) => {

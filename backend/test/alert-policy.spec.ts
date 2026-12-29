@@ -187,4 +187,34 @@ describe('Chính sách leo thang cảnh báo (V10)', () => {
       { version: 2, active: true },
     ]);
   });
+
+  it('preview nhận cấu hình nháp trong body trước khi lưu và trả 422 khi nháp sai', async () => {
+    const before = await db
+      .select({ id: subjectRules.id })
+      .from(subjectRules)
+      .where(and(eq(subjectRules.subjectId, subjectId), eq(subjectRules.kind, 'alert_escalation')));
+
+    const preview = await owner.agent.post(`${url()}/previews`).send({
+      enabled: true,
+      steps: [{ afterMinutes: 3 }, { afterMinutes: 9 }],
+    });
+    expect(preview.status).toBe(200);
+    expect(preview.body).toMatchObject({ enabled: true, recipientCount: 2 });
+    expect(preview.body.steps.map((step: { afterMinutes: number }) => step.afterMinutes)).toEqual([
+      3, 9,
+    ]);
+    expect(preview.body.warnings).toEqual([]);
+
+    const invalid = await owner.agent.post(`${url()}/previews`).send({
+      enabled: true,
+      steps: [{ afterMinutes: 20 }, { afterMinutes: 10 }],
+    });
+    expect(invalid.status).toBe(422);
+
+    const after = await db
+      .select({ id: subjectRules.id })
+      .from(subjectRules)
+      .where(and(eq(subjectRules.subjectId, subjectId), eq(subjectRules.kind, 'alert_escalation')));
+    expect(after).toHaveLength(before.length);
+  });
 });

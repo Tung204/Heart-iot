@@ -14,6 +14,7 @@ import {
   careApiHandler,
   errorEnvelope,
   mockResponse,
+  renderApp,
   renderPage,
   type CareApiOptions,
   type FetchHandler,
@@ -82,6 +83,18 @@ describe('CarePage — danh sách và quyền', () => {
     expect(days.getAllByRole('listitem')).toHaveLength(7);
     expect(days.getByText('16/11').closest('p')).toHaveTextContent('T2 16/11');
     expect(days.getAllByText('2/2').length).toBeGreaterThan(0);
+  });
+
+  it('mở từ thông báo đẩy: chuyển sang đúng người được nhắc và bỏ tham số', async () => {
+    const other = { ...SUBJECT, id: '9f2d3a4b-5c6d-4e7f-8a9b-0c1d2e3f4a5b', displayName: 'Ông Tư' };
+    const base = careHandler(SUBJECT);
+    renderApp(`/app/care?subjectId=${other.id}`, (url, init) => {
+      const u = String(url);
+      if (u.endsWith('/me')) return mockResponse(SESSION);
+      return u.endsWith('/subjects') ? mockResponse({ items: [SUBJECT, other] }) : base(url, init);
+    });
+    await waitFor(() => expect(window.localStorage.getItem('an:active-subject-id')).toBe(other.id));
+    window.localStorage.removeItem('an:active-subject-id');
   });
 
   it('đổi 7 → 30 gọi days=30, hiện 5 nhóm tuần rồi đổi lại 7', async () => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type {
   CreateReminderInput,
   ReminderOccurrence,
@@ -19,7 +19,7 @@ import { formatDayKey } from '../../lib/format';
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { useMinuteTick } from '../../lib/useMinuteTick';
-import { useActiveSubject } from '../subjects/selection';
+import { setActiveSubjectId, useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
 import { RequestAccessLink } from '../share/RequestAccessLink';
 import {
@@ -176,6 +176,19 @@ export function CarePage() {
   const activeSubject = useActiveSubject(subjects.data);
   const queryClient = useQueryClient();
 
+  // Mở từ thông báo đẩy: chuyển sang đúng người được nhắc, rồi bỏ tham số để đổi người bình thường.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedId = searchParams.get('subjectId');
+  useEffect(() => {
+    if (!requestedId || !subjects.data) return;
+    if (subjects.data.some((item) => item.id === requestedId)) setActiveSubjectId(requestedId);
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('subjectId');
+      return next;
+    }, { replace: true });
+  }, [requestedId, subjects.data, setSearchParams]);
+
   const subjectId = activeSubject?.id ?? null;
   const isOwner = activeSubject?.role === 'owner';
   const canView =
@@ -309,6 +322,7 @@ export function CarePage() {
       <div className="stack care-page">
         <PageHeader title="Lịch nhắc" />
         <EmptyState
+          art="user"
           title="Chưa có ai để đặt nhắc"
           description="Thêm người thân trước khi đặt lịch."
           action={<ButtonLink to="/app/subjects">Thêm người</ButtonLink>}

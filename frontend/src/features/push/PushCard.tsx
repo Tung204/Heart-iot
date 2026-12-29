@@ -11,10 +11,10 @@ const isAppleMobile = () =>
 
 /** Cài đặt › Thông báo: nhận cảnh báo trên máy này cả khi đã đóng ứng dụng (FR-12). */
 export function PushCard() {
-  const { state, enable, disable, test } = usePush();
+  const { state, enable, disable, test, care } = usePush();
   const push = state.data;
   const busy = enable.isPending || disable.isPending;
-  const actionError = enable.error ?? disable.error ?? test.error;
+  const actionError = enable.error ?? disable.error ?? test.error ?? care.error;
 
   // Không có gì để bấm thì không chiếm chỗ.
   if (push?.kind === 'unavailable') return null;
@@ -86,13 +86,25 @@ export function PushCard() {
             size="sm"
             aria-label="Bật trên máy này"
             disabled={busy}
-            onClick={() => enable.mutate(off.publicKey)}
+            onClick={() => enable.mutate(off)}
           >
             {enable.isPending ? 'Đang bật…' : 'Bật'}
           </Button>
         ) : null
       }
     >
+      {on ? (
+        <label className="switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={care.isPending ? care.variables : on.care}
+            disabled={care.isPending}
+            onChange={(event) => care.mutate(event.target.checked)}
+          />
+          Báo cả giờ nhắc và bản tin
+        </label>
+      ) : null}
       {isPushSupported() && state.isError ? (
         <Alert tone="error" title="Chưa kiểm tra được thông báo">
           {getApiErrorMessage(state.error)}

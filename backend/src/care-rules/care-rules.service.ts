@@ -52,6 +52,14 @@ function defaultView(subjectId: string, kind: CareRuleKind): CareRuleView {
   }
 }
 
+function hasPreviewBody(input: unknown): boolean {
+  if (input === undefined || input === null) return false;
+  if (typeof input === 'object' && !Array.isArray(input)) {
+    return Object.keys(input as Record<string, unknown>).length > 0;
+  }
+  return true;
+}
+
 @Injectable()
 export class CareRulesService {
   private readonly logger = new Logger(CareRulesService.name);
@@ -132,12 +140,22 @@ export class CareRulesService {
     return this.toView(subjectId, kind, row);
   }
 
-  async preview(user: UserSummary, subjectId: string, kindRaw: string): Promise<CareRulePreview> {
+  async preview(
+    user: UserSummary,
+    subjectId: string,
+    kindRaw: string,
+    draftInput?: unknown,
+  ): Promise<CareRulePreview> {
     const kind = careRuleKindSchema.parse(kindRaw);
     const access = await this.access.requireSubject(user.id, subjectId);
     this.assertOwner(access.role === 'owner');
-    const row = await this.activeRow(subjectId, kind);
-    const view = row ? this.toView(subjectId, kind, row) : defaultView(subjectId, kind);
+    let view: CareRuleView;
+    if (hasPreviewBody(draftInput)) {
+      view = { ...defaultView(subjectId, kind), config: this.parseConfig(kind, draftInput) } as CareRuleView;
+    } else {
+      const row = await this.activeRow(subjectId, kind);
+      view = row ? this.toView(subjectId, kind, row) : defaultView(subjectId, kind);
+    }
     const now = new Date();
     const { timezone } = access.subject;
     switch (view.kind) {

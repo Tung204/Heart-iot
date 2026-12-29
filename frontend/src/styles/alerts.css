@@ -17,19 +17,12 @@
 .alerts-main > .alerts-updated {
   margin-top: auto;
 }
-.alerts-tabs__link {
-  gap: var(--space-2);
-}
-.alerts-tabs__link[aria-current='page'] {
-  background: var(--bg-surface);
-  color: var(--action-hover);
-  box-shadow: var(--shadow-card);
-}
 .alerts-tabs__count {
   display: inline-flex;
   align-items: center;
+  margin-inline-start: var(--space-2);
   padding: 0 var(--space-2);
-  border-radius: var(--radius-chip);
+  border-radius: 6px;
   background: var(--action-soft);
   color: var(--action-hover);
   font-size: var(--text-sm);
@@ -418,8 +411,16 @@
 @media (max-width: 360px) {
   html[data-text-size='large'] .alerts-main {
     padding: 0;
+    border: 0;
     background: none;
     box-shadow: none;
+  }
+  html[data-text-size='large'] .alerts-main::before,
+  html[data-text-size='large'] .alerts-main::after {
+    content: none;
+  }
+  html[data-text-size='large'] .alerts-row {
+    padding-block: var(--space-2);
   }
   html[data-text-size='large'] .alerts-page__head {
     position: relative;

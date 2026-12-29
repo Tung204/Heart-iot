@@ -568,23 +568,14 @@ describe('AppShell — menu tài khoản một bản, đóng được', () => {
     });
   }
 
-  it('thu gọn menu trái: nhớ lại lần sau, tên mục vẫn đọc được', async () => {
+  it('màn rộng: một thanh ngang đủ sáu mục theo thứ tự, kèm người đang theo dõi', async () => {
     desktopMatchMedia();
-    const user = userEvent.setup();
     renderShell({ user: OWNER_USER }, SUBJECTS);
     await screen.findByText('nội dung trang');
-    await user.click(screen.getByRole('button', { name: 'Thu gọn menu' }));
-    expect(document.querySelector('.shell')).toHaveClass('shell--rail');
-    expect(screen.getByRole('button', { name: 'Mở rộng menu' })).toHaveAttribute('aria-expanded', 'false');
-    const care = within(document.querySelector('.shell__sidebar') as HTMLElement).getByRole('link', { name: 'Lịch nhắc' });
-    expect(care).toHaveAttribute('title', 'Lịch nhắc');
-    cleanup();
-
-    renderShell({ user: OWNER_USER }, SUBJECTS);
-    await screen.findByText('nội dung trang');
-    expect(document.querySelector('.shell')).toHaveClass('shell--rail');
-    await user.click(screen.getByRole('button', { name: 'Mở rộng menu' }));
-    expect(document.querySelector('.shell')).not.toHaveClass('shell--rail');
+    const bar = document.querySelector('.shell__sidebar') as HTMLElement;
+    const names = within(bar).getAllByRole('link').slice(1).map((link) => link.querySelector('.shell__nav-label')?.textContent);
+    expect(names).toEqual(['Hôm nay', 'Cảnh báo', 'Sức khỏe', 'Lịch nhắc', 'Trợ lý', 'Gia đình']);
+    expect(await within(bar).findByRole('group', { name: 'Người được theo dõi' })).toHaveTextContent('Bà Năm');
   });
 
   it('mở menu → đúng một .shell__account-menu, aria-expanded, focus mục đầu; Escape đóng và trả focus', async () => {
@@ -1097,7 +1088,7 @@ describe('AppShell — chuyển động nhẹ, có mục đích', () => {
   it('CSS: hover của nút/link chỉ nằm trong @media (hover: hover)', () => {
     const primitives = readStyle('primitives.css');
     const primitiveHover = mediaBlocks(primitives, '(hover: hover)').join('\n');
-    for (const selector of ['.button:hover:not(:disabled)']) {
+    for (const selector of ['.button--primary:hover', '.button--secondary:hover', '.button--danger:hover', '.segments__item:hover']) {
       expect(primitiveHover).toContain(selector);
       // Không còn bản hover nào ngoài khối @media (hover: hover).
       expect(countOccurrences(primitives, selector)).toBe(

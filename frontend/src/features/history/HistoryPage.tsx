@@ -484,6 +484,7 @@ export function HistoryPage() {
       <div className="stack health-page">
         <PageHeader title="Sức khỏe" />
         <EmptyState
+          art="user"
           title="Chưa có ai để theo dõi"
           description="Thêm người thân để bắt đầu xem số đo."
           action={<ButtonLink to="/app/subjects">Thêm người</ButtonLink>}

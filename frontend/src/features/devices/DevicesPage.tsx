@@ -134,6 +134,7 @@ export function DevicesPage() {
       <div className="stack people-page">
         <PageHeader title="Vòng đeo" breadcrumb={BACK} />
         <EmptyState
+          art="user"
           title="Chưa có ai để theo dõi"
           description="Thêm người thân trước, rồi gắn vòng đeo."
           action={<ButtonLink to="/app/subjects">Thêm người</ButtonLink>}
@@ -245,7 +246,7 @@ export function DevicesPage() {
                         </dd>
                       </div>
                     ) : null}
-                    <div className="tile">
+                    <div className="tile tile--words">
                       <dt>Gửi dữ liệu lần cuối</dt>
                       <dd>{device.lastSeenAt ? formatRelativeTime(device.lastSeenAt) : 'Chưa lần nào'}</dd>
                     </div>

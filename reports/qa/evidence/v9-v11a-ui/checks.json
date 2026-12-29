@@ -1,0 +1,104 @@
+{
+  "at": "2026-11-30T04:06:33.413Z",
+  "web": "http://localhost:4197",
+  "browser": "chromium",
+  "screens": [
+    {
+      "screen": "care-rules-preview",
+      "viewport": "1280",
+      "h1Count": 1,
+      "overflowX": 0,
+      "scrollWidth": 1280,
+      "clientWidth": 1280,
+      "consoleErrors": []
+    },
+    {
+      "screen": "alert-policy-preview",
+      "viewport": "1280",
+      "h1Count": 1,
+      "overflowX": 0,
+      "scrollWidth": 1280,
+      "clientWidth": 1280,
+      "consoleErrors": []
+    },
+    {
+      "screen": "alert-detail-deliveries",
+      "viewport": "1280",
+      "h1Count": 1,
+      "overflowX": 0,
+      "scrollWidth": 1280,
+      "clientWidth": 1280,
+      "consoleErrors": []
+    },
+    {
+      "screen": "settings-web-push",
+      "viewport": "1280",
+      "h1Count": 1,
+      "overflowX": 0,
+      "scrollWidth": 1280,
+      "clientWidth": 1280,
+      "consoleErrors": []
+    },
+    {
+      "screen": "assistant-draft-preview",
+      "viewport": "1280",
+      "h1Count": 1,
+      "overflowX": 0,
+      "scrollWidth": 1280,
+      "clientWidth": 1280,
+      "consoleErrors": []
+    },
+    {
+      "screen": "care-rules-preview",
+      "viewport": "390",
+      "h1Count": 1,
+      "overflowX": 0,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "consoleErrors": []
+    },
+    {
+      "screen": "alert-policy-preview",
+      "viewport": "390",
+      "h1Count": 1,
+      "overflowX": 0,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "consoleErrors": []
+    },
+    {
+      "screen": "alert-detail-deliveries",
+      "viewport": "390",
+      "h1Count": 1,
+      "overflowX": 0,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "consoleErrors": []
+    },
+    {
+      "screen": "settings-web-push",
+      "viewport": "390",
+      "h1Count": 1,
+      "overflowX": 0,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "consoleErrors": []
+    },
+    {
+      "screen": "assistant-draft-preview",
+      "viewport": "390",
+      "h1Count": 1,
+      "overflowX": 0,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "consoleErrors": []
+    }
+  ],
+  "serviceWorkerCheck": {
+    "supported": true,
+    "permission": "granted",
+    "activeScript": "http://localhost:4197/sw.js",
+    "pushSubscribeResult": "error:AbortError:Registration failed - permission denied",
+    "showNotificationOk": true
+  }
+}

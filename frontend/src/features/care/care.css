@@ -60,7 +60,7 @@
   text-decoration: none;
 }
 .care-ai:hover {
-  background: #c4e8da;
+  background: var(--bg-well);
 }
 .care-form__more > summary {
   display: flex;
@@ -349,7 +349,7 @@
   width: 3rem;
   height: 3rem;
   border-radius: var(--radius-s);
-  background: var(--tint, var(--warning-soft)) var(--glyph) center / 56% no-repeat;
+  background: var(--bg-well) var(--glyph) center / 56% no-repeat;
 }
 .care-start__item strong {
   align-self: end;
@@ -361,9 +361,9 @@
   font-variant-numeric: tabular-nums;
 }
 .care-start__item--pill { --glyph: url('../../art/pill.svg'); }
-.care-start__item--heart { --glyph: url('../../art/heart.svg'); --tint: var(--data-heart-soft); }
-.care-start__item--steps { --glyph: url('../../art/steps.svg'); --tint: #e6f5ef; }
-.care-start__item--water { --glyph: url('../../art/water.svg'); --tint: var(--data-heart-soft); }
+.care-start__item--heart { --glyph: url('../../art/heart.svg'); }
+.care-start__item--steps { --glyph: url('../../art/steps.svg'); }
+.care-start__item--water { --glyph: url('../../art/water.svg'); }
 @media (hover: hover) {
   .care-start__item:hover {
     border-color: var(--action);

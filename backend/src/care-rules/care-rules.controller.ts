@@ -48,7 +48,8 @@ export class CareRulesController {
     @CurrentUser() user: UserSummary,
     @Param('id', uuidPipe) subjectId: string,
     @Param('kind', kindPipe) kind: CareRuleKind,
+    @Body() body?: unknown,
   ): Promise<CareRulePreview> {
-    return this.rules.preview(user, subjectId, kind);
+    return this.rules.preview(user, subjectId, kind, body);
   }
 }

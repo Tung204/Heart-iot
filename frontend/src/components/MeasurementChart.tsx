@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MeasurementGap, MeasurementSeriesPoint } from '@heart-iot/contracts/measurements';
 import { formatCompactDateTime, formatDate, formatTime } from '../lib/format';
 import './MeasurementChart.css';
@@ -89,6 +89,7 @@ export const MeasurementChart = memo(function MeasurementChart({
     return () => observer.disconnect();
   }, []);
 
+  const hatchId = useId();
   const chart = useMemo(() => {
     const { width, height, plotWidth, plotHeight } = layout(frameWidth);
     const start = new Date(range.from).getTime();
@@ -145,6 +146,11 @@ export const MeasurementChart = memo(function MeasurementChart({
     <figure className="measure-chart">
       <div className="measure-chart__frame" ref={frame}>
         <svg className="measure-chart__svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+          <defs>
+            <pattern id={hatchId} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <path d="M0 0V7" className="measure-chart__hatch" />
+            </pattern>
+          </defs>
           {chart.missing.map((gap) => (
             <rect
               key={`${gap.x}-${gap.width}`}
@@ -153,6 +159,7 @@ export const MeasurementChart = memo(function MeasurementChart({
               width={gap.width}
               height={plotHeight}
               className="measure-chart__gap"
+              fill={`url(#${hatchId})`}
             />
           ))}
           {[bounds.min, Math.round((bounds.min + bounds.max) / 2), bounds.max].map((tick) => (
@@ -170,11 +177,11 @@ export const MeasurementChart = memo(function MeasurementChart({
             </g>
           ))}
           <text
-            x={12}
+            x={16}
             y={MARGIN.top + plotHeight / 2}
             textAnchor="middle"
             className="measure-chart__axis"
-            transform={`rotate(-90 12 ${MARGIN.top + plotHeight / 2})`}
+            transform={`rotate(-90 16 ${MARGIN.top + plotHeight / 2})`}
           >
             nhịp/phút
           </text>
@@ -216,7 +223,7 @@ export const MeasurementChart = memo(function MeasurementChart({
         <span>
           {formatDate(range.from)} – {formatDate(range.to)}. Đường là nhịp tim trung bình, dải nhạt là
           thấp nhất đến cao nhất.
-          {gaps.length > 0 ? ' Nền vàng là lúc không có dữ liệu.' : ''}
+          {gaps.length > 0 ? ' Chỗ gạch chéo là lúc không có dữ liệu.' : ''}
         </span>
       </figcaption>
     </figure>

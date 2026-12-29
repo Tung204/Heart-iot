@@ -24,6 +24,9 @@ body {
   line-height: var(--leading-body);
   color: var(--text-primary);
   background-color: var(--bg-app);
+  /* Panel nhôm có lưới chấm, chỉ là vân nền. */
+  background-image: radial-gradient(var(--panel-dot) 1px, transparent 1.2px);
+  background-size: 14px 14px;
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
 }
@@ -42,8 +45,9 @@ h4 {
 }
 
 h1 {
-  font-size: var(--text-xl);
-  font-weight: var(--weight-bold);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-title);
 }
 h2 {
   font-size: var(--text-lg);
@@ -75,10 +79,11 @@ ol {
 }
 
 a {
-  color: var(--action);
+  color: var(--text-primary);
   text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 a:hover {
   color: var(--action-hover);
@@ -223,5 +228,5 @@ button {
 /* Bỏ margin mặc định của khối văn bản trong vùng nghiệp vụ cũ. */
 hr {
   border: 0;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px dashed var(--border-subtle);
 }
