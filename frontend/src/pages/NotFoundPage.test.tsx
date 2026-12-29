@@ -22,7 +22,7 @@ describe('NotFoundPage', () => {
     expect(document.querySelector('.auth-card')).toBeNull();
     expect(document.querySelector('.auth-page')).toBeNull();
     expect(screen.getByRole('link', { name: 'Theo dõi sức khỏe' })).toHaveAttribute('href', '/');
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
+    expect(screen.queryByText(/mô phỏng|cấp cứu/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Chuyển tới nội dung chính' })).toHaveAttribute(
       'href',
       '#main',

@@ -10,13 +10,16 @@ import {
   grantAsk,
 } from '@heart-iot/contracts/care';
 import { Alert } from '../../components/Alert';
+import { BackLink } from '../../components/BackLink';
 import { Button, ButtonLink } from '../../components/Button';
+import { Dialog } from '../../components/Dialog';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { PageLoader } from '../../components/PageLoader';
 import { PageHeader } from '../../components/PageHeader';
 import { StatusPill } from '../../components/StatusPill';
 import { TextField } from '../../components/Field';
+import { QrCode } from '../../components/QrCode';
 import { formatDateTime } from '../../lib/format';
 import { getApiErrorMessage } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
@@ -41,6 +44,9 @@ import {
 } from './api';
 import '../../styles/people.css';
 import './share.css';
+
+/** Ba ngày: đủ để người thân mở, không để đường dẫn sống quá lâu. */
+const INVITE_HOURS = 72;
 
 const INVITATION_STATUS_LABELS = {
   pending: 'Đang chờ chấp nhận',
@@ -72,7 +78,6 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [permissions, setPermissions] = useState(DEFAULT_CARE_PERMISSIONS);
-  const [expiresInHours, setExpiresInHours] = useState(72);
   const [fieldErrors, setFieldErrors] = useState<{
     fields: Record<string, string>;
     general: string[];
@@ -135,7 +140,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
 
   const create = useMutation({
     mutationFn: () =>
-      createInvitation(subjectId, { email, permissions, expiresInHours }),
+      createInvitation(subjectId, { email, permissions, expiresInHours: INVITE_HOURS }),
     onSuccess: (result) => {
       setCreated(result);
       setCopied(false);
@@ -162,15 +167,14 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
 
   const handleCreate = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = createInvitationSchema.safeParse({ email, permissions, expiresInHours });
+    const parsed = createInvitationSchema.safeParse({ email, permissions, expiresInHours: INVITE_HOURS });
     if (!parsed.success) {
       setFieldErrors(
-        zodFieldErrorMap(parsed.error, { email, expiresInHours }, {
+        zodFieldErrorMap(parsed.error, { email }, {
           email: (issue, value) => {
             if (String(value ?? '').trim() === '') return 'Vui lòng nhập email người được mời.';
             return 'Email chưa hợp lệ.';
           },
-          expiresInHours: () => 'Hạn lời mời không hợp lệ (1–720 giờ).',
           historyDays: () => 'Số ngày lịch sử không hợp lệ (1–3650).',
         }),
       );
@@ -185,7 +189,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
   const closeInvite = () => {
     setInviteOpen(false);
     setFieldErrors({ fields: {}, general: [] });
-    inviteButtonRef.current?.focus();
+    requestAnimationFrame(() => inviteButtonRef.current?.focus());
   };
 
   const cancelRevoke = (linkId: string) => {
@@ -436,16 +440,11 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
       });
   };
 
-  const pageHeader = (pinned?: typeof subject, title = 'Người xem cùng') => (
-    <>
-      <Link to="/app/subjects" className="back-link">
-        ← Gia đình
-      </Link>
+  const pageHeader = (pinned?: typeof subject) => (
       <PageHeader
-        title={title}
-        context={pinned ? <SubjectContextLine scope="pinned" subject={pinned} /> : undefined}
+        title={pinned ? `Người xem cùng · ${pinned.displayName}` : 'Người xem cùng'}
+        breadcrumb={<BackLink to="/app/subjects" label="Gia đình" />}
       />
-    </>
   );
 
   if (subjects.isPending) {
@@ -484,30 +483,109 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
   if (!isOwner) {
     return (
       <div className="stack people-page">
-        {pageHeader(subject, 'Quyền của tôi')}
+        <PageHeader title="Quyền của tôi" breadcrumb={<BackLink to="/app/subjects" label="Gia đình" />} />
         <MyAccess subject={subject} />
       </div>
     );
   }
 
+  const hideSent = () => {
+    setCreated(null);
+    setInviteOpen(false);
+  };
+  /** Mời trong hộp thoại: danh sách người đang xem vẫn còn phía sau. */
+  const inviteDialog =
+    inviteOpen || created ? (
+      <Dialog title={created ? 'Gửi lời mời' : 'Mời người thân'} onClose={created ? hideSent : closeInvite}>
+        {created ? (
+          <div className="share-sent" role="status">
+            <QrCode text={created.acceptUrl} label="Mã QR của lời mời" />
+            <div>
+              <p>
+                Đưa mã này cho <strong>{created.invitation.email}</strong> quét, hoặc gửi đường dẫn qua
+                Zalo, tin nhắn.
+              </p>
+              <p className="share-created__url people-code">{created.acceptUrl}</p>
+              <div className="people-actions">
+                {typeof navigator.share === 'function' ? (
+                  <Button
+                    onClick={() =>
+                      void navigator
+                        .share({ title: `Lời mời cùng chăm sóc ${subject.displayName}`, url: created.acceptUrl })
+                        .catch(() => undefined)
+                    }
+                  >
+                    Gửi đi
+                  </Button>
+                ) : null}
+                <Button variant="secondary" onClick={copyAcceptUrl}>
+                  {copied ? 'Đã sao chép' : 'Sao chép'}
+                </Button>
+                <Button
+                  variant="subtle"
+                  onClick={hideSent}
+                >
+                  Đã gửi, ẩn đi
+                </Button>
+              </div>
+              {copyError ? (
+                <p className="field__hint" role="status">
+                  Trình duyệt không cho sao chép tự động. Hãy tự chọn đường dẫn ở trên.
+                </p>
+              ) : null}
+              <p className="field__hint">Chỉ hiện một lần. Mất thì tạo lời mời mới.</p>
+            </div>
+          </div>
+        ) : (
+          <form className="people-form" onSubmit={handleCreate} noValidate>
+            <TextField
+              id="invite-email"
+              label="Email người được mời"
+              type="email"
+              required
+              autoFocus
+              value={email}
+              error={fieldErrors.fields.email}
+              hint="Họ cần đăng ký bằng đúng email này."
+              onChange={(event) => setEmail(event.target.value)}
+              autoComplete="off"
+            />
+            <CarePermissionFields
+              idPrefix="invite"
+              legend="Họ sẽ làm gì?"
+              person="người được mời"
+              value={permissions}
+              onChange={setPermissions}
+              historyHint="Họ chỉ xem được từ lúc nhận lời mời."
+              historyDaysError={fieldErrors.fields.historyDays}
+            />
+            {create.isError ? <Alert tone="error">{getApiErrorMessage(create.error)}</Alert> : null}
+            <div className="people-form__actions">
+              <Button type="submit" disabled={create.isPending}>
+                {create.isPending ? 'Đang tạo lời mời…' : 'Tạo lời mời'}
+              </Button>
+              <Button variant="subtle" type="button" disabled={create.isPending} onClick={closeInvite}>
+                Hủy
+              </Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+    ) : null;
+
   return (
     <div className="stack people-page">
       {pageHeader(subject)}
+      {inviteDialog}
 
-<div className="columns">
-      <section id="share" aria-labelledby="share-heading" className="share-block">
+      <div className="share-columns">
+      <section id="share" aria-labelledby="share-heading" className="panel share-block">
         <div className="share-block__head">
-          <h2 id="share-heading" className="page-section__title" tabIndex={-1} ref={shareHeadingRef}>
+          <h2 id="share-heading" className="panel__title" tabIndex={-1} ref={shareHeadingRef}>
             Ai đang xem cùng
           </h2>
-          <Button
-            ref={inviteButtonRef}
-            variant={inviteOpen ? 'secondary' : 'primary'}
-            aria-expanded={inviteOpen}
-            aria-controls={inviteOpen ? 'invite-form' : undefined}
-            onClick={() => (inviteOpen ? closeInvite() : setInviteOpen(true))}
-          >
-            {inviteOpen ? 'Đóng' : 'Mời người thân'}
+          <Button ref={inviteButtonRef} size="sm" onClick={() => setInviteOpen(true)}>
+            Mời người thân
           </Button>
         </div>
 
@@ -573,95 +651,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
           </ul>
         )}
 
-        {inviteOpen ? (
-          <div id="invite-form" className="people-surface share-invite">
-            <h3 className="people-surface__title">Mời người thân</h3>
-            <form className="people-form" onSubmit={handleCreate} noValidate>
-              <TextField
-                id="invite-email"
-                label="Email người được mời"
-                type="email"
-                required
-                value={email}
-                error={fieldErrors.fields.email}
-                hint="Họ cần đăng ký bằng đúng email này."
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="off"
-              />
-
-              <CarePermissionFields
-                idPrefix="invite"
-                legend="Quyền của người được mời"
-                person="người được mời"
-                value={permissions}
-                onChange={setPermissions}
-                historyHint="Họ chỉ xem được từ lúc nhận lời mời."
-                historyDaysError={fieldErrors.fields.historyDays}
-              />
-
-              <div className="field">
-                <label className="field__label" htmlFor="invite-expires">
-                  Lời mời dùng được trong (giờ)
-                </label>
-                <input
-                  id="invite-expires"
-                  className="field__input"
-                  type="number"
-                  min={1}
-                  max={720}
-                  value={expiresInHours}
-                  onChange={(event) => setExpiresInHours(Number(event.target.value))}
-                />
-              </div>
-
-              {create.isError ? (
-                <Alert tone="error">{getApiErrorMessage(create.error)}</Alert>
-              ) : null}
-
-              <div className="people-form__actions">
-                <Button type="submit" disabled={create.isPending}>
-                  {create.isPending ? 'Đang tạo lời mời…' : 'Tạo lời mời'}
-                </Button>
-                <Button
-                  variant="subtle"
-                  type="button"
-                  disabled={create.isPending}
-                  onClick={closeInvite}
-                >
-                  Hủy
-                </Button>
-              </div>
-            </form>
-          </div>
-        ) : null}
-
-        {created ? (
-          <Alert tone="success" title="Đã tạo lời mời" className="share-created">
-            <p>
-              Gửi đường dẫn dưới đây cho <strong>{created.invitation.email}</strong> qua Zalo hoặc
-              tin nhắn. Ứng dụng không tự gửi.
-            </p>
-            <p className="share-created__url people-code">{created.acceptUrl}</p>
-            <div className="people-actions">
-              <Button variant="secondary" size="sm" onClick={copyAcceptUrl}>
-                {copied ? 'Đã sao chép' : 'Sao chép'}
-              </Button>
-              <Button variant="subtle" size="sm" onClick={() => setCreated(null)}>
-                Đã gửi, ẩn đi
-              </Button>
-            </div>
-            {copyError ? (
-              <p className="field__hint" role="status">
-                Trình duyệt không cho sao chép tự động. Hãy tự chọn đường dẫn ở trên.
-              </p>
-            ) : null}
-            <p className="field__hint">
-              Chỉ hiện một lần. Mất thì tạo lời mời mới.
-            </p>
-          </Alert>
-        ) : null}
-
-        <h3 className="share-subhead">Lời mời đã gửi</h3>
+        {invitations.data?.items.length === 0 ? null : <h3 className="share-subhead">Lời mời đã gửi</h3>}
         {invitations.isPending ? (
           <PageLoader label="Đang tải lời mời…" />
         ) : invitations.isError ? (
@@ -671,11 +661,7 @@ function SharePageContent({ subjectId }: { subjectId: string }) {
             message={getApiErrorMessage(invitations.error)}
             onRetry={() => void invitations.refetch()}
           />
-        ) : invitations.data.items.length === 0 ? (
-          <p className="people-meta">
-            Chưa gửi lời mời nào.
-          </p>
-        ) : (
+        ) : invitations.data.items.length === 0 ? null : (
           <ul className="people-list" aria-label="Lời mời đã gửi">
             {invitations.data.items.map((invitation) => (
               <li key={invitation.id} className="people-row">

@@ -6,13 +6,6 @@
   gap: var(--space-4);
   min-width: 0;
 }
-.today-page__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 var(--space-3);
-}
 .today-page__date {
   margin: 0;
   color: var(--text-secondary);
@@ -174,11 +167,86 @@
 .today-grid > .panel {
   flex: 1 1 17rem;
 }
-.today-grid > .today-heart {
+.today-grid > :is(.today-heart, .today-start) {
   flex: 2.4 1 34rem;
 }
+@media (min-width: 1024px) {
+  .today-grid--main {
+    flex: 1 1 auto;
+  }
+}
+
+/* ---------- Bước chuẩn bị ---------- */
+
+.today-start__list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.today-start__list > li {
+  flex: 1 1 auto;
+}
+.today-start__step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 100%;
+  min-height: 4.5rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.today-start__step::after {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline-start: auto;
+  border: solid var(--text-secondary);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.today-start__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-round);
+  background: var(--action-soft);
+  color: var(--action-hover);
+  font-weight: var(--weight-bold);
+}
+.today-start__step.is-done {
+  background: var(--success-soft);
+  border-color: transparent;
+}
+.today-start__step.is-done .today-start__mark {
+  background: var(--success);
+  color: #fff;
+}
+.today-start__text {
+  min-width: 0;
+}
+.today-start__text > small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+@media (hover: hover) {
+  .today-start__step:hover {
+    border-color: var(--action);
+    background: var(--action-soft);
+    color: var(--action-hover);
+  }
+}
 @media (max-width: 639px) {
-  .today-grid > .panel {
+  .today-grid > .panel:is(.panel, .today-heart, .today-start) {
     flex-basis: 100%;
   }
 }
@@ -198,6 +266,9 @@
 #today-heart-heading {
   --glyph: url('../../art/heart.svg');
   --tint: var(--data-heart-soft);
+}
+#today-start-heading {
+  --glyph: url('../../art/user.svg');
 }
 #today-care-heading {
   --glyph: url('../../art/time.svg');
@@ -483,11 +554,7 @@
   gap: var(--space-3);
 }
 .today-steps {
-  /* Lớp phủ mờ dần giữ phần chữ bên trái trên nền trơn. */
-  background:
-    linear-gradient(to right, #e6f5ef 42%, #e6f5ef00 66%),
-    #e6f5ef url('../../art/walk.svg') right bottom / min(76%, 21rem) auto no-repeat;
-  min-height: 11rem;
+  background: #e6f5ef;
 }
 .today-tile__value {
   margin: 0;
@@ -507,7 +574,6 @@
   color: var(--text-secondary);
 }
 .today-steps :is(.panel__note, .today-tile__empty) {
-  max-width: 50%;
   color: var(--text-primary);
 }
 .today-grid .panel:has(> .today-asks) {
@@ -584,8 +650,4 @@
     text-decoration: underline;
   }
 }
-.today-note {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-}
+

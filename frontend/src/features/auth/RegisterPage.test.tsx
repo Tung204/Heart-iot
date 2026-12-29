@@ -105,11 +105,11 @@ describe('RegisterPage', () => {
     );
   });
 
-  it('khung đăng ký gọn: một H1, một dòng dữ liệu mô phỏng, không intro lặp', async () => {
+  it('khung đăng ký gọn: một H1, không nhãn dữ liệu, không intro lặp', async () => {
     renderApp('/register', () => me401Response());
 
     await screen.findByLabelText(/^Tên của bạn/);
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
+    expect(screen.queryByText(/mô phỏng|cấp cứu/)).toBeNull();
     expect(screen.queryByText('Theo dõi sức khỏe người thân cùng trợ lý AI.')).toBeNull();
     expect(screen.queryByText(/An Nhiên/)).toBeNull();
     expect(document.querySelectorAll('h1')).toHaveLength(1);

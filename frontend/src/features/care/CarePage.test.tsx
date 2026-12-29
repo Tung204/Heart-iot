@@ -19,7 +19,6 @@ import {
   type FetchHandler,
 } from '../../test/utils';
 
-const DISCLAIMER = 'Lịch do gia đình tự đặt, không thay tư vấn y tế.';
 
 const CAREGIVER = {
   ...SUBJECT,
@@ -44,12 +43,14 @@ async function todayRegion() {
   return within(await screen.findByRole('region', { name: 'Hôm nay' }));
 }
 
+const CARE_TODAY_EMPTY = { date: '2026-11-19', timezone: 'Asia/Ho_Chi_Minh', items: [] };
+
 async function adherenceRegion() {
-  return within(await screen.findByRole('region', { name: /ngày qua$/ }));
+  return within(await screen.findByRole('region', { name: 'Đã làm' }));
 }
 
 describe('CarePage — danh sách và quyền', () => {
-  it('render danh sách lịch + hôm nay, một H1 và câu giới hạn chỉ một lần', async () => {
+  it('render danh sách lịch + hôm nay, một H1', async () => {
     renderPage(<CarePage />, careHandler(SUBJECT));
 
     expect(
@@ -73,8 +74,6 @@ describe('CarePage — danh sách và quyền', () => {
     expect(today.getByText('08:00')).toBeInTheDocument();
     expect(today.getAllByText('Uống thuốc huyết áp').length).toBeGreaterThan(0);
     expect(today.getByText('0/2 đã làm')).toBeInTheDocument();
-
-    expect(screen.getAllByText(DISCLAIMER)).toHaveLength(1);
 
     const adherence = await adherenceRegion();
     expect(await adherence.findByText((_, node) => node?.className === 'care-adherence__totals' && node.textContent === '8/12 việc đã làm')).toBeInTheDocument();
@@ -106,7 +105,6 @@ describe('CarePage — danh sách và quyền', () => {
     await waitFor(() => expect(requested.some((url) => url.includes('days=30'))).toBe(true));
     const weeks = within(await adherence.findByRole('list', { name: 'Từng tuần trong 30 ngày' }));
     expect(weeks.getAllByRole('listitem')).toHaveLength(5);
-    expect(adherence.getByRole('heading', { name: '30 ngày qua' })).toBeInTheDocument();
     expect(range.getByRole('button', { name: '30 ngày' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -121,6 +119,31 @@ describe('CarePage — danh sách và quyền', () => {
       'aria-pressed',
       'true',
     );
+  });
+
+  it('chưa có lịch: chọn việc quen thuộc điền sẵn form; cả trang chỉ một nút tạo, không khung trống', async () => {
+    const user = userEvent.setup();
+    const base = careHandler(SUBJECT);
+    renderPage(<CarePage />, (url, init) => {
+      const u = String(url);
+      if (u.endsWith('/reminders')) return mockResponse({ items: [] });
+      if (u.includes('/reminders/today')) return mockResponse({ ...CARE_TODAY_EMPTY });
+      return base(url, init);
+    });
+
+    await user.click(await screen.findByRole('button', { name: /Đo huyết áp/ }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Tạo lịch nhắc' }));
+    expect(dialog.getByLabelText(/Nhắc việc gì/)).toHaveValue('Đo huyết áp');
+    expect(dialog.getByRole('radio', { name: 'Đo chỉ số' })).toBeChecked();
+    expect(dialog.getByLabelText('Giờ nhắc 1, giờ')).toHaveValue('07');
+    await user.click(dialog.getByRole('button', { name: 'Đóng' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đo huyết áp/ })).toHaveFocus();
+    expect(screen.getAllByRole('button', { name: /Tạo lịch nhắc/ })).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Đã làm' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Hôm nay' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Nhắc tự động' })).toBeInTheDocument();
   });
 
   it('chủ hồ sơ thấy nút tạo/sửa/xóa', async () => {
@@ -194,12 +217,19 @@ describe('CarePage — tạo/sửa/xóa', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Tạo lịch nhắc' }));
 
-    await user.selectOptions(screen.getByLabelText('Loại'), 'medication');
+    expect(screen.getByRole('radio', { name: 'Thuốc' })).toBeChecked();
+    // Form nằm trong hộp thoại, danh sách phía sau vẫn nguyên.
+    expect(screen.getByRole('dialog', { name: 'Tạo lịch nhắc' })).toContainElement(
+      screen.getByRole('button', { name: 'Lưu lịch nhắc' }),
+    );
+    await user.click(screen.getByText('Thêm tùy chọn'));
     await user.type(screen.getByLabelText(/Nhắc việc gì/), 'Uống thuốc buổi sáng');
     await user.type(screen.getByLabelText('Ghi chú'), 'Theo đơn của gia đình');
-    await user.click(screen.getByRole('button', { name: 'Thêm giờ' }));
-    fireEvent.change(screen.getByLabelText('Giờ nhắc 1'), { target: { value: '17:00' } });
-    fireEvent.change(screen.getByLabelText('Giờ nhắc 2'), { target: { value: '08:00' } });
+    await user.click(screen.getByRole('button', { name: '+ Thêm giờ' }));
+    fireEvent.change(screen.getByLabelText('Giờ nhắc 1, giờ'), { target: { value: '17' } });
+    fireEvent.change(screen.getByLabelText('Giờ nhắc 1, phút'), { target: { value: '00' } });
+    fireEvent.change(screen.getByLabelText('Giờ nhắc 2, giờ'), { target: { value: '08' } });
+    fireEvent.change(screen.getByLabelText('Giờ nhắc 2, phút'), { target: { value: '00' } });
     await user.click(screen.getByRole('button', { name: 'Lưu lịch nhắc' }));
 
     await waitFor(() => expect(posted).not.toBeNull());
@@ -232,10 +262,12 @@ describe('CarePage — tạo/sửa/xóa', () => {
       }),
     );
     await user.click(await screen.findByRole('button', { name: 'Tạo lịch nhắc' }));
+    await user.click(screen.getByText('Thêm tùy chọn'));
     const select = screen.getByLabelText('Báo quá giờ');
     expect(select).toHaveDisplayValue('Tự động (sau 2 giờ)');
-    await user.click(screen.getByRole('button', { name: 'Thêm giờ' }));
-    fireEvent.change(screen.getByLabelText('Giờ nhắc 2'), { target: { value: '20:00' } });
+    await user.click(screen.getByRole('button', { name: '+ Thêm giờ' }));
+    fireEvent.change(screen.getByLabelText('Giờ nhắc 2, giờ'), { target: { value: '20' } });
+    fireEvent.change(screen.getByLabelText('Giờ nhắc 2, phút'), { target: { value: '00' } });
     expect(select).toHaveDisplayValue('Tự động (sau 1 giờ)');
 
     await user.selectOptions(select, 'Sau 15 phút');
@@ -502,8 +534,7 @@ describe('CarePage — tổng hợp tuân thủ', () => {
     expect(calls).toBe(2);
   });
 
-  it('empty state cho owner có nút tạo mở form, không hiện bảng 0', async () => {
-    const user = userEvent.setup();
+  it('khoảng chưa có việc nào: một câu ngắn, không hiện 0/0 và không thêm nút tạo thứ hai', async () => {
     const empty = {
       ...CARE_ADHERENCE_7,
       totals: {
@@ -526,15 +557,9 @@ describe('CarePage — tổng hợp tuân thủ', () => {
     renderPage(<CarePage />, careHandler(SUBJECT, { adherence: empty }));
 
     const adherence = await adherenceRegion();
-    expect(
-      await adherence.findByText('Chưa có việc nào'),
-    ).toBeInTheDocument();
+    expect(await adherence.findByText('Chưa có việc nào trong 7 ngày qua.')).toBeInTheDocument();
     expect(adherence.queryByText(/^0\/0/)).not.toBeInTheDocument();
-
-    await user.click(adherence.getByRole('button', { name: 'Tạo lịch nhắc' }));
-    expect(
-      await screen.findByRole('heading', { level: 2, name: 'Tạo lịch nhắc' }),
-    ).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Tạo lịch nhắc/ })).toHaveLength(1);
   });
 
   it('loading có aria-busy và skeleton, sau đó hiện số liệu', async () => {
@@ -547,7 +572,7 @@ describe('CarePage — tổng hợp tuân thủ', () => {
       careHandler(SUBJECT, { onAdherence: () => gate }),
     );
 
-    const section = await screen.findByRole('region', { name: /ngày qua$/ });
+    const section = await screen.findByRole('region', { name: 'Đã làm' });
     expect(section).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByText('Đang tải tổng hợp chăm sóc…')).toBeInTheDocument();
 

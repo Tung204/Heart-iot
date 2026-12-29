@@ -95,7 +95,7 @@
   --shadow-pop: 0 12px 40px rgb(16 33 30 / 0.18);
 
   /* ---------- Kích thước khung ---------- */
-  --shell-rail-width: 15.5rem;
+  --shell-rail-width: 16rem;
   --shell-topbar-height: 3.5rem; /* 56px */
   --shell-bottomnav-height: 4rem; /* 64px */
   --target-min: 2.75rem; /* 44px — target tối thiểu cho nút/link độc lập */
@@ -122,9 +122,17 @@
 }
 
 html {
+  background: var(--bg-app);
   font-size: 100%; /* 16px mặc định */
   /* Chừa chỗ cho thanh điều hướng dưới khi trình duyệt cuộn tới phần tử focus. */
   scroll-padding-bottom: 5.5rem;
+}
+
+/* Màn rộng: thanh cuộn có chỗ sẵn, đổi trang dài/ngắn không làm nội dung xê dịch. */
+@media (min-width: 1024px) {
+  html {
+    scrollbar-gutter: stable;
+  }
 }
 
 /* Chế độ "chữ lớn" — bật qua nút trong menu tài khoản, lưu localStorage. */

@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate, useLocation, type RouteObject } from 'react-router-dom';
 import { PageLoader } from '../components/PageLoader';
 import { LoginPage } from '../features/auth/LoginPage';
+import { RecoverPage } from '../features/auth/RecoverPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { InvitePage } from '../features/invitations/InvitePage';
 import { LandingPage } from '../pages/LandingPage';
@@ -20,9 +21,6 @@ const TodayPage = lazy(() =>
 );
 const AssistantPage = lazy(() =>
   import('../features/assistant/AssistantPage').then((m) => ({ default: m.AssistantPage })),
-);
-const TasksPage = lazy(() =>
-  import('../features/tasks/TasksPage').then((m) => ({ default: m.TasksPage })),
 );
 const AlertsPage = lazy(() =>
   import('../features/alerts/AlertsPage').then((m) => ({ default: m.AlertsPage })),
@@ -74,10 +72,10 @@ function HistoryRedirect() {
 
 /**
  * Sơ đồ route:
- * - Công khai: / (landing), /login, /register, /invite/:token, * (404).
+ * - Công khai: / (landing), /login, /register, /recover, /invite/:token, * (404).
  * - Bảo vệ (/app): `/app` là Hôm nay, `/app/overview` là Sức khỏe
  *   (gồm lịch sử đo; +phiếu đi khám), lịch nhắc, trợ lý, cảnh báo (+chi tiết), hồ sơ, chia sẻ, thiết bị,
- *   công việc, cài đặt, Studio, quản trị.
+ *   cài đặt, Studio, quản trị. `/app/tasks` cũ chuyển sang Vòng đeo.
  *   `/app/notifications` chuyển sang `/app/alerts?view=notifications` (inbox thật
  *   của NotificationsPage, không chỉ về danh sách cảnh báo).
  *   Route lạ → 404 trong khung.
@@ -86,6 +84,7 @@ export const appRoutes: RouteObject[] = [
   { path: '/', element: <LandingPage /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
+  { path: '/recover', element: <RecoverPage /> },
   { path: '/invite/:token', element: <InvitePage /> },
   {
     path: '/app',
@@ -106,7 +105,7 @@ export const appRoutes: RouteObject[] = [
           { path: 'devices', element: page(<DevicesPage />) },
           { path: 'notifications', element: <Navigate to="/app/alerts?view=notifications" replace /> },
           { path: 'assistant', element: page(<AssistantPage />) },
-          { path: 'tasks', element: page(<TasksPage />) },
+          { path: 'tasks', element: <Navigate to="/app/devices" replace /> },
           { path: 'settings', element: page(<SettingsPage />) },
           { path: 'admin', element: page(<AdminPage />) },
           { path: 'studio', element: page(<StudioViewsPage />) },

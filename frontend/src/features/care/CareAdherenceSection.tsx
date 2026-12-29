@@ -5,7 +5,6 @@ import type {
   CareAdherenceDay,
   CareAdherenceReminder,
 } from '@heart-iot/contracts/reminders';
-import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { PageLoader } from '../../components/PageLoader';
@@ -127,24 +126,11 @@ function ReminderCard({ reminder }: { reminder: CareAdherenceReminder }) {
 
 function AdherenceBody({ data }: { data: CareAdherence }) {
   if (data.totals.scheduled === 0) {
-    return (
-      <EmptyState
-        headingLevel={3}
-        title="Chưa có việc nào"
-        description="Đặt lịch nhắc để xem mỗi ngày làm được bao nhiêu việc."
-      />
-    );
+    return <p className="care-muted">Chưa có việc nào trong {data.days} ngày qua.</p>;
   }
 
   return (
     <>
-      <p className="care-adherence__totals">
-        <strong>
-          {data.totals.done}/{data.totals.scheduled}
-        </strong>{' '}
-        việc đã làm
-      </p>
-
       {data.days === 7 ? (
         <ul className="care-adherence__days" aria-label="Từng ngày trong 7 ngày">
           {data.series.map((day) => (
@@ -203,12 +189,8 @@ function AdherenceBody({ data }: { data: CareAdherence }) {
  */
 export function CareAdherenceSection({
   subjectId,
-  isOwner,
-  onCreate,
 }: {
   subjectId: string;
-  isOwner: boolean;
-  onCreate: () => void;
 }) {
   const [days, setDays] = useState<AdherenceRange>(7);
   const query = useQuery({
@@ -228,11 +210,17 @@ export function CareAdherenceSection({
       aria-busy={busy}
     >
       <div className="care-section__head care-adherence__head">
-        <div>
-          <h2 id="care-adherence-heading" className="care-section__title">
-            {days} ngày qua
-          </h2>
-        </div>
+        <h2 id="care-adherence-heading" className="care-section__title">
+          Đã làm
+        </h2>
+        {query.data && query.data.totals.scheduled > 0 ? (
+          <p className="care-adherence__totals">
+            <strong>
+              {query.data.totals.done}/{query.data.totals.scheduled}
+            </strong>
+            <span className="visually-hidden"> việc đã làm</span>
+          </p>
+        ) : null}
         <div
           className="segments care-adherence__ranges"
           role="group"
@@ -273,14 +261,7 @@ export function CareAdherenceSection({
           onRetry={() => void query.refetch()}
         />
       ) : query.data ? (
-        <>
-          <AdherenceBody data={query.data} />
-          {query.data.totals.scheduled === 0 && isOwner ? (
-            <div className="care-adherence__empty-action">
-              <Button onClick={onCreate}>Tạo lịch nhắc</Button>
-            </div>
-          ) : null}
-        </>
+        <AdherenceBody data={query.data} />
       ) : null}
     </section>
   );

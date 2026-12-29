@@ -18,7 +18,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding-block: var(--space-2);
+  padding-block: var(--space-3);
 }
 
 .site-header .brand {
@@ -38,7 +38,7 @@
   color: var(--text-secondary);
 }
 
-/* ---------- Giới thiệu: lời mời bên trái, hình gia đình bên phải ---------- */
+/* ---------- Giới thiệu: lời mời bên trái, một ngày trong ứng dụng bên phải ---------- */
 
 .landing-hero {
   padding-block: var(--space-4) var(--space-6);
@@ -50,34 +50,12 @@
   gap: var(--space-5) var(--space-6);
   align-items: center;
 }
-.landing-hero__inner::after {
-  content: '';
-  grid-row: 2;
-  justify-self: center;
-  width: 100%;
-  max-width: 21rem;
-  aspect-ratio: 620 / 420;
-  background: url('../art/family.svg') center / contain no-repeat;
-}
-.landing-preview {
-  grid-column: 1 / -1;
-}
 @media (min-width: 900px) {
+  .landing-hero {
+    padding-block: var(--space-6) var(--space-7);
+  }
   .landing-hero__inner {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .landing-hero__inner::after {
-    grid-area: 1 / 2;
-    max-width: 37rem;
-  }
-  .landing-preview {
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    align-items: center;
-    column-gap: var(--space-6);
-  }
-  .landing-preview__head {
-    grid-column: 1 / -1;
   }
 }
 
@@ -130,7 +108,7 @@
   }
 }
 
-/* Dòng giới hạn ngay dưới CTA: đủ bốn ý, không ẩn bớt bằng CSS. */
+/* Dòng an toàn ngay dưới CTA, không ẩn bớt bằng CSS. */
 .landing-hero__note {
   max-width: 54ch;
   font-size: var(--text-sm);
@@ -154,53 +132,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-/* ---------- Minh họa một ngày: dùng đúng trục 24 giờ của ứng dụng ---------- */
-
-.landing-preview {
-  margin: 0;
-  min-width: 0;
-  padding: var(--space-5);
-  border-radius: var(--radius-l);
-  background: var(--bg-surface);
-  box-shadow: 0 24px 60px -24px rgb(16 33 30 / 0.28);
-}
-.landing-preview__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-.landing-preview__head strong {
-  font-size: var(--text-lg);
-}
-.landing-preview__head span {
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-}
-.landing-preview__events {
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
-}
-.landing-preview__events li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-3);
-  padding-block: var(--space-2);
-  border-top: 1px solid var(--border-subtle);
-}
-.landing-preview__events time {
-  font-weight: var(--weight-bold);
-  font-variant-numeric: tabular-nums;
-}
-.landing-preview__events span {
-  margin-inline-start: auto;
-  color: var(--success);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
 }
 
 /* ---------- Ba việc chính ---------- */
@@ -284,13 +215,6 @@
 .not-found__text {
   margin: 0;
   max-width: 60ch;
-  color: var(--text-secondary);
-}
-
-.not-found__note {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: 1.5;
   color: var(--text-secondary);
 }
 

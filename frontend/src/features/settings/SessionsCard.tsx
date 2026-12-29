@@ -6,16 +6,15 @@ import { EmptyState } from '../../components/EmptyState';
 import { PageLoader } from '../../components/PageLoader';
 import { StatusPill } from '../../components/StatusPill';
 import { getApiErrorMessage } from '../../lib/api';
-import { formatDateTime } from '../../lib/format';
-import type { SessionSummary } from '@heart-iot/contracts/auth';
+import { formatDateTime, formatRelativeTime } from '../../lib/format';
 import { useRevokeOtherSessions, useRevokeSession, useSessions } from './useAccountSettings';
 
 /** Danh sách dài thì mở dần, máy đang dùng luôn đứng đầu. */
-const MAX_VISIBLE = 3;
+const MAX_VISIBLE = 5;
 
 /**
  * Phiên đăng nhập: chỉ hiển thị phiên còn hiệu lực của chính mình (server trả),
- * đánh dấu "Thiết bị này" cho phiên hiện tại và cho thu hồi các phiên khác.
+ * đánh dấu “Máy này” cho phiên hiện tại và cho thu hồi các phiên khác.
  * Phiên hiện tại không có nút thu hồi — kết thúc nó bằng “Đăng xuất”.
  * Xác nhận hai bước: Escape huỷ và trả focus về đúng nút đã mở.
  */
@@ -40,7 +39,8 @@ export function SessionsCard() {
   }, [confirmId, confirmOthers]);
 
   const pending = revoke.isPending || revokeOthers.isPending;
-  const items = sessions.data ?? [];
+  // Máy đang dùng đứng đầu; phần còn lại giữ thứ tự mới nhất trước của máy chủ.
+  const items = [...(sessions.data ?? [])].sort((a, b) => Number(b.current) - Number(a.current));
   const otherCount = items.filter((item) => !item.current).length;
 
   const revokeOne = (sessionId: string) => {
@@ -91,16 +91,10 @@ export function SessionsCard() {
   };
 
   return (
-    <section className="people-settings-section" aria-labelledby="settings-sessions-heading">
-      <div className="people-settings-section__head">
-        <h2 id="settings-sessions-heading" className="people-settings-section__title">
-          Máy đang đăng nhập
-        </h2>
-        <p className="people-settings-section__lead">
-          Máy nào lạ thì đăng xuất nó.
-        </p>
-      </div>
-      <div className="people-settings-section__body">
+    <section className="panel settings-devices" aria-labelledby="settings-sessions-heading">
+      <h2 id="settings-sessions-heading" className="panel__title">
+        Máy đang đăng nhập
+      </h2>
         {status ? <Alert tone="success">{status}</Alert> : null}
         {actionError ? (
           <Alert tone="error" title="Chưa đăng xuất được">
@@ -133,30 +127,23 @@ export function SessionsCard() {
           />
         ) : (
           <ul className="people-list" aria-label="Các máy đang đăng nhập">
-            {(showAll ? items : items.slice(0, MAX_VISIBLE)).map((session) =>
-              session.current ? (
-                <CurrentSessionRow key={session.id} session={session} />
-              ) : (
+            {(showAll ? items : items.slice(0, MAX_VISIBLE)).map((session) => (
                 <li key={session.id} className="people-row">
                   <div className="people-row__identity">
                     <p className="people-row__name">
-                      <StatusPill tone="neutral">Máy khác</StatusPill>
+                      {session.device ?? (session.current ? 'Máy này' : 'Máy khác')}
+                      {session.current && session.device ? (
+                        <StatusPill tone="success">Máy này</StatusPill>
+                      ) : null}
                     </p>
-                    <dl className="people-kv">
-                      <dt>Đăng nhập lúc</dt>
-                      <dd>
-                        <time dateTime={session.createdAt}>
-                          {formatDateTime(session.createdAt)}
-                        </time>
-                      </dd>
-                      <dt>Hết hạn</dt>
-                      <dd>
-                        <time dateTime={session.expiresAt}>
-                          {formatDateTime(session.expiresAt)}
-                        </time>
-                      </dd>
-                    </dl>
+                    <p className="people-meta">
+                      Đăng nhập{' '}
+                      <time dateTime={session.createdAt} title={formatDateTime(session.createdAt)}>
+                        {formatRelativeTime(session.createdAt) ?? formatDateTime(session.createdAt)}
+                      </time>
+                    </p>
                   </div>
+                  {session.current ? null : (
                   <div className="people-row__actions">
                     {confirmId === session.id ? (
                       <div
@@ -207,15 +194,15 @@ export function SessionsCard() {
                           setConfirmOthers(false);
                           setConfirmId(session.id);
                         }}
-                        aria-label={`Đăng xuất máy đăng nhập lúc ${formatDateTime(session.createdAt)}`}
+                        aria-label={`Đăng xuất ${session.device ?? 'máy'} đăng nhập lúc ${formatDateTime(session.createdAt)}`}
                       >
                         Đăng xuất
                       </Button>
                     )}
                   </div>
+                  )}
                 </li>
-              ),
-            )}
+            ))}
             {!showAll && items.length > MAX_VISIBLE ? (
               <li>
                 <Button variant="subtle" size="sm" onClick={() => setShowAll(true)}>
@@ -274,34 +261,6 @@ export function SessionsCard() {
             )}
           </div>
         ) : null}
-      </div>
     </section>
-  );
-}
-
-function CurrentSessionRow({ session }: { session: SessionSummary }) {
-  return (
-    <li className="people-row">
-      <div className="people-row__identity">
-        <p className="people-row__name">
-          <StatusPill tone="success">Máy này</StatusPill>
-        </p>
-        <dl className="people-kv">
-          <dt>Đăng nhập lúc</dt>
-          <dd>
-            <time dateTime={session.createdAt}>{formatDateTime(session.createdAt)}</time>
-          </dd>
-          <dt>Hết hạn</dt>
-          <dd>
-            <time dateTime={session.expiresAt}>{formatDateTime(session.expiresAt)}</time>
-          </dd>
-        </dl>
-      </div>
-      <div className="people-row__actions">
-        <p className="people-meta">
-          Máy bạn đang dùng.
-        </p>
-      </div>
-    </li>
   );
 }

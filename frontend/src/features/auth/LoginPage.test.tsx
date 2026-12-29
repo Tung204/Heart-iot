@@ -200,13 +200,13 @@ describe('LoginPage', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/app'));
   });
 
-  it('giữ khung tối giản: một câu dẫn và đúng một dòng dữ liệu mô phỏng', async () => {
+  it('giữ khung tối giản: một câu dẫn và không gắn nhãn dữ liệu ở trang chưa có số đo', async () => {
     renderApp('/login', () => me401Response());
 
     expect(
       await screen.findByText('Xem tình hình người thân và cảnh báo.'),
     ).toBeInTheDocument();
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
+    expect(screen.queryByText(/mô phỏng|cấp cứu/)).toBeNull();
     expect(document.querySelectorAll('h1')).toHaveLength(1);
   });
 

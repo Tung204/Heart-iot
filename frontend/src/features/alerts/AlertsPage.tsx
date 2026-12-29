@@ -4,8 +4,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { IncidentSummary } from '@heart-iot/contracts/incidents';
 import { Alert } from '../../components/Alert';
 import { Button, ButtonLink } from '../../components/Button';
+import { careGuide } from '@heart-iot/contracts/care-guides';
 import { EmptyState } from '../../components/EmptyState';
+import { GuideCard } from '../../components/GuideCard';
 import { ErrorState } from '../../components/ErrorState';
+import { PageHeader } from '../../components/PageHeader';
 import { PageLoader } from '../../components/PageLoader';
 import { StatusPill } from '../../components/StatusPill';
 import { formatDateTime } from '../../lib/format';
@@ -173,8 +176,10 @@ export function AlertsPage() {
 
   return (
     <div className="alerts-page">
-      <div className="alerts-page__head">
-        <h1 className="page-title">Cảnh báo</h1>
+      <PageHeader
+        title="Cảnh báo"
+        className="alerts-page__head"
+        tabs={
       <nav className="segments alerts-tabs" aria-label="Chế độ xem cảnh báo">
         <Link
           className="segments__item alerts-tabs__link"
@@ -206,7 +211,8 @@ export function AlertsPage() {
           ) : null}
         </Link>
       </nav>
-      </div>
+        }
+      />
 
       {inbox ? (
         <NotificationsPage headingLevel={2} />
@@ -232,8 +238,9 @@ export function AlertsPage() {
           <RequestAccessLink />
         </Alert>
       ) : (
-        <div className="columns">
-          <div className="alerts-main">
+        <div className="columns columns--fill">
+          <div className="columns__main">
+          <div className="panel alerts-main">
 
           {conflictAlertId ? (
             <Alert
@@ -304,6 +311,7 @@ export function AlertsPage() {
             />
           ) : items.length === 0 ? (
             <EmptyState
+              art="calm"
               title={
                 stateFilter === 'open'
                   ? 'Không có cảnh báo'
@@ -453,13 +461,18 @@ export function AlertsPage() {
             </>
           )}
 
-          {updatedAt && hasItems ? (
-            <p className="alerts-updated">Cập nhật {updatedAt}</p>
+          {/* Đang có người nghi ngã mà chưa ai nhận: việc cần làm nằm ngay dưới cảnh báo. */}
+          {stateFilter === 'open' && items.some((item) => item.type === 'fall' && isAwaitingState(item.state)) ? (
+            <GuideCard guide={careGuide('sau-nga')} heading="Nếu đúng là bị ngã" />
           ) : null}
-          <p className="alerts-page__lead">
-            {push.state.data?.kind === 'on' ? '' : 'Cảnh báo chỉ hiện khi đang mở ứng dụng. '}
-            Ứng dụng không gửi SMS và không tự gọi cấp cứu.
+
+          <p className="alerts-updated">
+            {/* Có khung “Báo trên máy này” ở bên cạnh thì không nói lại điều đó ở đây. */}
+            {canSetUpPush || push.state.data?.kind === 'on' ? '' : 'Cảnh báo chỉ hiện khi đang mở ứng dụng. '}
+            Nguy cấp thì gọi 115, ứng dụng không tự gọi.
+            {updatedAt && hasItems ? ` Cập nhật ${updatedAt}.` : ''}
           </p>
+          </div>
           </div>
           <aside className="columns__side" aria-label="Khi có cảnh báo">
             {callInList ? null : (
@@ -470,7 +483,7 @@ export function AlertsPage() {
               />
             )}
             {activeSubject.role === 'owner' ? <AlertPolicyCard subjectId={activeSubject.id} /> : null}
-            {/* Máy chủ chưa bật thông báo đẩy thì không có gì để bấm: bỏ khung, đã nói ở câu cuối trang. */}
+            {/* Máy chủ chưa bật thông báo đẩy thì không có gì để bấm: bỏ khung, câu dưới danh sách nói thay. */}
             {canSetUpPush ? (
             <section className="panel" aria-labelledby="alerts-device-heading">
               <h2 id="alerts-device-heading" className="panel__title">

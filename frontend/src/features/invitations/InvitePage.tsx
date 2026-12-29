@@ -258,19 +258,14 @@ function InviteView({ token }: { token: string }) {
   return (
     <div className="auth-page">
       <SkipLink />
-      <header className="auth-topbar">
-        <div className="auth-topbar__inner">
+      <div className="auth-column auth-column--wide">
+        <header className="auth-topbar">
           <Brand to="/" />
-        </div>
-      </header>
-      <main id="main" tabIndex={-1} className="auth-body">
-        <div className="auth-columns auth-columns--single">
-          <section className="auth-panel auth-panel--wide" aria-labelledby="invite-title">
-            {content}
-            <p className="auth-footnote">Dữ liệu mô phỏng · không thay thế cấp cứu.</p>
-          </section>
-        </div>
-      </main>
+        </header>
+        <main id="main" tabIndex={-1}>
+          <section aria-labelledby="invite-title">{content}</section>
+        </main>
+      </div>
     </div>
   );
 }

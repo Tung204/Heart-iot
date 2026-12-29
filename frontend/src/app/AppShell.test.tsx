@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   Link,
@@ -391,7 +391,7 @@ describe('AppShell — điều hướng', () => {
     expect(screen.queryByRole('link', { name: 'Lịch sử' })).not.toBeInTheDocument();
   });
 
-  it('khu tài khoản: tên + vai trò trong menu, không hiện email thô', async () => {
+  it('khu tài khoản: chỉ tên trong menu, không hiện email thô hay vai trò theo hồ sơ', async () => {
     renderShell({ user: OWNER_USER }, SUBJECTS);
     const user = userEvent.setup();
     await screen.findByText('nội dung trang');
@@ -399,18 +399,19 @@ describe('AppShell — điều hướng', () => {
 
     const menu = accountMenu();
     expect(within(menu).getByText('Bà An')).toBeInTheDocument();
-    expect(within(menu).getByText('Người quản lý')).toBeInTheDocument();
+    expect(within(menu).queryByText('Người quản lý')).not.toBeInTheDocument();
     expect(screen.queryByText(OWNER_USER.email)).not.toBeInTheDocument();
     expect(document.querySelector('.shell__user-email')).toBeNull();
   });
 
-  it('caregiver → vai trò “Người thân”', async () => {
+  it('xem cùng → vai trò nằm cạnh tên người được theo dõi, không ở tài khoản', async () => {
     renderShell({ user: OWNER_USER }, CAREGIVER_ONLY);
     const user = userEvent.setup();
     await screen.findByText('nội dung trang');
     await openAccountMenu(user);
 
-    expect(within(accountMenu()).getByText('Xem cùng')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Người được theo dõi' })).toHaveTextContent('Bạn xem cùng');
+    expect(within(accountMenu()).queryByText(/xem cùng/i)).not.toBeInTheDocument();
   });
 
   it('admin → vai trò “Quản trị”', async () => {
@@ -499,7 +500,7 @@ describe('AppShell — SSE theo quyền nhận cảnh báo', () => {
   it('caregiver thiếu canReceiveAlerts → 0 stream /events, không banner “Mất cập nhật trực tiếp”', async () => {
     const { fetchMock } = renderShell({ user: OWNER_USER }, CAREGIVER_ONLY);
     // Chờ hồ sơ đang xem được chọn (điều kiện để mở SSE nếu đủ quyền).
-    await screen.findByText('Đang theo dõi', {}, { timeout: 5000 });
+    await screen.findByText('Bạn xem cùng', {}, { timeout: 5000 });
 
     expect(FakeEventSource.instances).toHaveLength(0);
     expect(
@@ -566,6 +567,25 @@ describe('AppShell — menu tài khoản một bản, đóng được', () => {
       }),
     });
   }
+
+  it('thu gọn menu trái: nhớ lại lần sau, tên mục vẫn đọc được', async () => {
+    desktopMatchMedia();
+    const user = userEvent.setup();
+    renderShell({ user: OWNER_USER }, SUBJECTS);
+    await screen.findByText('nội dung trang');
+    await user.click(screen.getByRole('button', { name: 'Thu gọn menu' }));
+    expect(document.querySelector('.shell')).toHaveClass('shell--rail');
+    expect(screen.getByRole('button', { name: 'Mở rộng menu' })).toHaveAttribute('aria-expanded', 'false');
+    const care = within(document.querySelector('.shell__sidebar') as HTMLElement).getByRole('link', { name: 'Lịch nhắc' });
+    expect(care).toHaveAttribute('title', 'Lịch nhắc');
+    cleanup();
+
+    renderShell({ user: OWNER_USER }, SUBJECTS);
+    await screen.findByText('nội dung trang');
+    expect(document.querySelector('.shell')).toHaveClass('shell--rail');
+    await user.click(screen.getByRole('button', { name: 'Mở rộng menu' }));
+    expect(document.querySelector('.shell')).not.toHaveClass('shell--rail');
+  });
 
   it('mở menu → đúng một .shell__account-menu, aria-expanded, focus mục đầu; Escape đóng và trả focus', async () => {
     renderShell({ user: OWNER_USER }, SUBJECTS);

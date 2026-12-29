@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const HERO_NOTE =
-  'Dữ liệu mô phỏng · cảnh báo chỉ hiện khi web đang kết nối · không tự gọi cấp cứu · không thay thế cấp cứu.';
+  'Cần có mạng để nhận cảnh báo. Ứng dụng không tự gọi cấp cứu, khi nguy cấp hãy gọi 115.';
 const UNAUTHENTICATED = {
   code: 'UNAUTHENTICATED',
   message: 'Chưa đăng nhập.',
@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test('landing hiển thị tên sản phẩm, trợ lý AI và dữ liệu mô phỏng trong màn đầu', async ({
+test('landing hiển thị tên sản phẩm, trợ lý AI và dòng an toàn trong màn đầu', async ({
   page,
 }) => {
   await page.goto('/');
@@ -45,8 +45,8 @@ test('landing hiển thị tên sản phẩm, trợ lý AI và dữ liệu mô p
   // Disclaimer nằm dưới CTA và vẫn thấy trong viewport đầu (mặc định 1280×720).
   const note = page.getByText(HERO_NOTE);
   await expect(note).toHaveCount(1);
-  await expect(note).toContainText('đang kết nối');
-  await expect(note).toContainText('không thay thế cấp cứu');
+  await expect(note).toContainText('Cần có mạng');
+  await expect(note).toContainText('gọi 115');
   const noteBox = await note.boundingBox();
   const viewport = page.viewportSize();
   expect(noteBox).not.toBeNull();

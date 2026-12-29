@@ -10,6 +10,8 @@ import {
   mockResponse,
   renderPage,
   stubFetch,
+  SUBJECT_STATUS,
+  USER,
   type FetchHandler,
 } from '../../test/utils';
 
@@ -374,6 +376,41 @@ describe('SubjectsPage — hàng gọn, thêm người và chọn hồ sơ', () 
     return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
   };
 
+  it('ba ô nói luôn tình hình: nhịp tim, ai đang xem cùng, vòng đeo', async () => {
+    const link = (id: string, name: string, status: 'active' | 'revoked') => ({
+      id,
+      subjectId: OWNER_SUBJECT.id,
+      caregiver: { ...USER, id, displayName: name },
+      permissions: OWNER_SUBJECT.permissions,
+      status,
+      sharedFrom: '2026-11-01T00:00:00.000Z',
+      acceptedAt: '2026-11-01T00:00:00.000Z',
+      revokedAt: status === 'revoked' ? '2026-11-02T00:00:00.000Z' : null,
+    });
+    renderPage(<SubjectsPage />, (url) => {
+      if (url.endsWith('/subjects')) return mockResponse({ items: [OWNER_SUBJECT, CAREGIVER_SUBJECT] });
+      if (url.endsWith('/devices')) return mockResponse({ items: SUBJECT_STATUS.devices });
+      if (url.endsWith('/care-links')) {
+        return mockResponse({
+          items: [
+            link('5f6d7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b', 'Anh Minh', 'active'),
+            link('6f6d7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b', 'Người cũ', 'revoked'),
+          ],
+        });
+      }
+      return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
+    });
+
+    await screen.findByText('Bà Năm');
+    const own = within(subjectRow('Bà Năm'));
+    expect(await own.findByRole('link', { name: /Sức khỏe 72 nhịp\/phút/ })).toBeInTheDocument();
+    expect(own.getByRole('link', { name: 'Vòng đeo Đang kết nối · Pin 85%' })).toBeInTheDocument();
+    expect(await own.findByRole('link', { name: 'Người xem cùng Anh Minh' })).toBeInTheDocument();
+    // Người thân không được xem số đo thì không lộ nhịp tim ở đây.
+    const shared = within(subjectRow('Bà An'));
+    expect(shared.getByRole('link', { name: 'Sức khỏe Bạn chưa được xem' })).toBeInTheDocument();
+  });
+
   it('Xem sức khỏe đặt đúng hồ sơ làm hồ sơ đang xem trước khi điều hướng', async () => {
     setActiveSubjectId(OWNER_SUBJECT.id);
     renderPage(
@@ -426,15 +463,33 @@ describe('SubjectsPage — hàng gọn, thêm người và chọn hồ sơ', () 
 
     await user.click(screen.getByRole('button', { name: 'Thêm người' }));
     expect(await screen.findByLabelText(/^Tên người được theo dõi/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Đóng' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    expect(screen.getByRole('dialog', { name: 'Thêm người' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Đóng' }));
     await waitFor(() =>
       expect(screen.queryByLabelText(/^Tên người được theo dõi/)).not.toBeInTheDocument(),
     );
+  });
+
+  it('chỉ một người → hiện thẳng vòng đeo, người xem cùng, liên hệ; nhiều người → ba lối vào gọn', async () => {
+    const one = renderPage(<SubjectsPage />, (url) => {
+      const u = String(url);
+      if (u.endsWith('/subjects')) return mockResponse({ items: [OWNER_SUBJECT] });
+      return mockResponse({ items: [] });
+    });
+    const device = within(await screen.findByRole('region', { name: 'Vòng đeo' }));
+    expect(await device.findByRole('link', { name: 'Kết nối vòng đeo' })).toHaveAttribute('href', '/app/devices');
+    const people = within(screen.getByRole('region', { name: 'Người xem cùng' }));
+    expect(await people.findByText('Chưa mời ai')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Liên hệ khẩn cấp' })).getByRole('link')).toHaveAttribute(
+      'href',
+      `/app/subjects/${OWNER_SUBJECT.id}/share`,
+    );
+    one.unmount();
+
+    renderPage(<SubjectsPage />, listOnly([OWNER_SUBJECT, SECOND_SUBJECT]));
+    await screen.findByText('Ông Bình', { exact: true });
+    expect(screen.queryByRole('region', { name: 'Vòng đeo' })).not.toBeInTheDocument();
   });
 
   it('chưa có hồ sơ → câu gợi ý ngắn, vẫn mở được form thêm người', async () => {

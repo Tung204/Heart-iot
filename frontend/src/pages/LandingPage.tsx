@@ -1,20 +1,15 @@
-import type { MeasurementSeriesPoint } from '@heart-iot/contracts/measurements';
 import { Button, ButtonLink } from '../components/Button';
+import { DayPreview } from '../components/DayPreview';
 import { SiteFooter } from '../components/SiteFooter';
 import { SiteHeader } from '../components/SiteHeader';
 import { SkipLink } from '../components/SkipLink';
 import { useMe } from '../features/auth/useAuth';
-import { DayTimeline } from '../features/today/DayTimeline';
 import { isUnauthorizedError } from '../lib/api';
-import '../features/today/today.css';
 import '../styles/public.css';
 
-/**
- * Dòng giới hạn ngay dưới CTA. Phải giữ đủ bốn ý: dữ liệu mô phỏng, cảnh báo chỉ
- * có khi web đang kết nối, không tự gọi cấp cứu và không thay thế cấp cứu.
- */
+/** Dòng an toàn ngay dưới CTA: cần có mạng, không tự gọi cấp cứu, nguy cấp thì gọi 115. */
 export const HERO_SAFETY_NOTE =
-  'Dữ liệu mô phỏng · cảnh báo chỉ hiện khi web đang kết nối · không tự gọi cấp cứu · không thay thế cấp cứu.';
+  'Cần có mạng để nhận cảnh báo. Ứng dụng không tự gọi cấp cứu, khi nguy cấp hãy gọi 115.';
 
 const INFO_ROWS = [
   {
@@ -71,20 +66,6 @@ function RowIcon({ name }: { name: InfoIcon }) {
     </svg>
   );
 }
-
-const PREVIEW_DATE = '2026-01-05';
-const PREVIEW_NOW = 17 * 60 + 20;
-
-/** Đường nhịp tim minh họa: thấp khi ngủ, cao hơn lúc đi bộ sáng và chiều. */
-const PREVIEW_POINTS: MeasurementSeriesPoint[] = Array.from({ length: PREVIEW_NOW / 10 }, (_, index) => {
-  const minute = index * 10;
-  const bump = (center: number, width: number, height: number) =>
-    height * Math.exp(-(((minute - center) / width) ** 2));
-  const bpm =
-    59 + (minute > 330 ? 9 : 0) + bump(400, 45, 14) + bump(960, 55, 17) + 2.4 * Math.sin(index * 1.7) + 1.6 * Math.sin(index * 0.6);
-  const at = (offset: number) => new Date(Date.UTC(2026, 0, 5, 0, minute + offset)).toISOString();
-  return { from: at(0), to: at(10), avgBpm: bpm, minBpm: bpm - 3, maxBpm: bpm + 3, validSamples: 1 };
-});
 
 export function LandingPage() {
   const me = useMe();
@@ -158,29 +139,7 @@ export function LandingPage() {
               <p className="landing-hero__note">{HERO_SAFETY_NOTE}</p>
             </div>
 
-            <figure className="landing-preview">
-              <figcaption className="landing-preview__head">
-                <strong>Một ngày của bà</strong>
-                <span>Hình minh họa</span>
-              </figcaption>
-              <DayTimeline
-                date={PREVIEW_DATE}
-                timezone="UTC"
-                points={PREVIEW_POINTS}
-                gaps={[]}
-                reminders={[]}
-                alerts={[]}
-                nowMinute={PREVIEW_NOW}
-              />
-              <ul className="landing-preview__events" role="list">
-                <li>
-                  <time>07:00</time> Uống thuốc huyết áp <span>Đã làm</span>
-                </li>
-                <li>
-                  <time>16:00</time> Đi bộ nhẹ buổi chiều <span>Đã làm</span>
-                </li>
-              </ul>
-            </figure>
+            <DayPreview />
           </div>
         </section>
 

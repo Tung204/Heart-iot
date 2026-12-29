@@ -106,7 +106,7 @@ export function ReminderDraftCard({ initial, timezone, available }: {
   return (
     <section className="reminder-draft" aria-label={`Lịch nhắc: ${draft.preview.title}`}>
       <div className="reminder-draft__head">
-        <span className="today-msg__label">Lịch nhắc · {REMINDER_KIND_LABELS[draft.preview.kind]}</span>
+        <span className="reminder-draft__kind">Lịch nhắc · {REMINDER_KIND_LABELS[draft.preview.kind]}</span>
         <StatusPill tone={draft.status === 'confirmed' ? 'teal' : 'sand'}>{status}</StatusPill>
       </div>
       <h3 ref={previewRef} tabIndex={-1} className="reminder-draft__title">{draft.preview.title}</h3>
@@ -120,7 +120,7 @@ export function ReminderDraftCard({ initial, timezone, available }: {
         <div><dt>Sau khi lưu</dt><dd>{draft.preview.active ? 'Bật lịch nhắc' : 'Tạm tắt lịch nhắc'}</dd></div>
       </dl>
       {draft.preview.note ? <p className="reminder-draft__note">{draft.preview.note}</p> : null}
-      {draft.status === 'draft' && !expired ? <p className="today-ask__hint">Chưa lưu lịch. Xác nhận trước {expiresLabel}.</p> : null}
+      {draft.status === 'draft' && !expired ? <p className="field__hint">Chưa lưu lịch. Xác nhận trước {expiresLabel}.</p> : null}
       {expired ? <p role="status">Nháp đã hết hạn. Gửi lại yêu cầu để xem lịch mới.</p> : null}
       {draft.status === 'cancelled' ? <p role="status">Nháp đã hủy; không tạo lịch nhắc.</p> : null}
       {draft.status === 'confirmed' ? <div className="reminder-draft__actions"><p role="status">Đã lưu lịch nhắc.</p><ButtonLink to="/app/care" variant="secondary" size="sm">Xem lịch nhắc</ButtonLink></div> : null}

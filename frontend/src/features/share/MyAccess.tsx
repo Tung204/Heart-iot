@@ -14,14 +14,13 @@ import { Button } from '../../components/Button';
 import { ErrorState } from '../../components/ErrorState';
 import { PageLoader } from '../../components/PageLoader';
 import { getApiErrorMessage } from '../../lib/api';
-import { formatDateTime } from '../../lib/format';
+import { formatDate, formatDateTime } from '../../lib/format';
 import { queryKeys } from '../../lib/query';
 import {
   createPermissionRequest,
   fetchPermissionRequests,
   withdrawPermissionRequest,
 } from './api';
-import { describePermissions } from './permissions';
 
 type FlagKey = Exclude<keyof PermissionAsk, 'historyDays'>;
 
@@ -34,6 +33,14 @@ const FLAGS: ReadonlyArray<{ key: FlagKey; label: string; needs?: FlagKey }> = [
 ];
 
 const MAX_HISTORY_DAYS = 3650;
+
+/** Chọn sẵn thay vì gõ số: người xin nghĩ theo tháng, năm. */
+const HISTORY_CHOICES = [
+  { days: 30, label: '30 ngày' },
+  { days: 90, label: '3 tháng' },
+  { days: 365, label: '1 năm' },
+  { days: MAX_HISTORY_DAYS, label: 'Tất cả' },
+];
 
 /** Trang Chia sẻ dưới góc nhìn người thân: quyền đang có và xin thêm. */
 export function MyAccess({ subject }: { subject: SubjectSummary }) {
@@ -54,17 +61,40 @@ export function MyAccess({ subject }: { subject: SubjectSummary }) {
   const latest = requests.data?.items[0];
   const missingFlags = FLAGS.filter(({ key }) => !current[key]);
 
-  return (
-    <section aria-labelledby="my-access-heading" className="share-block">
-      <h2 id="my-access-heading" className="page-section__title">
-        Quyền của bạn
-      </h2>
-      <p>Hiện tại bạn: {describePermissions(current)}.</p>
-      <p className="people-meta">
-        Chỉ người quản lý đổi được quyền. Bạn có thể xin thêm; chưa có gì thay đổi cho tới khi họ đồng
-        ý.
-      </p>
+  const complete = missingFlags.length === 0 && current.historyDays >= MAX_HISTORY_DAYS;
 
+  return (
+    <div className={`columns columns--fill${complete ? ' columns--one' : ' my-access'}`}>
+      <section aria-labelledby="my-access-heading" className="people-surface share-block">
+        <h2 id="my-access-heading" className="page-section__title">
+          Với {subject.displayName}, bạn được
+        </h2>
+        <ul className="access-list">
+          {FLAGS.map(({ key, label }) => (
+            <li key={key} className={current[key] ? undefined : 'is-missing'}>
+              <span>{label}</span>
+              <span className="access-list__state">
+                {!current[key]
+                  ? 'Chưa có'
+                  : key === 'canViewMeasurements'
+                    ? historyText(current.historyDays)
+                    : 'Có'}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {current.canViewMeasurements && subject.sharedFrom ? (
+          <p className="people-meta">
+            Số đo xem được từ {formatDate(subject.sharedFrom)}, lúc bạn được mời.
+          </p>
+        ) : null}
+      </section>
+
+      {complete ? null : (
+      <section aria-labelledby="ask-heading" className="people-surface share-block">
+        <h2 id="ask-heading" className="page-section__title">
+          Xin thêm quyền
+        </h2>
       {requests.isPending ? (
         <PageLoader label="Đang tải yêu cầu…" />
       ) : requests.isError ? (
@@ -99,11 +129,7 @@ export function MyAccess({ subject }: { subject: SubjectSummary }) {
               lại.
             </Alert>
           ) : null}
-          {missingFlags.length === 0 && current.historyDays >= MAX_HISTORY_DAYS ? (
-            <p>Bạn đã có mọi quyền mà người thân có thể được cấp.</p>
-          ) : (
-            <AskForm subject={subject} flags={missingFlags} onSent={refresh} />
-          )}
+          <AskForm subject={subject} flags={missingFlags} onSent={refresh} />
         </>
       )}
       {withdraw.isError ? (
@@ -111,8 +137,14 @@ export function MyAccess({ subject }: { subject: SubjectSummary }) {
           {getApiErrorMessage(withdraw.error)}
         </Alert>
       ) : null}
-    </section>
+      </section>
+      )}
+    </div>
   );
+}
+
+function historyText(days: number): string {
+  return days >= MAX_HISTORY_DAYS ? 'Tất cả' : `${days} ngày gần nhất`;
 }
 
 function AskForm({
@@ -130,6 +162,8 @@ function AskForm({
   const [note, setNote] = useState('');
   const [fieldError, setFieldError] = useState<string>();
   const seesMeasurements = current.canViewMeasurements || Boolean(wanted.canViewMeasurements);
+
+  const choices = HISTORY_CHOICES.filter(({ days }) => days > current.historyDays);
 
   const send = useMutation({
     mutationFn: (ask: PermissionAsk) =>
@@ -160,11 +194,15 @@ function AskForm({
       ...(seesMeasurements && historyDays !== current.historyDays ? { historyDays } : {}),
     });
     if (Object.keys(ask).length === 0) {
-      setFieldError('Chọn ít nhất một quyền, hoặc nhập số ngày lớn hơn hiện tại.');
+      setFieldError(
+        choices.length > 0
+          ? 'Chọn ít nhất một quyền, hoặc xem lại số đo lâu hơn.'
+          : 'Chọn ít nhất một quyền.',
+      );
       return;
     }
     if (!createPermissionRequestSchema.safeParse({ ask, note }).success) {
-      setFieldError(`Số ngày phải là số nguyên từ 1 đến ${MAX_HISTORY_DAYS}.`);
+      setFieldError('Lời nhắn dài quá, tối đa 200 ký tự.');
       return;
     }
     setFieldError(undefined);
@@ -172,10 +210,9 @@ function AskForm({
   };
 
   return (
-    <form className="people-surface people-form" onSubmit={handleSubmit} noValidate>
-      <h3 className="people-surface__title">Xin thêm quyền</h3>
+    <form className="people-form" onSubmit={handleSubmit} noValidate>
       <fieldset className="share-ask">
-        <legend className="field__label">Bạn muốn</legend>
+        <legend className="visually-hidden">Bạn muốn</legend>
         {flags.map(({ key, label }) => (
           <label key={key} className="share-check">
             <input
@@ -186,30 +223,30 @@ function AskForm({
             {label}
           </label>
         ))}
-        {seesMeasurements ? (
+        {seesMeasurements && choices.length > 0 ? (
           <div className="field">
             <label className="field__label" htmlFor="ask-history-days">
-              Số ngày lịch sử muốn xem
+              Xem lại số đo
             </label>
-            <input
+            <select
               id="ask-history-days"
               className="field__input"
-              type="number"
-              min={1}
-              max={MAX_HISTORY_DAYS}
               value={historyDays}
-              aria-describedby="ask-history-days-hint"
               onChange={(event) => {
                 setFieldError(undefined);
                 setHistoryDays(Number(event.target.value));
               }}
-            />
-            <p id="ask-history-days-hint" className="field__hint">
-              {current.canViewMeasurements ? `Hiện tại ${current.historyDays} ngày. ` : ''}
-              {subject.sharedFrom
-                ? `Dữ liệu trước ${formatDateTime(subject.sharedFrom)} không xem được dù tăng số ngày.`
-                : null}
-            </p>
+            >
+              <option value={current.historyDays}>
+                {historyText(current.historyDays)}
+                {current.canViewMeasurements ? ' (đang có)' : ''}
+              </option>
+              {choices.map(({ days, label }) => (
+                <option key={days} value={days}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </div>
         ) : null}
       </fieldset>
@@ -222,10 +259,10 @@ function AskForm({
           className="field__input"
           rows={2}
           maxLength={200}
+          placeholder="Vì sao bạn cần quyền này"
           value={note}
           onChange={(event) => setNote(event.target.value)}
         />
-        <p className="field__hint">Ví dụ: vì sao bạn cần quyền này. Tối đa 200 ký tự.</p>
       </div>
       {fieldError ? (
         <p className="field__error" role="alert">
@@ -241,6 +278,7 @@ function AskForm({
         <Button type="submit" disabled={send.isPending}>
           {send.isPending ? 'Đang gửi…' : 'Gửi yêu cầu'}
         </Button>
+        <p className="people-meta">Người quản lý đồng ý thì mới có hiệu lực.</p>
       </div>
     </form>
   );

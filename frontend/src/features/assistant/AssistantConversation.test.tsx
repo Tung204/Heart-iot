@@ -28,15 +28,16 @@ function api(options: { action?: FetchHandler; list?: ReminderDraft[]; subjects?
     if (url.includes('/alerts')) return mockResponse({ items: [], nextCursor: null });
     if (url.endsWith('/capabilities')) return mockResponse({ subjectId: OWNER.id, can: [{ id: 'care_reminder.create', label: 'Tạo lịch nhắc', description: 'Tạo nháp', available: true, requiresConfirmation: true, unavailableReason: null }], cannot: [] });
     if (url.includes('/assistant/drafts?')) return mockResponse(options.list ?? []);
+    if (url.endsWith('/assistant/conversations')) return mockResponse({ items: [] });
     if (url.includes('/assistant/')) return (options.action ?? (() => mockResponse(draft())))(url, init);
     return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
   };
   return { calls, handler };
 }
 async function create(user: ReturnType<typeof userEvent.setup>) {
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Xem lịch' })).toBeEnabled());
-  await user.type(screen.getByLabelText(/^Lời nhắc/), 'Nhắc tôi đi bộ lúc 8h thứ 2 đến thứ 6 trong 1 tuần');
-  await user.click(screen.getByRole('button', { name: 'Xem lịch' }));
+  await screen.findByRole('button', { name: 'Đặt lịch nhắc' });
+  await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhắc tôi đi bộ lúc 8h thứ 2 đến thứ 6 trong 1 tuần');
+  await user.click(screen.getByRole('button', { name: 'Gửi' }));
   return screen.findByRole('region', { name: 'Lịch nhắc: Đi bộ' });
 }
 function card(value: ReminderDraft, handler: FetchHandler) {
@@ -66,7 +67,8 @@ describe('Lịch nhắc trong hội thoại chính', () => {
     expect(calls.at(-1)?.url).toContain('/from-text');
     await user.click(within(region).getByRole('button', { name: 'Sửa lịch' }));
     expect(screen.getByRole('textbox', { name: /^Nhắc việc gì/ })).toHaveFocus();
-    fireEvent.change(screen.getByLabelText('Giờ nhắc 1'), { target: { value: '09:15' } });
+    fireEvent.change(screen.getByLabelText('Giờ nhắc 1, giờ'), { target: { value: '09' } });
+    fireEvent.change(screen.getByLabelText('Giờ nhắc 1, phút'), { target: { value: '15' } });
     await user.click(screen.getByRole('button', { name: 'Cập nhật bản nháp' }));
     await waitFor(() => expect(region).toHaveTextContent('09:15'));
     expect(calls.some((call) => call.url.endsWith('/confirm'))).toBe(false);
@@ -90,12 +92,12 @@ describe('Lịch nhắc trong hội thoại chính', () => {
       return mockResponse(draft());
     } });
     renderPage(<AssistantPage />, handler);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Xem lịch' })).toBeEnabled());
-    await user.type(screen.getByLabelText(/^Lời nhắc/), 'nhắc tôi đi bộ lúc 8h');
-    await user.click(screen.getByRole('button', { name: 'Xem lịch' }));
-    expect(await screen.findByText('Chưa tạo được bản nháp')).toBeVisible();
+    await screen.findByRole('button', { name: 'Đặt lịch nhắc' });
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'nhắc tôi đi bộ lúc 8h');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    expect(await screen.findByText('Chưa gửi được')).toBeVisible();
     expect(count).toBe(1);
-    await user.click(screen.getByRole('button', { name: 'Xem lịch' }));
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     await screen.findByRole('region', { name: 'Lịch nhắc: Đi bộ' });
     const writes = calls.filter((call) => call.method === 'POST');
     expect(writes).toHaveLength(2);
@@ -122,20 +124,17 @@ describe('Lịch nhắc trong hội thoại chính', () => {
       return mockResponse(draft());
     } });
     renderPage(<AssistantPage />, handler);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Xem lịch' })).toBeEnabled());
+    await screen.findByRole('button', { name: 'Đặt lịch nhắc' });
     const request = 'nhắc tôi đi bộ lúc 8h';
-    await user.type(screen.getByLabelText(/^Lời nhắc/), request);
-    await user.click(screen.getByRole('button', { name: 'Xem lịch' }));
-    await screen.findByText('Chưa tạo được bản nháp');
-    await user.click(screen.getByRole('button', { name: 'Hỏi dữ liệu' }));
-    await user.click(screen.getByRole('button', { name: 'Bước chân hôm nay' }));
-    expect(screen.getByLabelText(/^Câu hỏi/)).toHaveValue('Hôm nay đi được bao nhiêu bước?');
-    expect(calls.some((call) => call.url.endsWith('/ask'))).toBe(false);
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), request);
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    await screen.findByText('Chưa gửi được');
+    await user.clear(screen.getByLabelText('Nói với trợ lý'));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Hôm nay đi được bao nhiêu bước?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     await screen.findByText('Chưa đủ dữ liệu.');
-    await user.click(screen.getByRole('button', { name: 'Đặt lịch nhắc' }));
-    await user.type(screen.getByLabelText(/^Lời nhắc/), request);
-    await user.click(screen.getByRole('button', { name: 'Xem lịch' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), request);
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     await screen.findByRole('region', { name: 'Lịch nhắc: Đi bộ' });
     const writes = calls.filter((call) => call.url.endsWith('/from-text'));
     expect(writes).toHaveLength(2);
@@ -192,11 +191,14 @@ describe('Lịch nhắc trong hội thoại chính', () => {
     const user = userEvent.setup();
     const { calls, handler } = api({ subjects: [{ ...OWNER, role: 'caregiver' }], action: () => mockResponse({ answer: 'Chưa đủ dữ liệu tổng hợp.', status: 'degraded', provider: 'template', model: null, disclaimer: ASSISTANT_DISCLAIMER, sources: [] }) });
     renderPage(<AssistantPage />, handler);
-    await user.type(await screen.findByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(await screen.findByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     expect(await screen.findByText('Chưa đủ dữ liệu tổng hợp.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Đặt lịch nhắc' })).toBeDisabled();
-    expect(calls.filter((call) => call.url.includes('/assistant/')).map((call) => call.url)).toEqual([`/api/v1/subjects/${OWNER.id}/assistant/ask`]);
+    expect(calls.some((call) => call.url.endsWith('/capabilities'))).toBe(false);
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhắc uống nước lúc 9h');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    expect(screen.getByText('Chỉ người quản lý đặt được lịch nhắc.')).toBeVisible();
+    expect(calls.filter((call) => /\/assistant\/(?!conversations)/.test(call.url)).map((call) => call.url)).toEqual([`/api/v1/subjects/${OWNER.id}/assistant/ask`]);
   });
 
   it('A → B → A: phản hồi tạo nháp về muộn không hiện trong lượt mới', async () => {
@@ -204,25 +206,24 @@ describe('Lịch nhắc trong hội thoại chính', () => {
     let finish!: (response: Response) => void;
     const { handler } = api({ subjects: [OWNER, SECOND], action: () => new Promise((resolve) => { finish = resolve; }) });
     renderPage(<><button onClick={() => setActiveSubjectId(SECOND.id)}>Chọn B</button><button onClick={() => setActiveSubjectId(OWNER.id)}>Chọn A</button><AssistantPage /></>, handler);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Xem lịch' })).toBeEnabled());
-    await user.type(screen.getByLabelText(/^Lời nhắc/), 'nhắc tôi đi bộ lúc 8h');
-    await user.click(screen.getByRole('button', { name: 'Xem lịch' }));
+    await screen.findByRole('button', { name: 'Đặt lịch nhắc' });
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'nhắc tôi đi bộ lúc 8h');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     await user.click(screen.getByRole('button', { name: 'Chọn B' }));
-    await screen.findByLabelText('Lời nhắc cho Hồ sơ thứ hai');
+    await screen.findByRole('heading', { name: 'Bạn cần biết gì về Hồ sơ thứ hai?' });
     await user.click(screen.getByRole('button', { name: 'Chọn A' }));
-    await screen.findByLabelText('Lời nhắc cho Hồ sơ mẫu');
+    await screen.findByRole('heading', { name: 'Bạn cần biết gì về Hồ sơ mẫu?' });
     await act(async () => finish(mockResponse(draft())));
     expect(screen.queryByRole('region', { name: 'Lịch nhắc: Đi bộ' })).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/^Lời nhắc/)).toHaveValue('');
+    expect(screen.getByLabelText('Nói với trợ lý')).toHaveValue('');
   });
 
   it('màn chính đã bật đặt lịch, tải quyền/nháp và không còn nhãn preview', async () => {
     const { calls, handler } = api();
     renderPage(<AssistantPage />, handler);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Xem lịch' })).toBeEnabled());
-    expect(screen.getByRole('button', { name: 'Đặt lịch nhắc' })).toHaveAttribute('aria-pressed', 'true');
+    await screen.findByRole('button', { name: 'Đặt lịch nhắc' });
     expect(screen.queryByText('Xem trước')).not.toBeInTheDocument();
-    expect(calls.filter((call) => call.url.includes('/assistant/')).map((call) => call.url)).toEqual([`/api/v1/subjects/${OWNER.id}/assistant/capabilities`, `/api/v1/subjects/${OWNER.id}/assistant/drafts?limit=50`]);
+    expect(calls.filter((call) => /\/assistant\/(?!conversations)/.test(call.url)).map((call) => call.url)).toEqual([`/api/v1/subjects/${OWNER.id}/assistant/capabilities`, `/api/v1/subjects/${OWNER.id}/assistant/drafts?limit=50`]);
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
   });
 });

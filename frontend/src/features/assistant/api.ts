@@ -2,6 +2,8 @@ import {
   assistantAnswerSchema,
   assistantAskSchema,
   assistantCapabilitiesSchema,
+  assistantConversationListSchema,
+  assistantConversationSchema,
   assistantDraftSchema,
   assistantCommandResponseSchema, type AssistantCommandRequest,
   type AssistantDraftFromTextInput,
@@ -29,6 +31,9 @@ export { assistantAskSchema };
 export const assistantActionKeys = {
   capabilities: (id: string) => ['subjects', id, 'assistant', 'capabilities'] as const,
   drafts: (id: string) => ['subjects', id, 'assistant', 'drafts'] as const,
+  conversations: (id: string) => ['subjects', id, 'assistant', 'conversations'] as const,
+  conversation: (id: string, conversationId: string) =>
+    ['subjects', id, 'assistant', 'conversations', conversationId] as const,
 };
 
 export async function fetchAssistantCapabilities(id: string, signal?: AbortSignal) {
@@ -39,6 +44,20 @@ export async function fetchAssistantCapabilities(id: string, signal?: AbortSigna
 export async function fetchAssistantDrafts(id: string, signal?: AbortSignal) {
   return parseResponse(assistantDraftSchema.array(),
     await apiRequest(`/subjects/${id}/assistant/drafts?limit=50`, { signal }));
+}
+
+export async function fetchConversations(id: string, signal?: AbortSignal) {
+  return parseResponse(assistantConversationListSchema,
+    await apiRequest(`/subjects/${id}/assistant/conversations`, { signal }));
+}
+
+export async function fetchConversation(id: string, conversationId: string, signal?: AbortSignal) {
+  return parseResponse(assistantConversationSchema,
+    await apiRequest(`/subjects/${id}/assistant/conversations/${conversationId}`, { signal }));
+}
+
+export async function deleteConversation(id: string, conversationId: string): Promise<void> {
+  await apiRequest(`/subjects/${id}/assistant/conversations/${conversationId}`, { method: 'DELETE' });
 }
 
 export async function createReminderDraft(id: string, input: AssistantDraftFromTextInput) {

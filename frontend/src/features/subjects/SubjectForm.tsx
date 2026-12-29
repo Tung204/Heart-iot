@@ -133,7 +133,7 @@ export function SubjectForm({
           {pending ? 'Đang lưu…' : (submitLabel ?? (mode === 'create' ? 'Thêm người' : 'Lưu'))}
         </Button>
         {onCancel ? (
-          <Button variant="secondary" type="button" onClick={onCancel} disabled={pending}>
+          <Button variant="subtle" type="button" onClick={onCancel} disabled={pending}>
             Hủy
           </Button>
         ) : null}

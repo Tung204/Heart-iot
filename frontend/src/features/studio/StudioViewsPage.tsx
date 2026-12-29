@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from '../../components/Alert';
+import { BackLink } from '../../components/BackLink';
 import { Button, ButtonLink } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { EmptyState } from '../../components/EmptyState';
@@ -102,11 +103,9 @@ export function StudioViewsPage() {
 
   return (
     <div className="studio-page">
-      <Link to="/app/overview" className="back-link">
-        ← Sức khỏe
-      </Link>
       <PageHeader
         title="Bảng theo dõi"
+        breadcrumb={<BackLink to="/app/overview" label="Sức khỏe" />}
         actions={
           <Button variant={creating ? 'secondary' : 'primary'} onClick={() => setCreating((value) => !value)}>
             {creating ? 'Đóng' : 'Tạo bảng'}

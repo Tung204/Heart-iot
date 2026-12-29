@@ -154,6 +154,10 @@ button {
   flex-direction: column;
   gap: var(--space-5);
 }
+/* Mọi trang trong ứng dụng cách đều nhau. */
+.shell__route > .stack {
+  gap: var(--space-4);
+}
 
 .page-title {
   font-size: var(--text-xl);

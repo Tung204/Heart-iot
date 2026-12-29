@@ -65,6 +65,29 @@ function useIsDesktop(): boolean {
   return isDesktop;
 }
 
+const NAV_COLLAPSED_KEY = 'an:nav-collapsed';
+
+/** Menu trái thu gọn còn biểu tượng; nhớ theo máy, chỉ áp dụng ở màn rộng. */
+function useNavCollapsed(): [boolean, () => void] {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem(NAV_COLLAPSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(NAV_COLLAPSED_KEY, next ? '1' : '0');
+    } catch {
+      // Không ghi được thì chỉ giữ trong lần mở này.
+    }
+  };
+  return [collapsed, toggle];
+}
+
 /** Số cảnh báo đang mở tải cho badge điều hướng; cùng cỡ với danh sách trên Hôm nay. */
 const OPEN_ALERTS_LIMIT = 20;
 
@@ -505,6 +528,8 @@ export function AppShell() {
   const activeSubject = useActiveSubject(subjects.data);
   const user = me.data?.user;
   const isDesktop = useIsDesktop();
+  const [navCollapsed, toggleNav] = useNavCollapsed();
+  const collapsed = isDesktop && navCollapsed;
 
   // Danh sách hồ sơ tải lại (SSE, quay lại tab) cho thấy quyền đã đổi: dọn dữ liệu xem
   // theo quyền cũ và nói rõ, để người thân không thắc mắc vì sao mất/thêm một phần.
@@ -603,14 +628,9 @@ export function AppShell() {
   const openAlertCapped = Boolean(openAlerts.data?.nextCursor);
   const openAlertLabel = `${openAlertCapped ? `${openAlertCount}+` : openAlertCount} cảnh báo đang mở`;
 
-  // Vai trò hiển thị dưới tên người dùng — không hiện email thô trong shell.
-  const roleLabel = isAdmin
-    ? 'Quản trị'
-    : subjectsData.some((subject) => subject.role === 'owner')
-      ? 'Người quản lý'
-      : subjectsData.length > 0
-        ? 'Xem cùng'
-        : null;
+  // Quản lý hay xem cùng là theo từng người được theo dõi, nên nằm cạnh tên người đó
+  // (SubjectContextLine). Cạnh tên tài khoản chỉ ghi vai trò của tài khoản.
+  const roleLabel = isAdmin ? 'Quản trị' : null;
 
   const handleLogout = () => {
     setLogoutError(null);
@@ -646,9 +666,10 @@ export function AppShell() {
         to={item.to}
         className={className || undefined}
         aria-current={active ? 'page' : undefined}
+        title={placement === 'rail' && collapsed ? item.label : undefined}
       >
         <NavIcon name={item.icon} />
-        <span>{item.label}</span>
+        <span className="shell__nav-label">{item.label}</span>
         {item.section === 'alerts' ? (
           <NavBadge count={openAlertCount} capped={openAlertCapped} label={openAlertLabel} />
         ) : null}
@@ -669,17 +690,31 @@ export function AppShell() {
   );
 
   return (
-    <div className="shell">
+    <div className={`shell${collapsed ? ' shell--rail' : ''}`}>
       <SkipLink />
 
       <aside className="shell__sidebar">
         <div className="shell__brand">
           <Brand to="/app" />
+          <button
+            type="button"
+            className="icon-button shell__toggle"
+            aria-label={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+            title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+            aria-expanded={!collapsed}
+            aria-controls="shell-nav"
+            onClick={toggleNav}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 4v16" />
+              <path d={collapsed ? 'm13.5 9 3 3-3 3' : 'm16.5 9-3 3 3 3'} />
+            </svg>
+          </button>
         </div>
         {adminOnly ? null : (
-          <div className="shell__subject">{isDesktop && showSubject ? <SubjectContextLine scope="selected" /> : null}</div>
+          <div className="shell__subject" title={collapsed ? activeSubject?.displayName : undefined}>{isDesktop && showSubject ? <SubjectContextLine scope="selected" /> : null}</div>
         )}
-        <nav className="shell__nav" aria-label="Điều hướng ứng dụng">
+        <nav id="shell-nav" className="shell__nav" aria-label="Điều hướng ứng dụng">
           {navItems.map((item) => renderNavItem(item, 'rail'))}
         </nav>
         {isDesktop ? accountMenu : null}

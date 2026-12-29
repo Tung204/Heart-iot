@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
 import type { ZodIssue } from 'zod';
 import {
   archiveSubjectSchema,
@@ -15,10 +14,11 @@ import {
 } from '@heart-iot/contracts/subjects';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
+import { Dialog } from '../../components/Dialog';
+import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { TextField } from '../../components/Field';
 import { PageHeader } from '../../components/PageHeader';
-import { SectionTabs } from '../../components/SectionTabs';
 import { PageLoader } from '../../components/PageLoader';
 import { formatDateTime } from '../../lib/format';
 import { getApiErrorMessage, isConflictError, isNotFoundError } from '../../lib/api';
@@ -31,6 +31,8 @@ import {
   updateSubject,
 } from './api';
 import { setActiveSubjectId, useActiveSubject } from './selection';
+import { PersonLinks } from './PersonLinks';
+import { PersonOverview } from './PersonOverview';
 import { SubjectForm } from './SubjectForm';
 import { useSubjects } from './useSubjects';
 import '../../styles/people.css';
@@ -341,29 +343,12 @@ export function SubjectsPage() {
       <PageHeader
         title="Gia đình"
         actions={
-          <div className="people-header__actions">
-            <Button
-              variant={createOpen ? 'secondary' : 'primary'}
-              onClick={() => setCreateOpen((value) => !value)}
-              aria-expanded={createOpen}
-              aria-controls="subject-create-form"
-            >
-              {createOpen ? 'Đóng' : 'Thêm người'}
-            </Button>
-          </div>
+          <Button onClick={() => setCreateOpen(true)}>Thêm người</Button>
         }
       />
-      <SectionTabs group="people" />
 
       {createOpen ? (
-        <section
-          id="subject-create-form"
-          className="people-surface"
-          aria-labelledby="subject-create-heading"
-        >
-          <h2 id="subject-create-heading" className="people-surface__title">
-            Thêm người
-          </h2>
+        <Dialog id="subject-create-form" title="Thêm người" onClose={() => setCreateOpen(false)}>
           {formError ? <Alert tone="error">{formError}</Alert> : null}
           <SubjectForm
             mode="create"
@@ -371,14 +356,15 @@ export function SubjectsPage() {
             onCancel={() => setCreateOpen(false)}
             onSubmit={(values) => create.mutate(values)}
           />
-        </section>
+        </Dialog>
       ) : null}
 
       {items.length === 0 ? (
-        <p className="people-empty">
-          Chưa có ai. Bấm <strong>Thêm người</strong> để bắt đầu, hoặc mở đường dẫn trong lời mời bạn
-          nhận được.
-        </p>
+        <EmptyState
+          art="user"
+          title="Chưa có ai"
+          description="Bấm “Thêm người” ở góc trên, hoặc mở đường dẫn trong lời mời bạn nhận được."
+        />
       ) : (
         <section aria-labelledby="subject-list-heading" className="people-list-block">
           <h2 id="subject-list-heading" className="visually-hidden">
@@ -416,26 +402,7 @@ export function SubjectsPage() {
                       </p>
                     </div>
                   </div>
-                  <ul className="person__links">
-                    {[
-                      ['/app/overview', 'Sức khỏe', 'Nhịp tim, bước chân', 'heart'],
-                      isOwner
-                        ? [`/app/subjects/${item.id}/share`, 'Người xem cùng', 'Mời, sửa quyền, số khẩn cấp', 'user']
-                        : [`/app/subjects/${item.id}/share`, 'Quyền của tôi', 'Xem và xin thêm', 'user'],
-                      ['/app/devices', 'Vòng đeo', 'Pin, kết nối', 'watch'],
-                    ].map(([to, label, hint, icon]) => (
-                      <li key={label}>
-                        <Link
-                          className={`person__link person__link--${icon}`}
-                          to={to!}
-                          onClick={() => setActiveSubjectId(item.id)}
-                        >
-                          <strong>{label}</strong>
-                          <span>{hint}</span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
+                  {items.length > 1 ? <PersonLinks subject={item} /> : null}
                   <div className="people-row__actions">
                     {isOwner && editingId !== item.id ? (
                       <details className="people-row__manage">
@@ -622,6 +589,7 @@ export function SubjectsPage() {
               );
             })}
           </ul>
+          {items.length === 1 ? <PersonOverview subject={items[0]!} /> : null}
         </section>
       )}
     </div>

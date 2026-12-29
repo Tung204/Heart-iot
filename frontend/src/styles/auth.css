@@ -1,32 +1,24 @@
 /* ============================================================
-   v13 — khung công khai cho đăng nhập, đăng ký và lời mời.
-   Một form trong khung trắng; desktop có thêm một câu về quyền xem ở bên phải.
+   Khung công khai cho đăng nhập, đăng ký, quên mật khẩu và lời mời.
+   Logo và form là một khối; máy tính đặt trong khung ở giữa trang.
    ============================================================ */
 
 .auth-page {
+  min-height: 100vh;
+  background: var(--bg-surface);
+}
+
+.auth-column {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
-  background: #fffdf7;
-}
-
-@media (max-width: 559px) {
-  .auth-columns {
-    padding-inline: var(--space-3);
-  }
-  .auth-panel {
-    padding: var(--space-4);
-  }
-}
-
-/* ---------- Header brand 44px ---------- */
-
-.auth-topbar__inner {
+  gap: var(--space-5);
   width: 100%;
-  max-width: var(--max-page);
+  max-width: 30rem;
   margin-inline: auto;
-  /* Header mobile đúng 44px brand + 4px padding block (design §5.2). */
-  padding: 0.25rem var(--space-5);
+  padding: var(--space-4);
+}
+.auth-column--wide {
+  max-width: 42rem;
 }
 
 .auth-topbar .brand {
@@ -35,49 +27,20 @@
   white-space: normal;
 }
 
-/* ---------- Khung cột form + dải phụ ---------- */
-
-.auth-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.auth-columns {
-  width: 100%;
-  max-width: var(--max-page);
-  margin-inline: auto;
-  padding: var(--space-4) var(--space-5) var(--space-6);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-6);
-  align-items: start;
-}
-
-@media (min-width: 900px) {
-  .auth-columns {
-    grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
-    gap: var(--space-4);
-    padding-top: var(--space-5);
+@media (min-width: 640px) {
+  .auth-page {
+    display: grid;
+    place-items: center;
+    padding: var(--space-5);
+    background: var(--bg-app);
   }
-}
-
-.auth-columns--single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.auth-panel {
-  width: 100%;
-  max-width: 32rem;
-  min-width: 0;
-  padding: var(--space-6);
-  border-radius: var(--radius-l);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-pop);
-}
-
-.auth-panel--wide {
-  max-width: 40rem;
+  .auth-column {
+    gap: var(--space-5);
+    padding: var(--space-6);
+    border-radius: var(--radius-l);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-card);
+  }
 }
 
 .auth-panel__title {
@@ -98,11 +61,16 @@
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .auth-form > .button {
   margin-top: var(--space-2);
+}
+
+/* Trang không có câu dẫn (Tạo tài khoản): tiêu đề vẫn cách ô đầu tiên. */
+.auth-panel__title + .auth-form {
+  margin-top: var(--space-4);
 }
 
 .auth-form .field {
@@ -131,16 +99,31 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--target-min);
-  padding-inline: var(--space-1);
   font-weight: var(--weight-semibold);
 }
 
-/* ---------- Dòng nguồn/giới hạn + trạng thái ---------- */
+/* ---------- Quên mật khẩu ---------- */
 
-.auth-footnote {
-  margin: var(--space-4) 0 0;
-  font-size: var(--text-sm);
-  line-height: 1.5;
+.auth-forgot {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--target-min);
+  font-weight: var(--weight-semibold);
+}
+.recover-help {
+  margin-top: var(--space-2);
+}
+.recover-help summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--action);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.recover-help p {
+  margin: 0;
   color: var(--text-secondary);
 }
 
@@ -151,42 +134,6 @@
   color: var(--text-secondary);
 }
 
-/* ---------- Dải phụ desktop: một câu về quyền và cảnh báo ---------- */
-
-.auth-aside {
-  display: none;
-}
-
-@media (min-width: 900px) {
-  .auth-body {
-    justify-content: center;
-  }
-  .auth-columns {
-    align-items: center;
-  }
-  .auth-aside {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-5);
-  }
-  .auth-aside::before {
-    content: '';
-    width: 100%;
-    max-width: 34rem;
-    aspect-ratio: 620 / 420;
-    background: url('../art/family.svg') center / contain no-repeat;
-  }
-}
-.auth-aside__text {
-  margin: 0;
-  max-width: 33ch;
-  color: var(--text-primary);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-  text-align: center;
-  text-wrap: balance;
-}
 /* ---------- Lời mời: bảng quyền dạng label/value, một CTA ---------- */
 
 .auth-message {
@@ -277,7 +224,7 @@
 
 /* ---------- Chữ lớn + màn thấp: giữ submit trong màn đầu 360×740 ---------- */
 
-html[data-text-size='large'] .auth-columns {
+html[data-text-size='large'] .auth-column {
   gap: var(--space-4);
 }
 
@@ -292,12 +239,9 @@ html[data-text-size='large'] .auth-form > .button {
 }
 
 @media (max-height: 800px) {
-  html[data-text-size='large'] .auth-columns {
+  html[data-text-size='large'] .auth-column {
+    gap: var(--space-2);
     padding-top: var(--space-1);
-  }
-
-  html[data-text-size='large'] .auth-panel {
-    padding-top: 0;
   }
 
   html[data-text-size='large'] .auth-panel__title {
@@ -311,11 +255,6 @@ html[data-text-size='large'] .auth-form > .button {
 
   html[data-text-size='large'] .auth-switch {
     margin-top: var(--space-1);
-  }
-
-  html[data-text-size='large'] .auth-footnote {
-    margin-top: var(--space-2);
-    line-height: 1.35;
   }
 
   /* Lời mời có thể vừa đủ 740px: giữ CTA chính trong màn đầu 360×740. */

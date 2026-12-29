@@ -187,12 +187,12 @@ export function EmergencyContactsSection({
   const showAddTrigger = canManage && !formOpen && !atLimit && items.length > 0;
 
   return (
-    <section aria-labelledby="emergency-contacts-heading" className="contacts-section">
+    <section aria-labelledby="emergency-contacts-heading" className="panel contacts-section">
       <div className="contacts-section__head">
-        <h2 id="emergency-contacts-heading" className="page-section__title" tabIndex={-1}>
+        <h2 id="emergency-contacts-heading" className="panel__title" tabIndex={-1}>
           Liên hệ khẩn cấp
         </h2>
-        {showAddTrigger ? <Button onClick={openCreate}>Thêm liên hệ</Button> : null}
+        {showAddTrigger ? <Button size="sm" onClick={openCreate}>Thêm liên hệ</Button> : null}
       </div>
       <p className="people-meta">
         Hiện nút Gọi khi có cảnh báo. Tối đa {MAX_EMERGENCY_CONTACTS} số.

@@ -101,6 +101,22 @@ describe('Dòng ngữ cảnh hồ sơ (shell)', () => {
     expect(name).toHaveTextContent('Ông Bình');
   });
 
+  it('nhiều hồ sơ: nhãn "Bạn xem cùng" theo đúng người đang chọn', async () => {
+    const shared = { ...SECOND_SUBJECT, role: 'caregiver' };
+    renderApp(
+      '/app',
+      todayHandler({ subjects: () => mockResponse({ items: [SUBJECT, shared] }) }),
+    );
+    const user = userEvent.setup();
+
+    const select = await screen.findByRole('combobox', { name: 'Người được theo dõi' });
+    expect(screen.queryByText('Bạn xem cùng')).not.toBeInTheDocument();
+    await user.selectOptions(select, shared.id);
+    expect(await screen.findByText('Bạn xem cùng')).toBeInTheDocument();
+    await user.selectOptions(select, SUBJECT.id);
+    await waitFor(() => expect(screen.queryByText('Bạn xem cùng')).not.toBeInTheDocument());
+  });
+
   it('chưa có hồ sơ → câu ngắn + CTA tạo hồ sơ, không hiện số 0 giả', async () => {
     renderApp('/app', todayHandler({ subjects: () => mockResponse({ items: [] }) }));
 

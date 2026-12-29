@@ -25,7 +25,6 @@ export function NotFoundPage() {
               kiểm tra link còn đủ ký tự hoặc nhờ người mời gửi lại.
             </p>
             <ButtonLink to="/">Về trang chủ</ButtonLink>
-            <p className="not-found__note">Dữ liệu mô phỏng · không thay thế cấp cứu.</p>
           </div>
         </div>
       </main>

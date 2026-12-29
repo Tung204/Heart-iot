@@ -24,15 +24,15 @@ function api(action: FetchHandler) {
     if (url.endsWith('/me')) return mockResponse({ user: USER });
     if (url.endsWith('/subjects')) return mockResponse({ items: [SUBJECT, SECOND] });
     if (url.endsWith('/capabilities')) return mockResponse({ subjectId: SUBJECT.id, can: [], cannot: [], commands: { careReminderCreate: true, authorization: 'explicit_request', undoWindowMinutes: 15 } });
-    if (url.endsWith('/reminders')) return mockResponse({ items: [] });
+    if (url.endsWith('/assistant/conversations')) return mockResponse({ items: [] });
     return action(url, init);
   };
   return { calls, handler };
 }
 async function send(user: ReturnType<typeof userEvent.setup>, text = 'Đặt lịch đi bộ 7h ngày thường trong hai tuần') {
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi yêu cầu' })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('textbox')).toBeEnabled());
   fireEvent.change(screen.getByRole('textbox'), { target: { value: text } });
-  await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }));
+  await user.click(screen.getByRole('button', { name: 'Gửi' }));
 }
 beforeEach(() => sessionStorage.clear());
 afterEach(() => { setActiveSubjectId(null); sessionStorage.clear(); });
@@ -50,12 +50,13 @@ describe('Trợ lý — nói là tạo lịch ngay (FR-21)', () => {
 
   it('một lần gửi có lịch đã lưu và nút gỡ; lệnh mới không mang history đã thực hiện', async () => {
     const user = userEvent.setup();
-    const { calls, handler } = api((url, init) => mockResponse(reply(url.endsWith('/undo') ? 'undone' : 'created', init?.body ? JSON.parse(String(init.body)).requestKey : KEY)));
+    const { calls, handler } = api((url, init) => mockResponse(url.endsWith('/undo') ? reply('undone', url.split('/').at(-2)) : reply('created', JSON.parse(String(init?.body)).requestKey)));
     renderPage(<AssistantPage />, handler);
     await screen.findByRole('textbox'); await send(user);
     await screen.findByRole('region', { name: 'Lịch đã tạo' });
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
-    expect(sessionStorage.getItem(storageKey)).not.toContain('Đặt lịch');
+    // Có kết quả rồi thì tab không giữ lại gì; cuộc trò chuyện nằm ở máy chủ.
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Gỡ lịch vừa tạo' }));
     await screen.findByText('Đã gỡ 1 lịch vừa tạo.');
     await send(user, 'Tạo lịch mới 9h');
@@ -82,13 +83,13 @@ describe('Trợ lý — nói là tạo lịch ngay (FR-21)', () => {
     renderPage(<AssistantPage />, handler);
     await screen.findByRole('textbox'); await send(user, 'Gợi ý lịch đi bộ');
     const proposal = await screen.findByRole('region', { name: 'Lịch đề xuất' });
-    expect(proposal).toHaveTextContent('Chưa lưu gì.');
-    expect(proposal).toHaveTextContent('giờ Việt Nam');
+    expect(proposal).toHaveTextContent('07:00');
+    expect(screen.getByText('Đây là đề xuất, chưa tạo lịch.')).toBeVisible();
     await user.dblClick(screen.getByRole('button', { name: /^Tạo (\d+ )?lịch này$/ }));
     await screen.findByRole('region', { name: 'Lịch đã tạo' });
     const posts = calls.filter((c) => c.method === 'POST');
     expect(posts).toHaveLength(2);
-    expect(posts[1]!.body).toMatchObject({ text: 'Đồng ý, tạo lịch này.', history: [{ text: 'Gợi ý lịch đi bộ' }] });
+    expect(posts[1]!.body).toMatchObject({ text: 'Đồng ý, tạo lịch này.', mode: 'accept', history: [{ text: 'Gợi ý lịch đi bộ' }] });
     expect(posts[1]!.body!.requestKey).not.toBe(posts[0]!.body!.requestKey);
     expect(screen.queryByRole('button', { name: /^Tạo (\d+ )?lịch này$/ })).not.toBeInTheDocument();
   });
@@ -98,9 +99,9 @@ describe('Trợ lý — nói là tạo lịch ngay (FR-21)', () => {
     const { calls, handler } = api((_url, init) => { if (++tries === 1) throw new TypeError('lost response'); return mockResponse(reply('created', JSON.parse(String(init?.body)).requestKey)); });
     renderPage(<AssistantPage />, handler);
     await screen.findByRole('textbox'); await send(user);
-    await screen.findByRole('button', { name: 'Kiểm tra và thử lại' });
+    await screen.findByRole('button', { name: 'Kiểm tra lại' });
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Kiểm tra và thử lại' }));
+    await user.click(screen.getByRole('button', { name: 'Kiểm tra lại' }));
     await screen.findByRole('region', { name: 'Lịch đã tạo' });
     const posts = calls.filter((c) => c.method === 'POST'); expect(posts[1]!.body).toEqual(posts[0]!.body);
   });
@@ -111,7 +112,7 @@ describe('Trợ lý — nói là tạo lịch ngay (FR-21)', () => {
     renderPage(<AssistantPage />, handler);
     await screen.findByRole('region', { name: 'Lịch đã tạo' });
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
-    expect(sessionStorage.getItem(storageKey)).toBe(JSON.stringify({ receiptKey: KEY }));
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
   });
 
   it('reload pending cho retry đúng key, không cho tạo yêu cầu mới', async () => {
@@ -119,11 +120,47 @@ describe('Trợ lý — nói là tạo lịch ngay (FR-21)', () => {
     sessionStorage.setItem(storageKey, JSON.stringify({ receiptKey: KEY, pending: input }));
     const { calls, handler } = api((_url, init) => mockResponse(reply(init?.method === 'POST' ? 'created' : 'processing')));
     const user = userEvent.setup(); renderPage(<AssistantPage />, handler);
-    await screen.findByRole('button', { name: 'Kiểm tra và thử lại' });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Kiểm tra và thử lại' })).toBeEnabled());
-    await user.click(screen.getByRole('button', { name: 'Kiểm tra và thử lại' }));
+    await screen.findByRole('button', { name: 'Kiểm tra lại' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Kiểm tra lại' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Kiểm tra lại' }));
     await screen.findByRole('region', { name: 'Lịch đã tạo' });
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual(input);
+  });
+
+  it('tải lại mà máy chủ chưa từng nhận yêu cầu: trả câu về ô nhập, không khóa', async () => {
+    sessionStorage.setItem(storageKey, JSON.stringify({ receiptKey: KEY, pending: { schemaVersion: 1, requestKey: KEY, text: 'Nhắc uống nước lúc 9h', history: [] } }));
+    const { calls, handler } = api(() => mockResponse(errorEnvelope('Không tìm thấy dữ liệu.', 'NOT_FOUND'), 404));
+    renderPage(<AssistantPage />, handler);
+    expect(await screen.findByDisplayValue('Nhắc uống nước lúc 9h')).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Kiểm tra lại' })).not.toBeInTheDocument();
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('máy chủ từ chối nội dung (422): báo lỗi, giữ câu để sửa, gửi lại bằng mã mới', async () => {
+    const user = userEvent.setup(); let tries = 0;
+    const { calls, handler } = api((_url, init) => ++tries === 1
+      ? mockResponse(errorEnvelope('Dữ liệu chưa hợp lệ.', 'VALIDATION_FAILED'), 422)
+      : mockResponse(reply('created', JSON.parse(String(init?.body)).requestKey)));
+    renderPage(<AssistantPage />, handler);
+    await screen.findByRole('textbox'); await send(user);
+    expect(await screen.findByText('Chưa gửi được')).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveValue('Đặt lịch đi bộ 7h ngày thường trong hai tuần');
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    await screen.findByRole('region', { name: 'Lịch đã tạo' });
+    const posts = calls.filter((c) => c.method === 'POST');
+    expect(posts[1]!.body!.requestKey).not.toBe(posts[0]!.body!.requestKey);
+  });
+
+  it('câu gợi ý còn thiếu giờ: nhắc thêm giờ tại chỗ, không gửi đi', async () => {
+    const user = userEvent.setup();
+    const { calls, handler } = api(() => mockResponse(reply()));
+    renderPage(<AssistantPage />, handler);
+    await user.click(await screen.findByRole('button', { name: 'Đặt lịch nhắc' }));
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    expect(screen.getByText(/Thêm giờ vào cuối câu/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 
   it.each([401, 403, 404])('quyền %s bị mất ẩn dữ liệu và xóa retry', async (status) => {
@@ -173,18 +210,22 @@ describe('Trợ lý — nói là tạo lịch ngay (FR-21)', () => {
     renderPage(<AssistantPage />, handler);
     await screen.findByRole('textbox');
     await send(user);
-    await user.click(await screen.findByRole('button', { name: 'Đặt lịch theo mẫu câu' }));
-    expect(await screen.findByRole('button', { name: 'Xem lịch' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Đặt theo mẫu câu' }));
+    // Câu cũ quay lại ô nhập để gửi theo mẫu, không phải gõ lại.
+    expect(screen.getByRole('textbox')).toHaveValue('Đặt lịch đi bộ 7h ngày thường trong hai tuần');
   });
 
   it('chưa cấu hình AI: dùng luồng nháp theo mẫu câu, không gọi lệnh tự động', async () => {
     const { calls, handler } = api(() => mockResponse([]));
     renderPage(<AssistantPage />, (url, init) =>
       url.endsWith('/capabilities')
-        ? mockResponse({ subjectId: SUBJECT.id, can: [], cannot: [], commands: { careReminderCreate: false, authorization: 'explicit_request', undoWindowMinutes: 15 } })
+        ? mockResponse({ subjectId: SUBJECT.id, can: [{ id: 'care_reminder.create', label: 'Tạo lịch nhắc', description: 'Tạo nháp', available: true, requiresConfirmation: true, unavailableReason: null }], cannot: [], commands: { careReminderCreate: false, authorization: 'explicit_request', undoWindowMinutes: 15 } })
         : handler(url, init),
     );
-    expect(await screen.findByRole('button', { name: 'Xem lịch' })).toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Đặt lịch nhắc' });
+    expect(screen.queryByRole('button', { name: 'Chụp đơn thuốc để đặt lịch' })).not.toBeInTheDocument();
+    await send(userEvent.setup());
+    await waitFor(() => expect(calls.some((call) => call.url.endsWith('/from-text'))).toBe(true));
     expect(calls.some((call) => call.url.includes('/commands'))).toBe(false);
   });
 });

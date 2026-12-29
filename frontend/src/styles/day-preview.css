@@ -1,0 +1,46 @@
+/* ---------- Minh họa một ngày: dùng đúng trục 24 giờ của ứng dụng ---------- */
+
+.day-preview {
+  margin: 0;
+  min-width: 0;
+  padding: var(--space-5);
+  border-radius: var(--radius-l);
+  background: var(--bg-surface);
+  box-shadow: 0 24px 60px -24px rgb(16 33 30 / 0.28);
+}
+.day-preview__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.day-preview__head strong {
+  font-size: var(--text-lg);
+}
+.day-preview__head span {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.day-preview__events {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.day-preview__events li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+.day-preview__events time {
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.day-preview__events span {
+  margin-inline-start: auto;
+  color: var(--success);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}

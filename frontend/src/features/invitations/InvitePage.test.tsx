@@ -95,7 +95,7 @@ describe('InvitePage', () => {
     expect(home).toHaveClass('button');
     expect(screen.getByRole('link', { name: 'Theo dõi sức khỏe' })).toHaveAttribute('href', '/');
     expect(screen.queryByText(/An Nhiên/)).toBeNull();
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
+    expect(screen.queryByText(/mô phỏng|cấp cứu/)).toBeNull();
     expect(document.querySelectorAll('h1')).toHaveLength(1);
   });
 
@@ -114,7 +114,7 @@ describe('InvitePage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Không kiểm tra được lời mời' }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
+    expect(screen.queryByText(/mô phỏng|cấp cứu/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Thử lại' }));
     // H1 giống nhau ở trạng thái tải và hợp lệ, nên chờ dữ liệu thật của lời mời.
@@ -159,7 +159,7 @@ describe('InvitePage', () => {
     expect(document.body.textContent).not.toContain(TOKEN);
     expect(document.body.textContent).not.toContain('@');
     expect(screen.queryByText(/không xem AI/i)).toBeNull();
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
+    expect(screen.queryByText(/mô phỏng|cấp cứu/)).toBeNull();
     expect(document.querySelectorAll('h1')).toHaveLength(1);
   });
 

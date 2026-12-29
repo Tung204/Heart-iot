@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent } from 'react';
+import type { KeyboardEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { pairingCodeFrom } from '@heart-iot/contracts/devices';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from '../../components/Alert';
+import { BackLink } from '../../components/BackLink';
 import { Button, ButtonLink } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { PageHeader } from '../../components/PageHeader';
 import { PageLoader } from '../../components/PageLoader';
-import { SectionTabs } from '../../components/SectionTabs';
 import { StatusPill } from '../../components/StatusPill';
-import { TextField } from '../../components/Field';
 import type { PillTone } from '../../components/StatusPill';
 import { formatDateTime, formatRelativeTime } from '../../lib/format';
 import { getApiErrorMessage } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
-import { zodFieldErrorMap } from '../../lib/validation';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
-import { claimDevice, claimDeviceSchema, fetchSubjectDevices, releaseDevice } from './api';
+import { Repairs } from '../tasks/Repairs';
+import { AddDevice } from './AddDevice';
+import { claimDevice, fetchSubjectDevices, releaseDevice } from './api';
 import '../../styles/people.css';
 import './devices.css';
 
@@ -39,8 +41,7 @@ const FRESHNESS_TONES: Record<keyof typeof FRESHNESS_LABELS, PillTone> = {
   never: 'neutral',
 };
 
-type FormErrors = { fields: Record<string, string>; general: string[] };
-const EMPTY_FORM_ERRORS: FormErrors = { fields: {}, general: [] };
+const BACK = <BackLink to="/app/subjects" label="Gia đình" />;
 
 /**
  * /app/devices — thiết bị của hồ sơ đang xem:
@@ -55,8 +56,9 @@ export function DevicesPage() {
   const subjects = useSubjects();
   const activeSubject = useActiveSubject(subjects.data);
   const queryClient = useQueryClient();
-  const [claimCode, setClaimCode] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<FormErrors>(EMPTY_FORM_ERRORS);
+  const [params, setParams] = useSearchParams();
+  /** Quét QR bằng camera điện thoại sẽ mở `/app/devices?code=…`. */
+  const linkedCode = pairingCodeFrom(params.get('code') ?? '') ?? '';
   const [releasingId, setReleasingId] = useState<string | null>(null);
   const [claimOpen, setClaimOpen] = useState(false);
   const [claimNotice, setClaimNotice] = useState<string | null>(null);
@@ -64,7 +66,6 @@ export function DevicesPage() {
   /** Thiết bị cần focus lại khi nút “Tháo gắn” được mount lại sau khi huỷ. */
   const pendingFocusRef = useRef<string | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
-  const claimInputRef = useRef<HTMLInputElement | null>(null);
   const releaseTriggerRef = useRef<HTMLButtonElement | null>(null);
   const currentSubjectId = activeSubject?.id ?? null;
   const activeSubjectIdRef = useRef<string | null>(currentSubjectId);
@@ -96,9 +97,8 @@ export function DevicesPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.subjectStatus(subjectId) });
       // Response của hồ sơ cũ không được đổi form/thông báo của hồ sơ đang xem.
       if (activeSubjectIdRef.current !== subjectId) return;
-      setClaimCode('');
       setClaimOpen(false);
-      setFieldErrors(EMPTY_FORM_ERRORS);
+      if (params.has('code')) setParams({}, { replace: true });
       setClaimNotice(
         'Đã gắn vòng đeo. Bật vòng đeo để bắt đầu gửi dữ liệu.',
       );
@@ -121,8 +121,6 @@ export function DevicesPage() {
   // Đổi hồ sơ: bỏ mã đang nhập, lỗi, xác nhận và thông báo của hồ sơ trước —
   // kể cả lỗi của mutation đang bay từ hồ sơ cũ.
   useEffect(() => {
-    setClaimCode('');
-    setFieldErrors(EMPTY_FORM_ERRORS);
     setReleasingId(null);
     setClaimOpen(false);
     setClaimNotice(null);
@@ -134,8 +132,7 @@ export function DevicesPage() {
   if (!activeSubject && !subjects.isPending && !subjects.isError) {
     return (
       <div className="stack people-page">
-        <PageHeader title="Vòng đeo" />
-      <SectionTabs group="people" />
+        <PageHeader title="Vòng đeo" breadcrumb={BACK} />
         <EmptyState
           title="Chưa có ai để theo dõi"
           description="Thêm người thân trước, rồi gắn vòng đeo."
@@ -144,28 +141,6 @@ export function DevicesPage() {
       </div>
     );
   }
-
-  const handleClaim = (event: FormEvent) => {
-    event.preventDefault();
-    if (!activeSubject || !isOwner) return;
-    const parsed = claimDeviceSchema.safeParse({ claimCode });
-    if (!parsed.success) {
-      setFieldErrors(
-        zodFieldErrorMap(parsed.error, { claimCode }, {
-          claimCode: (issue, value) => {
-            if (String(value ?? '').trim() === '') return 'Vui lòng nhập mã vòng đeo.';
-            if (issue.code === 'too_small') return 'Mã vòng đeo quá ngắn.';
-            if (issue.code === 'too_big') return 'Mã vòng đeo quá dài.';
-            return 'Mã vòng đeo chưa hợp lệ.';
-          },
-        }),
-      );
-      claimInputRef.current?.focus();
-      return;
-    }
-    setFieldErrors(EMPTY_FORM_ERRORS);
-    claim.mutate({ subjectId: activeSubject.id, code: claimCode });
-  };
 
   const cancelRelease = (deviceId: string) => {
     pendingFocusRef.current = deviceId;
@@ -181,12 +156,40 @@ export function DevicesPage() {
 
   const items = devices.data?.items ?? [];
   const hasDevices = items.length > 0;
-  const showClaimForm = isOwner && (claimOpen || !hasDevices);
+  const showClaimForm = isOwner && (claimOpen || !hasDevices || linkedCode !== '');
 
   return (
     <div className="stack people-page">
-      <PageHeader title="Vòng đeo" />
-      <SectionTabs group="people" />
+      <PageHeader
+        title="Vòng đeo"
+        breadcrumb={BACK}
+        actions={
+          isOwner && hasDevices && !showClaimForm ? (
+            <Button variant="secondary" onClick={() => setClaimOpen(true)}>
+              Thêm vòng đeo
+            </Button>
+          ) : null
+        }
+      />
+
+      {devices.isSuccess && showClaimForm ? (
+        <section aria-labelledby="claim-heading" className={`panel${hasDevices ? '' : ' devices-first'}`}>
+          <h2 id="claim-heading" className="panel__title">
+            {hasDevices ? 'Thêm vòng đeo' : 'Kết nối vòng đeo'}
+          </h2>
+          {activeSubject ? (
+            <AddDevice
+              key={activeSubject.id}
+              subjectName={activeSubject.displayName}
+              pending={claim.isPending}
+              error={claim.isError ? getApiErrorMessage(claim.error) : null}
+              initialCode={linkedCode}
+              onClaim={(code) => claim.mutate({ subjectId: activeSubject.id, code })}
+              onCancel={hasDevices ? () => setClaimOpen(false) : undefined}
+            />
+          ) : null}
+        </section>
+      ) : null}
 
       <section aria-labelledby="device-list-heading" className="devices-block">
         <h2 id="device-list-heading" className="visually-hidden">
@@ -202,19 +205,16 @@ export function DevicesPage() {
             message={getApiErrorMessage(devices.error)}
             onRetry={() => void devices.refetch()}
           />
-        ) : !hasDevices ? (
+        ) : !hasDevices && isOwner ? null : !hasDevices ? (
           <EmptyState
             headingLevel={3}
+            art="watch"
             title="Chưa có vòng đeo"
-            description={
-              isOwner
-                ? 'Nhập mã của vòng đeo ở bên dưới.'
-                : 'Người quản lý chưa gắn vòng đeo.'
-            }
+            description="Người quản lý chưa gắn vòng đeo."
           />
         ) : (
           <ul className="people-list" aria-label="Danh sách thiết bị">
-            {items.map((device) => (
+            {items.map((device, index) => (
               <li key={device.deviceId} className="people-row">
                 <div className="people-row__identity">
                   <p className="people-row__name">
@@ -224,10 +224,12 @@ export function DevicesPage() {
                     </StatusPill>
                   </p>
                   <dl className="tiles device-facts">
-                    <div className="tile">
-                      <dt>Pin</dt>
-                      <dd>{device.batteryPercent !== null ? `${device.batteryPercent}%` : '—'}</dd>
-                    </div>
+                    {device.batteryPercent !== null ? (
+                      <div className="tile">
+                        <dt>Pin</dt>
+                        <dd>{device.batteryPercent}%</dd>
+                      </div>
+                    ) : null}
                     {canSeeMeasurements && device.healthDataVisible !== false ? (
                       <div className="tile tile--heart">
                         <dt>Nhịp tim gần nhất</dt>
@@ -321,81 +323,18 @@ export function DevicesPage() {
                       </Button>
                     )}
                   </div>
+                ) : index === items.length - 1 ? (
+                  <p className="people-meta">Chỉ người quản lý gắn hoặc tháo được vòng đeo.</p>
                 ) : null}
               </li>
             ))}
           </ul>
         )}
         {releaseError ? <Alert tone="error">{releaseError}</Alert> : null}
-        {!isOwner && hasDevices ? (
-          <p className="people-meta">
-            Chỉ người quản lý gắn hoặc tháo được vòng đeo.
-          </p>
-        ) : null}
       </section>
 
-      {isOwner ? (
-        <section aria-labelledby="claim-heading" className="devices-block">
-          <div className="devices-block__head">
-            <h2 id="claim-heading" className="page-section__title">
-              Thêm vòng đeo
-            </h2>
-            {hasDevices && !claimOpen ? (
-              <Button variant="secondary" onClick={() => setClaimOpen(true)}>
-                Thêm
-              </Button>
-            ) : null}
-          </div>
-          {showClaimForm ? (
-            <div className="people-surface claim-form">
-              <p className="people-meta">
-                Nhập mã 9 ký tự của vòng đeo. Mã dùng một lần, hết hạn sau 15 phút.
-              </p>
-              <form className="people-form" onSubmit={handleClaim} noValidate>
-                <TextField
-                  id="claim-code"
-                  label="Mã vòng đeo"
-                  required
-                  ref={claimInputRef}
-                  value={claimCode}
-                  error={fieldErrors.fields.claimCode}
-                  hint="Ví dụ: A3B7K9Q2W"
-                  onChange={(event) => setClaimCode(event.target.value.toUpperCase())}
-                  autoComplete="off"
-                  maxLength={128}
-                  spellCheck={false}
-                />
-                {claim.isError ? (
-                  <Alert tone="error">{getApiErrorMessage(claim.error)}</Alert>
-                ) : null}
-                {fieldErrors.general.length > 0 ? (
-                  <p className="field__error" role="alert">
-                    {fieldErrors.general.join(' ')}
-                  </p>
-                ) : null}
-                <div className="people-form__actions">
-                  <Button type="submit" disabled={claim.isPending || !activeSubject}>
-                    {claim.isPending ? 'Đang gắn…' : 'Gắn vòng đeo'}
-                  </Button>
-                  {hasDevices ? (
-                    <Button
-                      variant="subtle"
-                      type="button"
-                      disabled={claim.isPending}
-                      onClick={() => {
-                        setClaimOpen(false);
-                        setClaimCode('');
-                        setFieldErrors(EMPTY_FORM_ERRORS);
-                      }}
-                    >
-                      Hủy
-                    </Button>
-                  ) : null}
-                </div>
-              </form>
-            </div>
-          ) : null}
-        </section>
+      {activeSubject && hasDevices ? (
+        <Repairs key={activeSubject.id} subject={activeSubject} devices={items} />
       ) : null}
     </div>
   );

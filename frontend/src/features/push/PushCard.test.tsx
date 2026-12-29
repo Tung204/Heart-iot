@@ -154,7 +154,8 @@ describe('Cài đặt › Thông báo (FR-12)', () => {
 
     installBrowser();
     const off = renderPage(<PushCard />, api({ available: false }).handler);
-    expect(await screen.findByText(/Hiện chỉ thấy cảnh báo khi đang mở ứng dụng/)).toBeInTheDocument();
+    // Không bật được thì ẩn cả thẻ, không để một câu không bấm được gì.
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Thông báo' })).not.toBeInTheDocument());
     off.unmount();
 
     vi.stubGlobal('isSecureContext', false);

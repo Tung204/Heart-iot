@@ -3,6 +3,32 @@
    `styles/people.css`; file này chỉ thêm phần thiết bị.
    ============================================================ */
 
+.pair {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* Chưa có vòng nào: ba cách kết nối là toàn bộ trang, đứng giữa khung. */
+.devices-first {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.devices-first > .panel__title {
+  font-size: var(--text-xl);
+  text-align: center;
+}
+.devices-first > .pair {
+  width: 100%;
+  max-width: 52rem;
+  margin-inline: auto;
+}
+.devices-first > .pair > :not(.pair-ways) {
+  width: 100%;
+  margin-inline: auto;
+}
+.devices-block:not(:has(> :not(.visually-hidden))) {
+  display: none;
+}
 .devices-block {
   display: flex;
   flex-direction: column;
@@ -26,9 +52,44 @@
   max-width: 26rem;
 }
 
+/* Tên và nút Tháo ra một hàng, số liệu bên dưới trải hết khung. */
+@media (min-width: 640px) {
+  .people-row:has(.device-facts) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .people-row:has(.device-facts) > .people-row__identity {
+    display: contents;
+  }
+  .people-row:has(.device-facts) > .people-row__actions:not(:has(.people-confirm)) {
+    grid-area: 1 / 2;
+  }
+  .people-row:has(.device-facts) :is(.device-facts, .device-tech),
+  .people-row:has(.device-facts) > .people-row__actions:has(.people-confirm) {
+    grid-column: 1 / -1;
+  }
+}
+.people-page > .repairs {
+  flex: 1 1 auto;
+}
 .device-facts {
   width: 100%;
   margin-block: var(--space-3);
+}
+.device-facts.tiles {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+}
+.device-facts small {
+  white-space: nowrap;
+}
+@media (max-width: 639px) {
+  .device-facts .tile {
+    padding: var(--space-3);
+  }
+  .device-facts .tile dd {
+    font-size: var(--text-lg);
+  }
 }
 .device-facts .tile {
   background: var(--bg-subtle);
@@ -40,4 +101,70 @@
   color: var(--action);
   font-weight: var(--weight-semibold);
   cursor: pointer;
+}
+
+/* ---------- Kết nối vòng đeo: QR, Bluetooth, mã ---------- */
+
+.pair-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-4);
+}
+.pair-way {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-4);
+  border: 1.5px solid var(--border-control);
+  border-radius: var(--radius-m);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: center;
+  cursor: pointer;
+}
+.pair-way:first-child {
+  border-color: transparent;
+  background: var(--action-soft);
+}
+.pair-way:is(:hover, :focus-visible) {
+  border-color: var(--action);
+}
+.pair-way svg {
+  color: var(--action);
+}
+.pair-way strong {
+  font-size: var(--text-lg);
+}
+.pair-way span {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.pair .people-form,
+.qr-scan,
+.ble-pair {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 28rem;
+}
+.qr-scan__video {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-m);
+  background: #10211e;
+  object-fit: cover;
+}
+@media (max-width: 639px) {
+  .pair-way {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-4);
+    padding: var(--space-4);
+    text-align: start;
+  }
+  .pair-way svg {
+    grid-row: span 2;
+    align-self: center;
+  }
 }

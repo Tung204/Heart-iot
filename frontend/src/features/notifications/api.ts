@@ -10,7 +10,7 @@ export async function fetchNotifications(signal?: AbortSignal): Promise<Notifica
   return parseResponse(notificationListSchema, data);
 }
 
-/** POST /notifications/:id/read — đánh dấu đã đọc (204). */
-export async function markNotificationRead(id: string): Promise<void> {
-  await apiRequest<void>(`/notifications/${id}/read`, { method: 'POST' });
+/** POST /notifications/read — đánh dấu các thông báo đang hiện là đã đọc (204). */
+export async function markNotificationsRead(ids: string[]): Promise<void> {
+  await apiRequest<void>('/notifications/read', { method: 'POST', body: { ids } });
 }

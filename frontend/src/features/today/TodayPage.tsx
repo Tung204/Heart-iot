@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Button, ButtonLink } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
+import { PageHeader } from '../../components/PageHeader';
 import { PageLoader } from '../../components/PageLoader';
 import { formatMoment, formatRelativeTime, todayInTimeZone } from '../../lib/format';
 import { isApiError } from '../../lib/api';
@@ -16,6 +17,7 @@ import { primaryContactOf, useEmergencyContacts } from '../contacts/useEmergency
 import { fetchDailySummary, fetchOpenAlerts, fetchSubjectStatus } from '../dashboard/api';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
+import { GettingStarted } from './GettingStarted';
 import { AskCard, DeviceCard, HeartCard, StepsCard } from './TodayCards';
 import './today.css';
 
@@ -100,6 +102,26 @@ export function TodayPage() {
     staleTime: 30_000,
     refetchInterval: REFRESH_MS,
   });
+
+  /**
+   * Sáng sớm chưa có số đo nào của hôm nay: xem lại hôm qua thay vì để khung trống.
+   * Chờ biết chắc hôm nay trống mới hỏi, để ngày thường không tốn thêm request.
+   */
+  const todayEmpty =
+    summary.data != null &&
+    summary.data.heartRate === null &&
+    summary.data.steps.completeness === 'unavailable';
+  const yesterday = todayInTimeZone(timezone, new Date(Date.now() - 86_400_000));
+  const yesterdaySummary = useQuery({
+    queryKey: subjectId
+      ? queryKeys.dailySummary(subjectId, yesterday)
+      : ['subjects', 'none', 'daily-summary', yesterday],
+    queryFn: ({ signal }) => (subjectId ? fetchDailySummary(subjectId, yesterday, signal) : null),
+    enabled: Boolean(subjectId) && canViewMeasurements && todayEmpty,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  const lastDay = todayEmpty ? (yesterdaySummary.data ?? null) : null;
 
   const openAlerts = useQuery({
     queryKey: subjectId
@@ -303,12 +325,14 @@ export function TodayPage() {
   const measurementsBlocked =
     !canViewMeasurements || healthDataHidden || isForbiddenError(status.error) || isForbiddenError(summary.error);
 
+  /** Chưa từng có số đo nào: biểu đồ và số bước đều trống nên chỉ còn các bước chuẩn bị. */
+  const neverMeasured =
+    !measurementsBlocked && status.isSuccess && !latestSeen && todayEmpty && !yesterdaySummary.isPending && !lastDay?.heartRate;
+  const starting = neverMeasured && activeSubject?.role === 'owner';
+
   return (
     <div className="today-page">
-      <header className="today-page__head">
-        <h1 className="page-title">Hôm nay</h1>
-        <p className="today-page__date">{longDate(timezone)}</p>
-      </header>
+      <PageHeader title="Hôm nay" actions={<p className="today-page__date">{longDate(timezone)}</p>} />
 
       {subjects.isPending ? (
         <PageLoader label="Đang tải…" />
@@ -320,6 +344,8 @@ export function TodayPage() {
         />
       ) : (
         <>
+          {/* Vòng đeo chưa gửi gì đã là bước đầu tiên bên dưới, không nói hai lần. */}
+          {starting && signal.tone === 'muted' ? null : (
           <section className={`today-signal today-signal--${signal.tone}`} aria-label="Trạng thái hôm nay">
             <svg className="today-signal__icon" viewBox="0 0 24 24" aria-hidden="true">
               {SIGNAL_ICONS[signal.tone]}
@@ -336,32 +362,42 @@ export function TodayPage() {
             </div>
             {signal.action ? <div className="today-signal__action">{signal.action}</div> : null}
           </section>
+          )}
 
           <LastNight key={activeSubject.id} subject={activeSubject} />
 
           <div className="today-grid today-grid--main">
-            {measurementsBlocked ? null : (
+            {starting ? <GettingStarted subject={activeSubject} hasDevice={devices.length > 0} /> : null}
+            {neverMeasured && !starting ? (
+              <section className="panel today-heart" aria-label="Nhịp tim">
+                <EmptyState art="heart" title="Chưa có số đo" description="Số đo hiện ở đây khi vòng đeo gửi về." />
+              </section>
+            ) : null}
+            {measurementsBlocked || neverMeasured ? null : (
               <HeartCard
                 key={activeSubject.id}
                 subject={activeSubject}
                 today={today}
+                yesterday={lastDay?.heartRate ? yesterday : null}
+                waiting={todayEmpty && yesterdaySummary.isPending}
                 devices={devices}
                 devicesPending={!status.data}
-                summary={summary.data ?? null}
+                summary={lastDay?.heartRate ? lastDay : (summary.data ?? null)}
                 alerts={openAlertItems}
               />
             )}
             <TodayRemindersCard subject={activeSubject} />
+            {neverMeasured ? <AskCard subject={activeSubject} hasData={false} /> : null}
           </div>
+          {neverMeasured && devices.length === 0 ? null : (
           <div className="today-grid">
-            {measurementsBlocked ? null : <StepsCard summary={summary.data ?? null} failed={summary.isError} />}
+            {measurementsBlocked || neverMeasured ? null : <StepsCard
+              summary={todayEmpty && yesterdaySummary.isPending ? null : (summary.data ?? null)}
+              yesterday={lastDay} failed={summary.isError} />}
             {devices.length > 0 ? <DeviceCard devices={devices} /> : null}
-            <AskCard subject={activeSubject} />
+            {neverMeasured ? null : <AskCard subject={activeSubject} />}
           </div>
-
-          <p className="today-note">
-            {summary.data?.source === 'synthetic' ? 'Dữ liệu mô phỏng · không thay thế cấp cứu.' : 'Không thay thế cấp cứu.'}
-          </p>
+          )}
         </>
       )}
     </div>

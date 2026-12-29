@@ -29,13 +29,16 @@ describe('routeScope — nhắc chăm sóc và phiếu đi khám', () => {
     }
   });
 
-  it('lịch sử, hồ sơ, bảo trì và hộp thông báo', () => {
+  it('lịch sử, hồ sơ, vòng đeo và hộp thông báo', () => {
     expect(resolveRouteScope('/app/history')).toMatchObject({ section: 'health' });
     expect(resolveRouteScope('/app/subjects')).toMatchObject({
       section: 'people',
       context: 'collection',
     });
-    expect(resolveRouteScope('/app/tasks')).toMatchObject({ section: 'people' });
+    expect(resolveRouteScope('/app/devices')).toMatchObject({
+      section: 'people',
+      context: 'selected',
+    });
     expect(resolveRouteScope('/app/alerts', '?view=notifications')).toMatchObject({
       section: 'alerts',
       inbox: true,

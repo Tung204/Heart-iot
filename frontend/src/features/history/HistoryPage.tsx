@@ -18,17 +18,19 @@ import {
   clampRangeToHistoryDays,
   formatCompactDateTime,
   formatDateTime,
+  formatMoment,
   formatNumber,
   todayInTimeZone,
 } from '../../lib/format';
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
+import { fetchSubjectStatus } from '../dashboard/api';
 import { DailyTrendCard } from '../insights/DailyTrendCard';
 import { useInsights } from '../insights/useInsights';
 import { useActiveSubject } from '../subjects/selection';
 import { useSubjects } from '../subjects/useSubjects';
 import { RequestAccessLink } from '../share/RequestAccessLink';
-import { exportCsvUrl, fetchMeasurementSeries, fetchMeasurements } from './api';
+import { exportExcelUrl, fetchMeasurementSeries, fetchMeasurements } from './api';
 import '../../styles/health.css';
 
 type RangeKey = '24h' | '7d' | '30d';
@@ -166,6 +168,23 @@ const MeasurementCardItem = memo(function MeasurementCardItem({ item }: { item: 
   );
 });
 
+/**
+ * Số giờ (xem 24 giờ) hoặc số ngày có số đo: cả khoảng trừ các lúc trống, khớp với nền vàng trên
+ * biểu đồ. Không dùng `coverage.percent` vì số đó đếm lần đo, vòng đo thưa thì thấp dù không trống.
+ */
+function measuredSpan(series: MeasurementSeriesResponse, days: number): number {
+  const unit = days === 1 ? 3_600_000 : 86_400_000;
+  const from = new Date(series.coverage.from).getTime();
+  const to = new Date(series.coverage.to).getTime();
+  const missing = series.gaps.reduce(
+    (sum, gap) =>
+      sum +
+      Math.max(0, Math.min(to, new Date(gap.to).getTime()) - Math.max(from, new Date(gap.from).getTime())),
+    0,
+  );
+  return Math.round(Math.max(0, to - from - missing) / unit);
+}
+
 /** Bốn con số trả lời nhanh trước khi xem biểu đồ. Thiếu dữ liệu ghi "—", không ghi 0. */
 function HealthTiles({
   subjectId,
@@ -212,8 +231,17 @@ function HealthTiles({
         <dd>{steps === null ? '—' : formatNumber(steps)}</dd>
       </div>
       <div className="tile">
-        <dt>Thời gian có số đo</dt>
-        <dd>{series ? `${formatNumber(series.coverage.percent)}%` : '—'}</dd>
+        <dt>Có số đo</dt>
+        <dd>
+          {series ? (
+            <>
+              {formatNumber(measuredSpan(series, days))}
+              <small>/ {days === 1 ? '24 giờ' : `${days} ngày`}</small>
+            </>
+          ) : (
+            '—'
+          )}
+        </dd>
       </div>
     </dl>
   );
@@ -238,21 +266,12 @@ function MeasurementsNotShared() {
 /**
  * /app/overview — Sức khỏe: số chính, biểu đồ, từng ngày, rồi từng lần đo, trong khoảng 24h/7 ngày/30 ngày (giới hạn theo quyền).
  * - Bộ lọc khoảng nằm trong URL; quay lại trang vẫn giữ lựa chọn.
- * - from/to (và CSV) clamp theo historyDays + sharedFrom; server vẫn là chốt quyền.
+ * - from/to (và tệp Excel) clamp theo historyDays + sharedFrom; server vẫn là chốt quyền.
  * - Biểu đồ SVG có nhãn trục; bảng/danh sách là phương án thay thế, một biến thể
  *   theo breakpoint. Đánh dấu khoảng thiếu, mẫu nhận trễ, đồng hồ chưa đồng bộ.
  * - Không có dữ liệu → ghi rõ "Chưa có dữ liệu", không hiện số 0 giả.
  * - Cửa sổ thời gian cố định theo lần chọn khoảng: không refetch/reset mỗi phút.
  */
-/** Lối vào Bảng theo dõi: việc phụ nên nằm cuối trang, không thêm mục vào menu. */
-function BoardsLink() {
-  return (
-    <Link to="/app/studio" className="more-link">
-      Bảng theo dõi <small>tự chọn số đo</small>
-    </Link>
-  );
-}
-
 export function HistoryPage() {
   const subjects = useSubjects();
   const activeSubject = useActiveSubject(subjects.data);
@@ -405,8 +424,37 @@ export function HistoryPage() {
       ? 'Đang tải…'
       : 'Hiện thêm';
   const measurementsForbidden = measurements.isError && isForbiddenError(measurements.error);
+  /** Không có gì để tải về hay in thì không bày hai nút đó. */
+  const nothingMeasured = measurements.isSuccess && items.length === 0;
   const historyDisabled = RANGE_OPTIONS.filter((option) => option.hours > maxHours);
 
+  // Khoảng đang xem trống: tìm lần đo gần nhất để chỉ thẳng tới khoảng có số đo.
+  const status = useQuery({
+    queryKey: activeSubject ? queryKeys.subjectStatus(activeSubject.id) : ['subjects', 'none', 'status'],
+    queryFn: ({ signal }) => (activeSubject ? fetchSubjectStatus(activeSubject.id, signal) : null),
+    enabled: Boolean(activeSubject) && canViewMeasurements && nothingMeasured,
+    staleTime: 30_000,
+  });
+  const lastMeasuredAt =
+    status.data?.devices
+      .map((device) => device.lastMeasuredAt)
+      .filter((value) => value !== null)
+      .sort()
+      .at(-1) ?? null;
+  const lastIsOlder =
+    lastMeasuredAt !== null &&
+    new Date(lastMeasuredAt).getTime() < now - rangeOption.hours * 3600 * 1000;
+  const widerRange = lastIsOlder
+    ? RANGE_OPTIONS.find((option) => {
+        const start = now - option.hours * 3600 * 1000;
+        return (
+          option.hours > rangeOption.hours &&
+          option.hours <= maxHours &&
+          (sharedFromMs === null || start >= sharedFromMs) &&
+          new Date(lastMeasuredAt).getTime() >= start
+        );
+      })
+    : undefined;
 
   if (subjects.isPending) {
     return (
@@ -457,32 +505,9 @@ export function HistoryPage() {
     <div className="stack health-page">
       <PageHeader
         title="Sức khỏe"
-        actions={
+        tabs={
           measurementsForbidden ? null : (
-            <>
-              <a
-                className="button button--secondary button--md"
-                href={exportCsvUrl(activeSubject.id, from, to)}
-                download
-              >
-                Tải số đo
-              </a>
-              <ButtonLink
-                to={`/app/history/report?${new URLSearchParams({
-                  from: todayInTimeZone(activeSubject.timezone, new Date(from)),
-                  to: todayInTimeZone(activeSubject.timezone, new Date(to)),
-                }).toString()}`}
-              >
-                Phiếu đi khám
-              </ButtonLink>
-            </>
-          )
-        }
-      />
-
-      {measurementsForbidden ? null : (
-        <>
-          <div className="history-toolbar">
+            <div className="history-toolbar">
             <div className="segments" role="group" aria-label="Chọn khoảng thời gian">
               {RANGE_OPTIONS.map((option) => {
                 const allowedByHistory = option.hours <= maxHours;
@@ -510,13 +535,43 @@ export function HistoryPage() {
                 );
               })}
             </div>
-            <Button variant="subtle" size="sm" onClick={refreshWindow}>
-              Cập nhật
-            </Button>
-          </div>
-
-        </>
-      )}
+            <button type="button" className="icon-button" aria-label="Cập nhật" title="Cập nhật" onClick={refreshWindow}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6" />
+              </svg>
+            </button>
+            {series.data?.source === 'synthetic' ? (
+              <StatusPill tone="sand">Dữ liệu mô phỏng</StatusPill>
+            ) : null}
+            </div>
+          )
+        }
+        actions={
+          measurementsForbidden || nothingMeasured ? null : (
+            <>
+              <a
+                className="button button--secondary button--md"
+                href={exportExcelUrl(activeSubject.id, from, to)}
+                download
+              >
+                Tải Excel
+              </a>
+              <ButtonLink
+                to={`/app/history/report?${new URLSearchParams({
+                  // Bác sĩ cần thấy vài ngày: đang xem 24 giờ thì phiếu lấy 7 ngày.
+                  from: todayInTimeZone(
+                    activeSubject.timezone,
+                    new Date(Math.min(new Date(from).getTime(), Date.now() - 6 * 86_400_000)),
+                  ),
+                  to: todayInTimeZone(activeSubject.timezone, new Date(to)),
+                }).toString()}`}
+              >
+                Phiếu đi khám
+              </ButtonLink>
+            </>
+          )
+        }
+      />
 
       {isClamped && !measurementsForbidden ? (
         <p className="history-limit">
@@ -550,18 +605,27 @@ export function HistoryPage() {
           />
         )
       ) : items.length === 0 ? (
-        <>
           <EmptyState
-            title="Chưa có số đo"
+            art="heart"
+            title={lastIsOlder ? `${rangeOption.label} qua chưa có số đo` : 'Chưa có số đo'}
             description={
               unsynced > 0
                 ? `Có ${unsynced} lần đo nhưng vòng đeo chưa chỉnh giờ nên không xếp được theo thời gian.`
-                : 'Vòng đeo chưa gửi gì trong khoảng này.'
+                : lastMeasuredAt
+                  ? `Lần đo gần nhất: ${formatMoment(lastMeasuredAt, activeSubject.timezone)}.`
+                  : 'Vòng đeo chưa gửi gì trong khoảng này.'
             }
-            action={<ButtonLink to="/app/devices">Kiểm tra vòng đeo</ButtonLink>}
+            action={
+              <>
+                {widerRange ? (
+                  <Button onClick={() => selectRange(widerRange.key)}>Xem {widerRange.label}</Button>
+                ) : null}
+                <ButtonLink to="/app/devices" variant={widerRange ? 'secondary' : 'primary'}>
+                  Kiểm tra vòng đeo
+                </ButtonLink>
+              </>
+            }
           />
-          <BoardsLink />
-        </>
       ) : (
         <>
           <HealthTiles subjectId={activeSubject.id} days={rangeOption.days} series={series.data ?? null} />
@@ -587,6 +651,15 @@ export function HistoryPage() {
             <DailyTrendCard subjectId={activeSubject.id} days={rangeOption.days === 30 ? 30 : 7} />
           ) : null}
 
+          {activeSubject.role === 'owner' || activeSubject.permissions.canViewAi ? (
+            <Link
+              to={`/app/assistant?q=${encodeURIComponent(`Nhịp tim ${rangeOption.days > 1 ? `${rangeOption.days} ngày qua` : 'hôm nay'} thế nào?`)}`}
+              state={{ send: true }}
+              className="more-link"
+            >
+              Nhờ trợ lý giải thích số đo này
+            </Link>
+          ) : null}
           <details className="more">
             <summary>
               Từng lần đo <small>{formatNumber(observedCount)} lần</small>
@@ -664,17 +737,12 @@ export function HistoryPage() {
 
           {isCappedByWindow ? (
             <p className="history-limit">
-              Bảng hiện tối đa {MAX_VISIBLE_ROWS} lần đo gần nhất. Bấm “Tải số đo” để lấy đủ{' '}
+              Bảng hiện tối đa {MAX_VISIBLE_ROWS} lần đo gần nhất. Bấm “Tải Excel” để lấy đủ{' '}
               {observedCount} lần đo.
             </p>
           ) : null}
             </div>
           </details>
-          <BoardsLink />
-          <p className="history-limit">
-            {series.data?.source === 'synthetic' ? 'Dữ liệu mô phỏng. ' : ''}Chỉ để theo dõi, không thay
-            thế tư vấn y tế.
-          </p>
         </>
       )}
     </div>

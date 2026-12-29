@@ -5,6 +5,7 @@ import type { DailySummary, MeasurementSeriesResponse } from '@heart-iot/contrac
 import type { SubjectSummary } from '@heart-iot/contracts/subjects';
 import type { DeviceStatus } from '@heart-iot/contracts/telemetry';
 import { Button } from '../../components/Button';
+import { StatusPill } from '../../components/StatusPill';
 import { clampRangeToHistoryDays, formatMoment, formatRelativeTime } from '../../lib/format';
 import { queryKeys } from '../../lib/query';
 import { fetchTodayReminders } from '../care/api';
@@ -14,13 +15,24 @@ import { minutesOfDay } from './time';
 
 type Incident = IncidentList['items'][number];
 
-/** Từ 00:00 của hồ sơ tới bây giờ, kẹp theo quyền xem. Máy chủ đã gộp sẵn cho biểu đồ. */
-function fetchDay(subject: SubjectSummary, signal: AbortSignal): Promise<MeasurementSeriesResponse> {
+/** Từ 00:00 của hồ sơ tới bây giờ (hoặc trọn ngày hôm qua), kẹp theo quyền xem. Máy chủ đã gộp sẵn cho biểu đồ. */
+function fetchDay(
+  subject: SubjectSummary,
+  previous: boolean,
+  signal: AbortSignal,
+): Promise<MeasurementSeriesResponse> {
   const now = Date.now();
   const midnight = now - (minutesOfDay(new Date(now).toISOString(), subject.timezone) * 60_000 + (now % 60_000));
   const sharedFrom =
     subject.role === 'caregiver' && subject.sharedFrom ? new Date(subject.sharedFrom).getTime() : null;
-  const { from, to } = clampRangeToHistoryDays(midnight, now, subject.permissions.historyDays, sharedFrom);
+  const range = clampRangeToHistoryDays(
+    previous ? midnight - 86_400_000 : midnight,
+    now,
+    subject.permissions.historyDays,
+    sharedFrom,
+  );
+  const from = range.from;
+  const to = previous ? new Date(midnight).toISOString() : range.to;
   return fetchMeasurementSeries(subject.id, { from, to, points: 288 }, signal);
 }
 
@@ -39,6 +51,8 @@ function latestHeartRate(devices: DeviceStatus[]): { bpm: number; at: string } |
 export function HeartCard({
   subject,
   today,
+  yesterday,
+  waiting,
   devices,
   devicesPending,
   summary,
@@ -46,6 +60,10 @@ export function HeartCard({
 }: {
   subject: SubjectSummary;
   today: string;
+  /** Hôm nay chưa có số đo mà hôm qua có: vẽ hôm qua. null thì vẽ hôm nay. */
+  yesterday: string | null;
+  /** Còn đang xem hôm qua có số đo không: chưa được nói là chưa đo. */
+  waiting: boolean;
   devices: DeviceStatus[];
   /** Chưa biết trạng thái thiết bị: không được nói là chưa có lần đo. */
   devicesPending: boolean;
@@ -53,8 +71,8 @@ export function HeartCard({
   alerts: Incident[];
 }) {
   const day = useQuery({
-    queryKey: queryKeys.measurements(subject.id, { from: today, to: 'day-timeline' }),
-    queryFn: ({ signal }) => fetchDay(subject, signal),
+    queryKey: queryKeys.measurements(subject.id, { from: yesterday ?? today, to: 'day-timeline' }),
+    queryFn: ({ signal }) => fetchDay(subject, yesterday !== null, signal),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
@@ -70,8 +88,9 @@ export function HeartCard({
     <section className="panel today-heart" aria-labelledby="today-heart-heading">
       <div className="panel__head">
         <h2 id="today-heart-heading" className="panel__title">
-          Nhịp tim
+          {yesterday ? 'Nhịp tim hôm qua' : 'Nhịp tim'}
         </h2>
+        {summary?.source === 'synthetic' ? <StatusPill tone="sand">Dữ liệu mô phỏng</StatusPill> : null}
         <Link className="panel__link" to="/app/overview">
           Xem 7 ngày
         </Link>
@@ -106,7 +125,7 @@ export function HeartCard({
         ) : null}
       </div>
 
-      {day.isPending ? (
+      {day.isPending || waiting ? (
         <p className="panel__note" role="status">
           Đang tải biểu đồ ngày…
         </p>
@@ -120,11 +139,12 @@ export function HeartCard({
       ) : (
         <>
           <DayTimeline
-            date={today}
+            date={yesterday ?? today}
+            past={yesterday !== null}
             timezone={subject.timezone}
             points={day.data.points}
             gaps={day.data.gaps}
-            reminders={reminders.data?.items ?? []}
+            reminders={yesterday ? [] : (reminders.data?.items ?? [])}
             alerts={alerts}
           />
         </>
@@ -133,8 +153,18 @@ export function HeartCard({
   );
 }
 
-export function StepsCard({ summary, failed }: { summary: DailySummary | null; failed: boolean }) {
-  const steps = summary?.steps ?? null;
+export function StepsCard({
+  summary,
+  yesterday,
+  failed,
+}: {
+  summary: DailySummary | null;
+  /** Có giá trị khi hôm nay chưa có số đo nào. */
+  yesterday: DailySummary | null;
+  failed: boolean;
+}) {
+  const showYesterday = yesterday !== null && yesterday.steps.completeness !== 'unavailable';
+  const steps = (showYesterday ? yesterday : summary)?.steps ?? null;
   return (
     <section className="panel today-tile today-steps" aria-labelledby="today-steps-heading">
       <h2 id="today-steps-heading" className="panel__title">
@@ -142,11 +172,11 @@ export function StepsCard({ summary, failed }: { summary: DailySummary | null; f
       </h2>
       {steps && steps.completeness !== 'unavailable' ? (
         <p className="today-tile__value">
-          <strong>{steps.total.toLocaleString('vi-VN')}</strong> bước
+          <strong>{steps.total.toLocaleString('vi-VN')}</strong> bước{showYesterday ? ' hôm qua' : ''}
         </p>
       ) : (
         <p className="today-tile__empty">
-          {failed ? 'Chưa tải được số bước.' : summary ? 'Chưa đủ dữ liệu bước.' : 'Đang tải…'}
+          {failed ? 'Chưa tải được số bước.' : summary ? 'Hôm nay chưa có số bước.' : 'Đang tải…'}
         </p>
       )}
       {steps?.completeness === 'partial' ? (
@@ -201,7 +231,10 @@ export function DeviceCard({ devices }: { devices: DeviceStatus[] }) {
 
 const QUESTIONS = ['Hôm nay đã uống thuốc chưa?', 'Nhịp tim 7 ngày qua thế nào?'];
 
-export function AskCard({ subject }: { subject: SubjectSummary }) {
+/** Chưa có số đo thì hỏi số liệu không ra gì: gợi ý những câu trả lời được ngay. */
+const FIRST_QUESTIONS = ['Cách phòng ngã trong nhà', 'Cách đo huyết áp tại nhà'];
+
+export function AskCard({ subject, hasData = true }: { subject: SubjectSummary; hasData?: boolean }) {
   const owner = subject.role === 'owner';
   const showQuestions =
     (owner || subject.permissions.canViewAi) && subject.permissions.canViewMeasurements !== false;
@@ -212,9 +245,9 @@ export function AskCard({ subject }: { subject: SubjectSummary }) {
         Hỏi trợ lý
       </h2>
       <ul className="today-asks">
-        {showQuestions && QUESTIONS.map((question) => (
+        {showQuestions && (hasData ? QUESTIONS : FIRST_QUESTIONS).map((question) => (
           <li key={question}>
-            <Link to={`/app/assistant?q=${encodeURIComponent(question)}`}>{question}</Link>
+            <Link to={`/app/assistant?q=${encodeURIComponent(question)}`} state={{ send: true }}>{question}</Link>
           </li>
         ))}
         {owner ? (

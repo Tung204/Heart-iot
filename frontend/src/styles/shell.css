@@ -67,12 +67,22 @@
 
 .shell__brand {
   display: flex;
-  flex-direction: column;
-  gap: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
   min-width: 0;
 }
 .shell__brand .brand {
-  padding-inline: var(--space-2);
+  min-width: 0;
+  padding-inline-start: var(--space-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.shell__brand .brand__mark {
+  width: 2rem;
+}
+.shell__toggle {
+  color: var(--text-secondary);
 }
 
 .shell__nav {
@@ -289,9 +299,6 @@
   font-weight: var(--weight-semibold);
   overflow-wrap: anywhere;
 }
-.subject-context__role {
-  color: var(--text-secondary);
-}
 .subject-context__picker {
   position: relative;
   display: flex;
@@ -339,7 +346,10 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
-/* Chỗ này luôn được giữ để menu không nhảy khi đổi trang. */
+/* Trang nói về đúng một người (đã ghi tên trong trang) thì không để lại ô trống. */
+.shell__subject:empty {
+  display: none;
+}
 .shell__subject {
   display: flex;
   align-items: center;
@@ -363,7 +373,7 @@
   min-width: 0;
   line-height: 1.25;
 }
-.shell__topbar :is(.subject-context__label, .subject-context__role) {
+.shell__topbar .subject-context__label {
   font-size: var(--text-xs);
 }
 @media (max-width: 400px) {
@@ -686,11 +696,92 @@
     color: var(--nav-text);
   }
   .shell__main {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     max-width: var(--max-content);
-    padding: var(--space-5) clamp(1.5rem, 2.2vw, 2.5rem) var(--space-6);
+    padding: var(--space-5) clamp(1.5rem, 2.2vw, 2.5rem);
   }
   .shell__body {
     min-height: 100vh;
+  }
+  /* Nội dung luôn cao tới đáy cửa sổ, để khung chính của trang giãn ra thay vì chừa nền trống. */
+  .shell__content,
+  .shell__route {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+  .shell__route > :not(.error-state) {
+    flex: 1 1 auto;
+  }
+
+  /* Menu thu gọn: chỉ còn biểu tượng, tên hiện khi rê chuột và vẫn đọc được bằng trình đọc màn hình. */
+  .shell.shell--rail,
+  html[data-text-size='large'] .shell.shell--rail {
+    grid-template-columns: 4.75rem minmax(0, 1fr);
+  }
+  .shell--rail .shell__sidebar {
+    z-index: var(--z-topbar);
+    overflow: visible;
+  }
+  .shell--rail .shell__brand {
+    flex-direction: column;
+  }
+  .shell--rail .shell__brand .brand {
+    padding: 0;
+  }
+  .shell--rail :is(.brand > span, .shell__nav-label, .shell__account-trigger-text) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .shell--rail .shell__account-chevron {
+    display: none;
+  }
+  .shell--rail .shell__nav-link,
+  .shell--rail .shell__account-trigger {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .shell--rail .shell__nav-badge {
+    position: absolute;
+    top: 0.125rem;
+    inset-inline-end: 0;
+  }
+  .shell--rail .shell__subject {
+    position: relative;
+    justify-content: center;
+    min-height: 3.25rem;
+    padding: 0;
+  }
+  .shell--rail .shell__subject > .subject-context {
+    flex: none;
+  }
+  /* Ô chọn người vẫn phủ lên ảnh đại diện nên bấm vào là đổi được. */
+  .shell--rail .subject-context__who {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+  .shell--rail .subject-context__picker {
+    position: static;
+  }
+  .shell--rail .subject-context__select {
+    inset: 0;
+    height: 100%;
+    transform: none;
+  }
+  .shell--rail .shell__subject:has(select:focus-visible) {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .shell--rail .shell__sidebar .shell__account-menu {
+    inset-inline: 0 auto;
+    width: 18rem;
   }
 }
 

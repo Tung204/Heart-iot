@@ -44,6 +44,7 @@ export function DayTimeline({
   reminders,
   alerts,
   nowMinute,
+  past = false,
 }: {
   /** Ngày địa phương YYYY-MM-DD của trục. */
   date: string;
@@ -55,6 +56,8 @@ export function DayTimeline({
   alerts: IncidentList['items'];
   /** Chỉ dùng cho hình minh họa; mặc định là giờ hiện tại của hồ sơ. */
   nowMinute?: number;
+  /** Ngày đã qua: không có vạch “bây giờ”. */
+  past?: boolean;
 }) {
   const [hover, setHover] = useState<Sample | null>(null);
 
@@ -164,7 +167,7 @@ export function DayTimeline({
             </span>
           )),
         )}
-        <span className="day-line__now" style={{ left: left(now) }} aria-hidden="true" />
+        {past ? null : <span className="day-line__now" style={{ left: left(now) }} aria-hidden="true" />}
         {hover ? (
           <span
             className="day-line__point"

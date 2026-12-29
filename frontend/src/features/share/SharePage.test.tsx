@@ -103,6 +103,8 @@ describe('SharePage — quyền xem số đo tách khỏi quyền nhận cảnh 
     renderApp(SHARE_PATH, shareHandler((body) => bodies.push(body)));
 
     await openInviteForm(user);
+    expect(screen.getByRole('radio', { name: /^Cùng chăm sóc/ })).toBeChecked();
+    await user.click(screen.getByText('Chọn từng quyền'));
     const measureCheckbox = await screen.findByRole(
       'checkbox',
       { name: 'Xem số đo' },
@@ -135,7 +137,7 @@ describe('SharePage — quyền xem số đo tách khỏi quyền nhận cảnh 
       permissions: { canViewMeasurements: false, canViewAi: false },
     });
     expect(
-      await screen.findByText('Đã tạo lời mời', {}, { timeout: 5000 }),
+      await screen.findByRole('heading', { name: /^Gửi lời mời/ }, { timeout: 5000 }),
     ).toBeInTheDocument();
   });
 
@@ -161,7 +163,7 @@ describe('SharePage — quyền xem số đo tách khỏi quyền nhận cảnh 
     renderApp(`/app/subjects/${CAREGIVER_SUBJECT.id}/share`, handler);
 
     expect(
-      await screen.findByRole('heading', { name: 'Quyền của bạn' }, { timeout: 5000 }),
+      await screen.findByRole('heading', { name: /, bạn được$/ }, { timeout: 5000 }),
     ).toBeInTheDocument();
     await waitFor(() => expect(calls.some((call) => call.endsWith('/subjects'))).toBe(true));
     expect(calls.filter((call) => call.includes('/invitations'))).toHaveLength(0);
@@ -187,7 +189,7 @@ describe('SharePage — quyền xem số đo tách khỏi quyền nhận cảnh 
 
     await user.click(screen.getByRole('button', { name: 'Đã gửi, ẩn đi' }));
     expect(document.querySelector('.share-created__url')).toBeNull();
-    expect(screen.queryByText('Đã tạo lời mời')).not.toBeInTheDocument();
+    expect(document.querySelector('.share-created__url')).toBeNull();
   });
 });
 
@@ -332,12 +334,13 @@ describe('SharePage — sửa quyền tại chỗ', () => {
     });
 
     const create = async () => {
+      await openInviteForm(user);
       await user.type(screen.getByLabelText(/Email người được mời/), 'em.lan@example.test');
       await user.click(screen.getByRole('button', { name: 'Tạo lời mời' }));
-      expect(await screen.findByText('Đã tạo lời mời')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: /^Gửi lời mời/ })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Đã gửi, ẩn đi' }));
     };
     const name = 'Hủy lời mời gửi em.lan@example.test';
-    await openInviteForm(user);
     await create();
 
     await user.click(await screen.findByRole('button', { name }));
@@ -354,7 +357,7 @@ describe('SharePage — sửa quyền tại chỗ', () => {
     expect(await screen.findByText('Đã hủy')).toBeInTheDocument();
     expect(calls).toHaveLength(1);
     // Đường dẫn vừa tạo không nằm lại trên màn hình để gửi nhầm.
-    expect(screen.queryByText('Đã tạo lời mời')).not.toBeInTheDocument();
+    expect(document.querySelector('.share-created__url')).toBeNull();
     expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
 
     accepted = true;

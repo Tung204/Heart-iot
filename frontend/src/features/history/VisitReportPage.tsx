@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { formatHoursAsDays } from '@heart-iot/contracts/reports';
+import { formatHoursAsDays, VISIT_REPORT_DEFAULT_DAYS } from '@heart-iot/contracts/reports';
+import { BackLink } from '../../components/BackLink';
 import { Button, ButtonLink } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { PageHeader } from '../../components/PageHeader';
 import { PageLoader } from '../../components/PageLoader';
-import { formatDateTime, formatDayKey, timeZoneLabel } from '../../lib/format';
+import { formatDateTime, formatDayKey, timeZoneLabel, todayInTimeZone } from '../../lib/format';
 import { getApiErrorMessage, isApiError } from '../../lib/api';
 import { queryKeys } from '../../lib/query';
 import { useActiveSubject } from '../subjects/selection';
@@ -36,6 +37,12 @@ const ISO_DAY_IN_TEXT = /\b(\d{4}-\d{2}-\d{2})\b/g;
 function formatDaysInText(text: string): string {
   return text.replace(ISO_DAY_IN_TEXT, (day) => formatDayKey(day));
 }
+
+const shiftDay = (day: string, days: number): string => {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
 
 /**
  * `/app/history/report` — phiếu theo dõi sức khỏe 1 trang A4 (FR-16 + FR-22).
@@ -71,9 +78,7 @@ export function VisitReportPage() {
   });
 
   const backLink = (
-    <Link to="/app/overview" className="back-link report-back">
-      ← Sức khỏe
-    </Link>
+    <BackLink to="/app/overview" label="Sức khỏe" />
   );
 
   if (subjects.isPending) {
@@ -122,7 +127,7 @@ export function VisitReportPage() {
           action={
             <>
               <RequestAccessLink />
-              <ButtonLink to="/app/overview">← Sức khỏe</ButtonLink>
+              <ButtonLink to="/app/overview">Về Sức khỏe</ButtonLink>
             </>
           }
         />
@@ -157,7 +162,7 @@ export function VisitReportPage() {
             report.error,
             'Kiểm tra kết nối với máy chủ và thử lại.',
           )}
-          action={<ButtonLink to="/app/overview">← Sức khỏe</ButtonLink>}
+          action={<ButtonLink to="/app/overview">Về Sức khỏe</ButtonLink>}
         />
       </div>
     );
@@ -168,6 +173,9 @@ export function VisitReportPage() {
 
   const hr = data.summary.heartRate;
   const steps = data.summary.steps;
+  const today = todayInTimeZone(data.subject.timezone);
+  /** Chưa có gì để đưa bác sĩ: không in một tờ toàn ô trống. */
+  const empty = data.summary.measurementCount === 0 && (data.incidents?.items.length ?? 0) === 0;
   const latestIncident = data.incidents?.items
     .map((item) => item.detectedAt)
     .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0];
@@ -177,9 +185,30 @@ export function VisitReportPage() {
       <PageHeader
         title="Phiếu đi khám"
         breadcrumb={backLink}
+        tabs={
+      <nav className="segments report-range" aria-label="Khoảng ngày của phiếu">
+        {[7, 30].map((days) => {
+          const range = { from: shiftDay(today, 1 - days), to: today };
+          // So với khoảng đã xin, vì kỳ trong phiếu bị rút ngắn khi hồ sơ mới được chia sẻ.
+          const active =
+            (from ?? shiftDay(today, 1 - VISIT_REPORT_DEFAULT_DAYS)) === range.from && (to ?? today) === range.to;
+          return (
+            <Link
+              key={days}
+              to={`?${new URLSearchParams(range).toString()}`}
+              replace
+              className={`segments__item${active ? ' is-active' : ''}`}
+              aria-current={active ? 'true' : undefined}
+            >
+              {days} ngày
+            </Link>
+          );
+        })}
+      </nav>
+        }
         actions={
           <div className="report-actions">
-            <Button onClick={() => window.print()}>In / Lưu PDF</Button>
+            {empty ? null : <Button onClick={() => window.print()}>In / Lưu PDF</Button>}
           </div>
         }
       />
@@ -213,6 +242,16 @@ export function VisitReportPage() {
           </p>
         ) : null}
 
+        {empty ? (
+          <EmptyState
+            headingLevel={3}
+            art="heart"
+            title="Chưa có số đo"
+            description="Phiếu cần ít nhất một ngày có số đo."
+            action={<ButtonLink to="/app/devices">Kiểm tra vòng đeo</ButtonLink>}
+          />
+        ) : (
+          <>
         <section className="report-section" aria-labelledby="report-summary-heading">
           <h2 id="report-summary-heading" className="report-section__title">
             Tổng hợp trong kỳ
@@ -233,7 +272,7 @@ export function VisitReportPage() {
             </div>
             <div className="report-metric">
               <dt>Nhịp tim trung bình</dt>
-              <dd>{hr ? `${Math.round(hr.avg)} nhịp/phút` : 'Chưa có dữ liệu'}</dd>
+              <dd>{hr ? `${Math.round(hr.avg)} nhịp/phút` : '—'}</dd>
               <p className="report-metric__note">
                 {hr
                   ? `Thấp nhất ${hr.min} · cao nhất ${hr.max} nhịp/phút`
@@ -242,7 +281,7 @@ export function VisitReportPage() {
             </div>
             <div className="report-metric">
               <dt>Tổng bước chân</dt>
-              <dd>{steps ? NUMBER_FORMAT.format(steps.total) : 'Chưa có dữ liệu'}</dd>
+              <dd>{steps ? NUMBER_FORMAT.format(steps.total) : '—'}</dd>
               <p className="report-metric__note">
                 {steps
                   ? `Trung bình ${NUMBER_FORMAT.format(Math.round(steps.avgPerDay))} bước/ngày, tính trên ${steps.daysObserved} ngày có đo`
@@ -328,6 +367,8 @@ export function VisitReportPage() {
             </ol>
           )}
         </section>
+          </>
+        )}
 
         <footer className="report-sheet__foot">
           <p>{data.disclaimer}</p>

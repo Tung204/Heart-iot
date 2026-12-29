@@ -45,10 +45,10 @@ export async function fetchMeasurements(
 }
 
 /**
- * URL tải CSV — dùng thẻ <a> cùng nguồn nên cookie phiên được gửi theo.
+ * URL tải Excel — dùng thẻ <a> cùng nguồn nên cookie phiên được gửi theo.
  * Server kiểm quyền history như endpoint JSON.
  */
-export function exportCsvUrl(subjectId: string, from: string, to: string): string {
+export function exportExcelUrl(subjectId: string, from: string, to: string): string {
   const search = new URLSearchParams({ from, to });
-  return `${API_BASE}/subjects/${subjectId}/export.csv?${search.toString()}`;
+  return `${API_BASE}/subjects/${subjectId}/export.xlsx?${search.toString()}`;
 }

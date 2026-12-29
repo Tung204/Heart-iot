@@ -11,38 +11,26 @@ interface AuthLayoutProps {
   footer?: ReactNode;
 }
 
-/**
- * Khung đăng nhập/đăng ký: cột form gọn canh trên (tối đa 32rem) + dải phụ
- * xanh nhạt trên desktop (một câu về quyền và cảnh báo). Mobile bỏ dải phụ.
- * Dòng nguồn/giới hạn chỉ xuất hiện một lần ở cuối cột form.
- */
+/** Khung đăng nhập, đăng ký, quên mật khẩu: logo và form trong một khối giữa trang. */
 export function AuthLayout({ title, intro, children, footer }: AuthLayoutProps) {
   return (
     <div className="auth-page">
       <SkipLink />
-      <header className="auth-topbar">
-        <div className="auth-topbar__inner">
+      <div className="auth-column">
+        <header className="auth-topbar">
           <Brand to="/" />
-        </div>
-      </header>
-      <main id="main" tabIndex={-1} className="auth-body">
-        <div className="auth-columns">
-          <section className="auth-panel" aria-labelledby="auth-title">
+        </header>
+        <main id="main" tabIndex={-1}>
+          <section aria-labelledby="auth-title">
             <h1 id="auth-title" className="auth-panel__title">
               {title}
             </h1>
             {intro ? <p className="auth-panel__intro">{intro}</p> : null}
             {children}
             {footer}
-            <p className="auth-footnote">Dữ liệu mô phỏng · không thay thế cấp cứu.</p>
           </section>
-          <aside className="auth-aside" aria-label="Quyền truy cập dữ liệu">
-            <p className="auth-aside__text">
-              Chỉ người được mời mới xem được số đo và nhận cảnh báo.
-            </p>
-          </aside>
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

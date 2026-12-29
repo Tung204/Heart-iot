@@ -107,7 +107,7 @@ function todayHandler(options: {
   alerts?: () => Response;
   contacts?: () => Response;
   measurements?: (url: string) => Response;
-  summary?: () => Response;
+  summary?: (url: string) => Response;
   calls?: Calls;
 } = {}): FetchHandler {
   const { calls } = options;
@@ -125,7 +125,7 @@ function todayHandler(options: {
     if (u.includes('/emergency-contacts')) return (options.contacts ?? (() => mockResponse({ items: [] })))();
     if (u.includes('/measurements') || u.includes('/daily-summary')) calls?.measurements.push(u);
     if (u.includes('/measurements')) return (options.measurements ?? (() => mockResponse(MEASUREMENTS)))(u);
-    if (u.includes('/daily-summary')) return (options.summary ?? (() => mockResponse(SUMMARY)))();
+    if (u.includes('/daily-summary')) return (options.summary ?? (() => mockResponse(SUMMARY)))(u);
     if (u.includes('/assistant/')) calls?.assistant.push(u);
     return mockResponse(errorEnvelope('Không tìm thấy.', 'NOT_FOUND'), 404);
   };
@@ -447,7 +447,7 @@ describe('Hôm nay (/app) — số đo trong ngày', () => {
     expect(heart.getByRole('link', { name: 'Xem 7 ngày' })).toHaveAttribute('href', '/app/overview');
     expect(await within(screen.getByRole('region', { name: 'Vận động' })).findByText('1.234')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Vòng đeo' })).getByText(/Pin 85%/)).toBeInTheDocument();
-    expect(screen.getAllByText('Dữ liệu mô phỏng · không thay thế cấp cứu.')).toHaveLength(1);
+    expect(screen.getAllByText('Dữ liệu mô phỏng')).toHaveLength(1);
     expect(calls.assistant).toHaveLength(0);
   });
 
@@ -489,8 +489,53 @@ describe('Hôm nay (/app) — số đo trong ngày', () => {
       }),
     );
 
-    expect(await screen.findByText('Chưa đủ dữ liệu bước.')).toBeInTheDocument();
+    expect(await screen.findByText('Hôm nay chưa có số bước.')).toBeInTheDocument();
     expect(screen.queryByText('Thấp nhất')).not.toBeInTheDocument();
+  });
+
+  it('chưa từng có số đo → các bước bắt đầu thay cho biểu đồ trống, bước xong được đánh dấu', async () => {
+    const nothing = { ...SUMMARY, heartRate: null, steps: { total: 0, completeness: 'unavailable', notes: [] } };
+    const base = todayHandler({
+      status: () => mockResponse({ ...SUBJECT_STATUS, devices: [] }),
+      summary: () => mockResponse(nothing),
+      contacts: () => mockResponse({ items: [CONTACT] }),
+    });
+    renderPage(<TodayPage />, (url, init) =>
+      String(url).endsWith('/reminders') || String(url).endsWith('/care-links') ? mockResponse({ items: [] }) : base(url, init));
+
+    const start = within(await screen.findByRole('region', { name: 'Bắt đầu với Bà Năm' }));
+    expect(await start.findByText('1/4 xong')).toBeInTheDocument();
+    expect(start.getByRole('link', { name: /Kết nối vòng đeo/ })).toHaveAttribute('href', '/app/devices');
+    expect(start.getByRole('link', { name: /Đặt lịch nhắc/ })).toHaveAttribute('href', '/app/care');
+    expect(screen.queryByRole('region', { name: 'Nhịp tim' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Vận động' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Cách phòng ngã trong nhà' })).toBeInTheDocument();
+  });
+
+  it('sáng sớm chưa có số đo → xem hôm qua và ghi rõ là hôm qua', async () => {
+    const seriesUrls: string[] = [];
+    renderPage(
+      <TodayPage />,
+      todayHandler({
+        summary: (url) =>
+          url.includes(TODAY)
+            ? mockResponse({ ...SUMMARY, heartRate: null, steps: { total: 0, completeness: 'unavailable', notes: [] } })
+            : mockResponse(SUMMARY),
+        measurements: (url) => {
+          seriesUrls.push(url);
+          return mockResponse({ ...MEASUREMENTS, points: [] });
+        },
+      }),
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Nhịp tim hôm qua' })).toBeInTheDocument();
+    expect(await screen.findByText(/bước hôm qua/)).toHaveTextContent('1.234 bước hôm qua');
+    expect(screen.getByText('Thấp nhất')).toBeInTheDocument();
+    // Trọn ngày hôm qua theo giờ hồ sơ: kết thúc đúng 00:00 hôm nay.
+    await waitFor(() => {
+      const to = new URL(seriesUrls.at(-1)!, 'http://x').searchParams.get('to');
+      expect(to).toBe(new Date(`${TODAY}T00:00:00+07:00`).toISOString());
+    });
   });
 });
 

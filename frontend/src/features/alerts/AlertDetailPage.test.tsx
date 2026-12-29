@@ -502,17 +502,35 @@ describe('AlertDetailPage — ngữ cảnh ghim theo detail.subjectId', () => {
 
   it('nút quay lại trỏ danh sách cảnh báo, và về đúng hộp thông báo khi mở từ inbox', async () => {
     const first = renderDetail(detailHandler());
-    expect(await screen.findByRole('link', { name: /← Cảnh báo/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Về Cảnh báo' })).toHaveAttribute(
       'href',
       '/app/alerts',
     );
     first.unmount();
 
     renderDetail(detailHandler(), SUBJECT, { alertsView: 'notifications' });
-    expect(await screen.findByRole('link', { name: /← Cảnh báo/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Về Cảnh báo' })).toHaveAttribute(
       'href',
       '/app/alerts?view=notifications',
     );
+  });
+
+  it.each([
+    ['fall', 'open', true],
+    ['sos', 'open', false],
+    ['fall', 'resolved', false],
+  ] as const)('%s %s: hướng dẫn khi bị ngã hiện = %s', async (type, state, shown) => {
+    renderDetail(() => mockResponse({ ...DETAIL, type, state }));
+    await screen.findByRole('heading', { level: 1 });
+    const guide = screen.queryByRole('region', { name: 'Nếu đúng là bị ngã' });
+    if (!shown) {
+      expect(guide).not.toBeInTheDocument();
+      return;
+    }
+    expect(within(guide!).getByRole('link', { name: 'Gọi 115' })).toHaveAttribute('href', 'tel:115');
+    // Gọi người thân và nhận hỗ trợ vẫn đứng trước phần hướng dẫn.
+    const support = screen.getByRole('button', { name: 'Tôi đang hỗ trợ' });
+    expect(support.compareDocumentPosition(guide!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('timeline không bịa giờ: sự kiện thiếu measuredAt chỉ hiện giờ nhận', async () => {

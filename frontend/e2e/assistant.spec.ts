@@ -128,6 +128,7 @@ async function mockApi(page: Page) {
     if (path === '/api/v1/me') return route.fulfill({ json: { user: USER } });
     if (path === '/api/v1/subjects') return route.fulfill({ json: { items: [SUBJECT] } });
     if (path.endsWith('/assistant/summary')) return route.fulfill({ json: SUMMARY });
+    if (path.endsWith('/assistant/conversations')) return route.fulfill({ json: { items: [] } });
     if (path.endsWith('/assistant/ask')) {
       answerCount += 1;
       return route.fulfill({
@@ -223,36 +224,131 @@ test('/app là Hôm nay: cảnh báo đứng đầu, nhịp tim và trục 24 gi
   ).toBe(true);
 });
 
-test('Hôm nay → câu hỏi gợi ý mở Trợ lý với ô đã điền, chưa tự gửi', async ({ page }) => {
+test('Hôm nay → chạm câu hỏi gợi ý thì Trợ lý trả lời luôn; mở bằng đường dẫn thì chỉ điền sẵn', async ({ page }) => {
   await mockApi(page);
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/assistant/ask')) asked.push(request.postData() ?? '');
+  });
   await page.goto('/app');
 
   await page.getByRole('link', { name: 'Nhịp tim 7 ngày qua thế nào?' }).click();
-  await expect(page).toHaveURL(/\/app\/assistant\?q=/);
-  await expect(page.getByLabel(/^Câu hỏi/)).toHaveValue('Nhịp tim 7 ngày qua thế nào?');
-  await expect(page.getByRole('log')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Gửi câu hỏi' }).click();
+  // Câu hỏi rời khỏi địa chỉ, chỉ còn mã cuộc trò chuyện để tải lại trang vẫn đúng chỗ.
+  await expect(page).toHaveURL(/\/app\/assistant\?c=[0-9a-f-]{36}$/);
   await expect(page.getByText('Câu trả lời số 1.')).toBeVisible();
+  // Địa chỉ đổi sang ?c= không được làm khung dựng lại rồi gửi thêm lần nữa.
+  await expect(page.getByRole('button', { name: '+ Cuộc trò chuyện mới' })).toBeVisible();
+  expect(asked).toHaveLength(1);
+
+  await page.goto(`/app/assistant?q=${encodeURIComponent('Nhịp tim tuần này thế nào?')}`);
+  await expect(page.getByLabel('Nói với trợ lý')).toHaveValue('Nhịp tim tuần này thế nào?');
+  await expect(page.getByRole('log')).toHaveCount(0);
+
+  // Ô nhập luôn nằm trong màn, không phải cuộn tìm.
+  await expect(page.getByLabel('Nói với trợ lý')).toBeInViewport({ ratio: 1 });
 });
 
 test('hỏi hai câu → hai câu trả lời nối tiếp, câu đầu vẫn còn', async ({ page }) => {
   await mockApi(page);
   await page.goto('/app/assistant');
-  await page.getByRole('button', { name: 'Hỏi dữ liệu' }).click();
 
-  const composer = page.getByLabel(/^Câu hỏi/);
+  const composer = page.getByLabel('Nói với trợ lý');
   await composer.fill('Nhịp tim tuần này thế nào?');
-  await page.getByRole('button', { name: 'Gửi câu hỏi' }).click();
+  await page.getByRole('button', { name: 'Gửi' }).click();
   await expect(page.getByText('Câu trả lời số 1.')).toBeVisible();
 
   await composer.fill('Pin thiết bị còn bao nhiêu?');
-  await page.getByRole('button', { name: 'Gửi câu hỏi' }).click();
+  await page.getByRole('button', { name: 'Gửi' }).click();
   await expect(page.getByText('Câu trả lời số 2.')).toBeVisible();
 
   const thread = page.getByRole('log', { name: 'Hội thoại' });
   await expect(thread.getByText('Câu trả lời số 1.')).toBeVisible();
   await expect(thread.getByText('Nhịp tim tuần này thế nào?')).toBeVisible();
   await expect(thread.getByText('Pin thiết bị còn bao nhiêu?')).toBeVisible();
+});
+
+test('lịch sử: mở cuộc cũ thấy lại tin nhắn, trên điện thoại mở bằng nút Lịch sử', async ({ page }) => {
+  await mockApi(page);
+  const id = 'c1c1c1c1-1111-4111-8111-111111111111';
+  const summary = { id, title: 'Hôm qua thế nào?', updatedAt: '2026-12-20T02:00:00.000Z' };
+  await page.route('**/assistant/conversations', (route) => route.fulfill({ json: { items: [summary] } }));
+  await page.route(`**/assistant/conversations/${id}`, (route) =>
+    route.fulfill({
+      json: {
+        ...summary,
+        messages: [
+          {
+            kind: 'answer',
+            id: 'e1e1e1e1-1111-4111-8111-111111111111',
+            question: 'Hôm qua thế nào?',
+            createdAt: '2026-12-20T02:00:00.000Z',
+            answer: {
+              answer: 'Hôm qua đi được 5.000 bước.',
+              status: 'ready',
+              provider: 'template',
+              model: null,
+              disclaimer: 'Thông tin tổng hợp từ dữ liệu thiết bị, không phải chẩn đoán y khoa.',
+              sources: [],
+            },
+          },
+        ],
+      },
+    }),
+  );
+
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.goto('/app/assistant');
+  await expect(page.getByRole('button', { name: 'Lịch sử', exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Hôm qua thế nào?', exact: true }).click();
+  await expect(page.getByText('Hôm qua đi được 5.000 bước.')).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/app/assistant');
+  await page.getByRole('button', { name: 'Lịch sử', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Lịch sử trò chuyện' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Hôm qua thế nào?', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Hôm qua đi được 5.000 bước.')).toBeVisible();
+});
+
+test('có thanh cảnh báo của người khác: ô nhập vẫn nằm trọn trong màn', async ({ page }) => {
+  await mockApi(page);
+  const other = { ...SUBJECT, id: '9f2d3a4b-5c6d-4e7f-8a9b-0c1d2e3f4a5b', displayName: 'Ông Tư' };
+  await page.route('**/api/v1/subjects', (route) => route.fulfill({ json: { items: [SUBJECT, other] } }));
+  for (const size of [
+    { width: 1400, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto('/app/assistant');
+    await expect(page.locator('.shell__banner--danger')).toContainText('Ông Tư');
+    await expect(page.getByLabel('Nói với trợ lý')).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const bottom = document.querySelector('.composer')!.getBoundingClientRect().bottom;
+          const nav = document.querySelector('.shell__bottomnav')!.getBoundingClientRect();
+          const limit = nav.height > 0 ? nav.top : window.innerHeight;
+          return bottom <= limit;
+        }),
+      )
+      .toBe(true);
+  }
+});
+
+test('menu trái thu gọn: nội dung rộng ra, tải lại vẫn gọn, mục vẫn bấm được', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await mockApi(page);
+  await page.goto('/app/assistant');
+  const main = page.getByRole('main');
+  const before = (await main.boundingBox())!.width;
+  await page.getByRole('button', { name: 'Thu gọn menu' }).click();
+  await expect.poll(async () => (await main.boundingBox())!.width).toBeGreaterThan(before + 100);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Mở rộng menu' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Điều hướng ứng dụng' }).first().getByRole('link', { name: 'Hôm nay' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Hôm nay' })).toBeVisible();
 });
 
 test('từ /app/overview quay về Hôm nay bằng nav đầu tiên', async ({ page }) => {
@@ -268,4 +364,33 @@ test('từ /app/overview quay về Hôm nay bằng nav đầu tiên', async ({ p
 
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Hôm nay' })).toBeVisible();
+});
+
+test('điện thoại: hướng dẫn dài vẫn đọc từ đầu, câu và nút Gọi 115 nằm trong màn', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page);
+  await page.route('**/assistant/ask', (route) =>
+    route.fulfill({
+      json: {
+        answer: 'Người thân vừa bị ngã',
+        status: 'ready',
+        provider: 'template',
+        model: null,
+        disclaimer: 'Thông tin tổng hợp từ dữ liệu thiết bị, không phải chẩn đoán y khoa.',
+        sources: [],
+        guide: {
+          id: 'sau-nga',
+          title: 'Người thân vừa bị ngã',
+          urgent: 'Gọi 115 nếu không đứng dậy được.',
+          steps: Array.from({ length: 8 }, (_, i) => `Bước ${i + 1}: một câu hướng dẫn đủ dài để chiếm hai dòng trên điện thoại.`),
+          avoid: ['Đừng tự nhấc người bị ngã lên.'],
+          sources: [{ publisher: 'NHS', title: 'Falls', url: 'https://www.nhs.uk/conditions/falls/', reviewed: '2025-03-06' }],
+        },
+      },
+    }),
+  );
+  await page.goto('/app/assistant');
+  await page.getByRole('button', { name: 'Cách phòng ngã trong nhà' }).click();
+  await expect(page.getByText('Gọi 115 nếu không đứng dậy được.')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('link', { name: 'Gọi 115' })).toBeInViewport({ ratio: 1 });
 });

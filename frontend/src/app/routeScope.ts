@@ -69,10 +69,6 @@ export function resolveRouteScope(pathname: string, search = ''): RouteScope {
     return { section: 'people', context: 'pinned', inbox: false };
   }
 
-  if (pathname === '/app/tasks') {
-    return { section: 'people', context: 'collection', inbox: false };
-  }
-
   if (pathname.startsWith('/app/studio/')) {
     return { section: 'health', context: 'pinned', inbox: false };
   }

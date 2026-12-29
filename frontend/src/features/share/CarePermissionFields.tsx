@@ -1,4 +1,5 @@
-import type { ResolvedCarePermissions } from '@heart-iot/contracts';
+import { useState } from 'react';
+import { DEFAULT_CARE_PERMISSIONS, type ResolvedCarePermissions } from '@heart-iot/contracts';
 
 interface CarePermissionFieldsProps {
   /** Tiền tố id: form mời và form sửa quyền có thể cùng mở. */
@@ -12,8 +13,29 @@ interface CarePermissionFieldsProps {
   historyDaysError?: string;
 }
 
+/** Ba vai trò thường gặp; quyền lẻ nằm trong “Chọn từng quyền”. */
+const ROLES: Array<{ name: string; does: string; permissions: ResolvedCarePermissions }> = [
+  {
+    name: 'Cùng chăm sóc',
+    does: 'Xem số đo 30 ngày, nhận cảnh báo và báo cả nhà là mình đang lo.',
+    permissions: DEFAULT_CARE_PERMISSIONS,
+  },
+  {
+    name: 'Chăm sóc chính',
+    does: 'Như trên, thêm đóng cảnh báo và hỏi trợ lý.',
+    permissions: { ...DEFAULT_CARE_PERMISSIONS, canResolve: true, canViewAi: true },
+  },
+  {
+    name: 'Chỉ khi khẩn cấp',
+    does: 'Không xem số đo, chỉ nhận cảnh báo ngã và SOS.',
+    permissions: { ...DEFAULT_CARE_PERMISSIONS, canViewMeasurements: false, canViewAi: false },
+  },
+];
+const same = (a: ResolvedCarePermissions, b: ResolvedCarePermissions) =>
+  (Object.keys(b) as Array<keyof ResolvedCarePermissions>).every((key) => a[key] === b[key]);
+
 /**
- * Bộ ô chọn quyền dùng chung cho lời mời và sửa quyền.
+ * Bộ ô chọn quyền dùng chung cho lời mời và sửa quyền: chọn vai trò trước, quyền lẻ gập lại.
  * Tắt quyền gốc thì tắt luôn quyền phụ thuộc: trợ lý đọc từ số đo, còn xác nhận và
  * đóng cảnh báo cần nhận cảnh báo trước.
  */
@@ -30,11 +52,32 @@ export function CarePermissionFields({
   const set = (patch: Partial<ResolvedCarePermissions>) => onChange({ ...value, ...patch });
   const historyHintId = `${idPrefix}-history-days-hint`;
   const historyErrorId = `${idPrefix}-history-days-error`;
+  const role = ROLES.find((item) => same(value, item.permissions));
+  // Quyền đang có không khớp vai trò nào thì mở sẵn để thấy đang cấp những gì.
+  const [detailsOpen, setDetailsOpen] = useState(role === undefined);
 
   return (
-    <fieldset className="share-perms">
+    <fieldset className="share-roles">
       <legend className="field__label">{legend}</legend>
-
+      {ROLES.map((item) => (
+        <label key={item.name} className="share-role">
+          <input
+            type="radio"
+            name={`${idPrefix}-role`}
+            checked={role === item}
+            onChange={() => onChange(item.permissions)}
+          />
+          <strong>{item.name}</strong>
+          <span>{item.does}</span>
+        </label>
+      ))}
+      <details
+        className="share-custom"
+        open={detailsOpen || Boolean(historyDaysError)}
+        onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+      >
+        <summary>Chọn từng quyền</summary>
+        <div className="share-perms">
       <div className="share-perms__group">
         <h4 className="share-perms__title">Số đo</h4>
         <label className="share-check">
@@ -138,6 +181,8 @@ export function CarePermissionFields({
             : 'Tắt thì không được báo khi có ngã hoặc SOS.'}
         </p>
       </div>
+        </div>
+      </details>
     </fieldset>
   );
 }

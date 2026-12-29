@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import type {
   CreateReminderInput,
   ReminderOccurrence,
@@ -9,6 +9,7 @@ import type {
 } from '@heart-iot/contracts/reminders';
 import { Alert } from '../../components/Alert';
 import { Button, ButtonLink } from '../../components/Button';
+import { Dialog } from '../../components/Dialog';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { PageHeader } from '../../components/PageHeader';
@@ -28,13 +29,11 @@ import {
   fetchTodayReminders,
   updateReminder,
 } from './api';
-import {
-  formatReminderTimes,
-  formatWeekdays,
-} from './labels';
+import { formatWeekdays } from './labels';
 import {
   ReminderForm,
   type ReminderFormErrors,
+  type ReminderPreset,
 } from './ReminderForm';
 import { CareAdherenceSection } from './CareAdherenceSection';
 import { CareRulesSection } from './CareRulesSection';
@@ -44,8 +43,6 @@ import { formatMinutes, occurrenceTiming } from './timing';
 import { useReminderCompletion } from './useReminderCompletion';
 import '../../styles/people.css';
 import './care.css';
-
-const CARE_DISCLAIMER = 'Lịch do gia đình tự đặt, không thay tư vấn y tế.';
 
 /** 403 là trạng thái quyền, không phải lỗi kỹ thuật. */
 function isForbiddenError(error: unknown): boolean {
@@ -131,13 +128,47 @@ function TodayOccurrences({
   );
 }
 
+/** Bốn việc hay nhắc nhất. Chỉ điền sẵn tên và giờ, không gợi ý thuốc hay liều. */
+const PRESETS: ReadonlyArray<ReminderPreset & { icon: string }> = [
+  { icon: 'pill', kind: 'medication', title: 'Uống thuốc', times: ['08:00'] },
+  { icon: 'heart', kind: 'measurement', title: 'Đo huyết áp', times: ['07:00'] },
+  { icon: 'steps', kind: 'activity', title: 'Đi bộ', times: ['17:00'] },
+  { icon: 'water', kind: 'other', title: 'Uống nước', times: ['09:00', '14:00'] },
+];
+
+/** Chưa có lịch nào: chọn một việc quen thuộc là xong phần lớn, thay cho khung trống. */
+function FirstReminder({ onPick }: { onPick: (preset: ReminderPreset) => void }) {
+  return (
+    <section className="panel care-start" aria-labelledby="care-start-heading">
+      <h2 id="care-start-heading" className="care-start__title">
+        Bạn muốn nhắc việc gì?
+      </h2>
+      <ul className="care-start__list">
+        {PRESETS.map(({ icon, ...item }) => (
+          <li key={item.title}>
+            <button type="button" className={`care-start__item care-start__item--${icon}`} onClick={() => onPick(item)}>
+              <strong>{item.title}</strong>
+              <span>{item.times.join(', ')}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Link to="/app/assistant" className="care-ai">
+        <strong>Nói hoặc chụp đơn thuốc</strong>
+        <span>Trợ lý điền lịch giúp bạn</span>
+      </Link>
+    </section>
+  );
+}
+
 /**
  * `/app/care` — Lịch nhắc (FR-15 phần web).
  *
  * - Mục riêng trên thanh điều hướng; thẻ "Nhắc hôm nay" trên Hôm nay là lối tắt.
  * - Chủ hồ sơ tạo/sửa/xóa; người có `canViewMeasurements` xem và đánh dấu.
  *   Thiếu quyền là trạng thái nghiệp vụ: không gọi API bị cấm.
- * - "Hôm nay" và danh sách lịch tách hai vùng; câu giới hạn chỉ hiện một lần.
+ * - Một trang, không chia tab: việc hôm nay và lịch đã đặt bên trái, kết quả và nhắc tự động bên phải.
+ * - Tạo và sửa trong hộp thoại nên danh sách phía sau vẫn còn nguyên. Mỗi màn chỉ một nút tạo.
  * - Nội dung tự do, không gợi ý liều/lịch y khoa.
  */
 export function CarePage() {
@@ -151,8 +182,7 @@ export function CarePage() {
     activeSubject !== null &&
     (isOwner || activeSubject.permissions.canViewMeasurements !== false);
 
-  const [params] = useSearchParams();
-  const autoView = isOwner && params.get('view') === 'auto';
+  const [preset, setPreset] = useState<ReminderPreset | undefined>(undefined);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<ReminderSummary | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -223,7 +253,8 @@ export function CarePage() {
     },
   });
 
-  const openCreate = () => {
+  const openCreate = (from?: ReminderPreset) => {
+    setPreset(from);
     setEditing(null);
     setCreateOpen(true);
     setDeletingId(null);
@@ -297,12 +328,15 @@ export function CarePage() {
             <RequestAccessLink />
           }
         />
-        <p className="care-disclaimer">{CARE_DISCLAIMER}</p>
       </div>
     );
   }
 
-  const reminderItems = reminders.data?.items ?? [];
+  const formOpen = createOpen || editing !== null;
+  const reminderItems = [...(reminders.data?.items ?? [])].sort((a, b) =>
+    (a.times[0] ?? '').localeCompare(b.times[0] ?? ''),
+  );
+  const nothingYet = reminders.isSuccess && reminderItems.length === 0;
   const todayItems = today.data?.items ?? [];
   const todayForbidden = today.isError && isForbiddenError(today.error);
   const remindersForbidden = reminders.isError && isForbiddenError(reminders.error);
@@ -311,53 +345,28 @@ export function CarePage() {
     <div className="stack care-page">
       <PageHeader
         title="Lịch nhắc"
-        actions={
-          isOwner && !autoView ? (
-            <Button
-              variant={createOpen ? 'secondary' : 'primary'}
-              onClick={createOpen ? closeForm : openCreate}
-              aria-expanded={createOpen}
-              aria-controls="care-form-panel"
-            >
-              {createOpen ? 'Đóng' : 'Tạo lịch nhắc'}
-            </Button>
-          ) : null
-        }
+        actions={isOwner ? <Button onClick={() => openCreate()}>Tạo lịch nhắc</Button> : null}
       />
 
-      {isOwner ? (
-        <nav className="segments section-tabs" aria-label="Loại lịch nhắc">
-          <Link
-            to="/app/care"
-            className={`segments__item${autoView ? '' : ' is-active'}`}
-            aria-current={autoView ? undefined : 'page'}
-          >
-            Việc cần làm
-          </Link>
-          <Link
-            to="/app/care?view=auto"
-            className={`segments__item${autoView ? ' is-active' : ''}`}
-            aria-current={autoView ? 'page' : undefined}
-          >
-            Tự động
-          </Link>
-        </nav>
-      ) : null}
-
-      {!autoView && (createOpen || editing) ? (
-        <section
+      {formOpen ? (
+        <Dialog
           id="care-form-panel"
-          className="care-surface"
-          aria-labelledby="care-form-heading"
+          size="lg"
+          title={editing ? `Sửa lịch nhắc “${editing.title}”` : 'Tạo lịch nhắc'}
+          onClose={closeForm}
         >
-          <h2 id="care-form-heading" className="care-surface__title">
-            {editing ? `Sửa lịch nhắc “${editing.title}”` : 'Tạo lịch nhắc'}
-          </h2>
+          {editing ? null : (
+            <Link to="/app/assistant" className="care-ai">
+              <strong>Nói hoặc chụp đơn thuốc</strong>
+              <span>Trợ lý điền lịch giúp bạn</span>
+            </Link>
+          )}
           <ReminderForm
             key={editing?.id ?? 'create'}
             mode={editing ? 'edit' : 'create'}
             subjectTimezone={activeSubject.timezone}
             initial={editing ?? undefined}
+            preset={preset}
             pending={formMutation.isPending}
             serverErrors={formServerErrors}
             onSubmit={(input) => {
@@ -370,20 +379,18 @@ export function CarePage() {
             onCancel={closeForm}
             onEdit={() => formMutation.reset()}
           />
-        </section>
+        </Dialog>
       ) : null}
 
-      {autoView ? (
-        <CareRulesSection subjectId={activeSubject.id} />
-      ) : remindersForbidden || todayForbidden ? (
+      {remindersForbidden || todayForbidden ? (
         <EmptyState
           title="Bạn chưa được xem lịch nhắc"
           description="Quyền xem của bạn vừa thay đổi."
-          action={<ButtonLink to="/app/subjects">← Gia đình</ButtonLink>}
+          action={<ButtonLink to="/app/subjects">Mở Gia đình</ButtonLink>}
         />
       ) : (
-        <div className="columns">
-          <div className="care-main">
+        <div className={`columns columns--fill${isOwner || !nothingYet ? '' : ' columns--one'}`}>
+          <div className="columns__main">
           {today.isPending ? (
             <PageLoader label="Đang tải lịch hôm nay…" />
           ) : today.isError ? (
@@ -396,16 +403,19 @@ export function CarePage() {
           ) : today.data ? (
             <>
             <LastNight key={activeSubject.id} subject={activeSubject} />
+            {nothingYet && todayItems.length === 0 ? null : (
             <TodayOccurrences
               subjectId={activeSubject.id}
               timezone={activeSubject.timezone}
               date={today.data.date}
               items={todayItems}
             />
+            )}
             </>
           ) : null}
 
-          <section className="care-section care-schedules" aria-labelledby="care-list-heading">
+          {nothingYet && isOwner ? <FirstReminder onPick={openCreate} /> : (
+          <section className="panel care-schedules" aria-labelledby="care-list-heading">
             <div className="care-section__head">
               <h2 id="care-list-heading" className="care-section__title">
                 Lịch đã đặt
@@ -426,81 +436,78 @@ export function CarePage() {
               />
             ) : reminderItems.length === 0 ? (
               <EmptyState
+                headingLevel={3}
+                art="time"
                 title="Chưa có lịch nhắc nào"
-                description={
-                  isOwner
-                    ? 'Đặt nhắc uống thuốc, đi bộ hoặc đo huyết áp.'
-                    : 'Khi có lịch, bạn sẽ thấy ở đây.'
-                }
-                action={
-                  isOwner ? (
-                    <Button onClick={openCreate}>Tạo lịch nhắc đầu tiên</Button>
-                  ) : undefined
-                }
+                description="Khi có lịch, bạn sẽ thấy ở đây."
               />
             ) : (
-              <ul className="care-list">
+              <ul className="care-today-list">
                 {reminderItems.map((reminder) => {
                   const confirming = deletingId === reminder.id;
                   const deleting = remove.isPending && remove.variables === reminder.id;
                   return (
-                    <li key={reminder.id} className={`panel care-item${reminder.active ? '' : ' care-item--off'}`}>
-                      <div className="care-item__main">
-                        <p className="care-item__times">{formatReminderTimes(reminder.times)}</p>
-                        <div className="care-item__head">
-                          <h3 className="care-item__title">{reminder.title}</h3>
-                          {reminder.active ? null : <StatusPill tone="neutral">Đang tắt</StatusPill>}
-                        </div>
-                        <p className="care-item__meta">
-                          {formatWeekdays(reminder.weekdays)}
-                          {reminder.endsOn ? `, tới ${formatDayKey(reminder.endsOn)}` : ''}
-                          {reminder.overdueAfterMinutes === null
-                            ? ''
-                            : ` · báo quá giờ sau ${formatMinutes(reminder.overdueAfterMinutes)}`}
+                    <li key={reminder.id} className={`care-today-item care-item${reminder.active ? '' : ' care-item--off'}`}>
+                      <div className="care-today-item__main">
+                        <p className="care-today-item__time">
+                          {reminder.times.map((time) => (
+                            <span key={time}>{time} </span>
+                          ))}
                         </p>
-                        {reminder.note ? (
-                          <p className="care-item__note">{reminder.note}</p>
-                        ) : null}
+                        <div className="care-today-item__body">
+                          <h3 className="care-today-item__title">{reminder.title}</h3>
+                          {reminder.active ? null : <StatusPill tone="neutral">Đang tắt</StatusPill>}
+                          <p className="care-today-item__meta">
+                            {formatWeekdays(reminder.weekdays)}
+                            {reminder.endsOn ? `, tới ${formatDayKey(reminder.endsOn)}` : ''}
+                            {reminder.overdueAfterMinutes === null
+                              ? ''
+                              : ` · báo quá giờ sau ${formatMinutes(reminder.overdueAfterMinutes)}`}
+                          </p>
+                          {reminder.note ? (
+                            <p className="care-today-item__meta">{reminder.note}</p>
+                          ) : null}
+                        </div>
                       </div>
                       {isOwner ? (
-                        <div className="care-item__actions">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => openEdit(reminder)}
-                            aria-label={`Sửa lịch nhắc ${reminder.title}`}
+                        confirming ? (
+                          <div
+                            className="care-confirm"
+                            role="group"
+                            aria-label={`Xác nhận xóa ${reminder.title}`}
                           >
-                            Sửa
-                          </Button>
-                          {confirming ? (
-                            <div
-                              className="care-confirm"
-                              role="group"
-                              aria-label={`Xác nhận xóa ${reminder.title}`}
-                            >
-                              <p className="care-confirm__text">
-                                Xóa lịch nhắc này? Các đánh dấu đã ghi của lịch cũng bị xóa.
-                              </p>
-                              <div className="care-confirm__actions">
-                                <Button
-                                  variant="danger"
-                                  size="sm"
-                                  disabled={deleting}
-                                  onClick={() => remove.mutate(reminder.id)}
-                                >
-                                  {deleting ? 'Đang xóa…' : 'Xác nhận xóa'}
-                                </Button>
-                                <Button
-                                  variant="subtle"
-                                  size="sm"
-                                  disabled={deleting}
-                                  onClick={() => setDeletingId(null)}
-                                >
-                                  Hủy
-                                </Button>
-                              </div>
+                            <p className="care-confirm__text">
+                              Xóa lịch nhắc này? Các đánh dấu đã ghi của lịch cũng bị xóa.
+                            </p>
+                            <div className="care-confirm__actions">
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                disabled={deleting}
+                                onClick={() => remove.mutate(reminder.id)}
+                              >
+                                {deleting ? 'Đang xóa…' : 'Xác nhận xóa'}
+                              </Button>
+                              <Button
+                                variant="subtle"
+                                size="sm"
+                                disabled={deleting}
+                                onClick={() => setDeletingId(null)}
+                              >
+                                Hủy
+                              </Button>
                             </div>
-                          ) : (
+                          </div>
+                        ) : (
+                          <div className="care-today-item__actions">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => openEdit(reminder)}
+                              aria-label={`Sửa lịch nhắc ${reminder.title}`}
+                            >
+                              Sửa
+                            </Button>
                             <Button
                               variant="danger-quiet"
                               size="sm"
@@ -512,8 +519,8 @@ export function CarePage() {
                             >
                               Xóa
                             </Button>
-                          )}
-                        </div>
+                          </div>
+                        )
                       ) : null}
                     </li>
                   );
@@ -527,19 +534,17 @@ export function CarePage() {
               </Alert>
             ) : null}
           </section>
+          )}
           </div>
 
-          <CareAdherenceSection
-            subjectId={activeSubject.id}
-            isOwner={isOwner}
-            onCreate={openCreate}
-          />
-
-
+          {isOwner || !nothingYet ? (
+            <div className="columns__side">
+              {nothingYet ? null : <CareAdherenceSection subjectId={activeSubject.id} />}
+              {isOwner ? <CareRulesSection subjectId={activeSubject.id} /> : null}
+            </div>
+          ) : null}
         </div>
       )}
-      {autoView ? null : <p className="care-disclaimer">{CARE_DISCLAIMER}</p>}
     </div>
   );
 }
-

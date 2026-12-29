@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AssistantPage } from './AssistantPage';
 import { setActiveSubjectId } from '../subjects/selection';
@@ -115,6 +115,8 @@ function todayHandler(options: {
     }
     if (u.endsWith('/assistant/capabilities')) return mockResponse({ subjectId: OWNER_SUBJECT.id, can: [{ id: 'care_reminder.create', label: 'Tạo lịch nhắc', description: 'Tạo nháp', available: true, requiresConfirmation: true, unavailableReason: null }], cannot: [] });
     if (u.includes('/assistant/drafts?')) return mockResponse([]);
+    // Danh sách cuộc đã lưu chỉ đọc cơ sở dữ liệu, không phải lượt gọi trợ lý.
+    if (u.endsWith('/assistant/conversations')) return mockResponse({ items: [] });
     if (u.includes('/assistant/ask')) {
       calls?.assistant.push(u);
       return (options.ask ?? (() => mockResponse(READY_ANSWER)))(init);
@@ -128,7 +130,8 @@ function todayHandler(options: {
 }
 
 async function openQuestions() {
-  await userEvent.click(await screen.findByRole('button', { name: 'Hỏi dữ liệu' }));
+  const input = await screen.findByLabelText('Nói với trợ lý');
+  await waitFor(() => expect(input).toBeEnabled());
 }
 
 function emptyCalls(): Calls {
@@ -146,16 +149,16 @@ describe('Trợ lý (/app/assistant)', () => {
 
     await openQuestions();
 
-    expect(screen.getByLabelText(/^Câu hỏi/)).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Việc hôm nay' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cảnh báo đang mở' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bước chân hôm nay' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Nói với trợ lý')).toHaveValue('');
+    // Ô trống thì chưa có gì để gửi.
+    expect(screen.getByRole('button', { name: 'Gửi' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Hôm nay thế nào?' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Cách phòng ngã trong nhà' })).toBeEnabled();
     expect(screen.queryByRole('log')).not.toBeInTheDocument();
     expect(calls.assistant).toHaveLength(0);
   });
 
-  it('?q= điền sẵn câu hỏi ở chế độ hỏi dữ liệu nhưng không tự gửi', async () => {
+  it('?q= từ đường dẫn ngoài điền sẵn câu hỏi nhưng không tự gửi', async () => {
     const calls = emptyCalls();
     renderApp(
       `/app/assistant?q=${encodeURIComponent('Nhịp tim tuần này thế nào?')}`,
@@ -163,21 +166,19 @@ describe('Trợ lý (/app/assistant)', () => {
         String(url).endsWith('/me') ? mockResponse(SESSION) : todayHandler({ calls })(url, init),
     );
 
-    expect(await screen.findByLabelText(/^Câu hỏi/)).toHaveValue('Nhịp tim tuần này thế nào?');
+    expect(await screen.findByLabelText('Nói với trợ lý')).toHaveValue('Nhịp tim tuần này thế nào?');
     expect(calls.assistant).toHaveLength(0);
   });
 
-  it('thiếu quyền số đo → nói rõ và khóa gửi', async () => {
+  it('thiếu quyền số đo → nói rõ và khóa ô nhập', async () => {
     const noMeasurements = {
-      ...OWNER_SUBJECT,
+      ...CAREGIVER_NO_AI,
       permissions: { ...OWNER_SUBJECT.permissions, canViewMeasurements: false },
     };
     renderPage(<AssistantPage />, todayHandler({ subjects: [noMeasurements] }));
 
-    await openQuestions();
-
-    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
-    expect(screen.getByText('Trợ lý cần quyền xem số đo để trả lời.')).toBeInTheDocument();
+    expect(await screen.findByText(/Cần được xem số đo mới hỏi được\./)).toBeInTheDocument();
+    expect(screen.getByLabelText('Nói với trợ lý')).toBeDisabled();
   });
 
   it('gửi câu hỏi đúng body; câu trả lời hiện badge AI, khoảng dữ liệu; hội thoại chỉ xuất hiện sau khi hỏi', async () => {
@@ -197,18 +198,24 @@ describe('Trợ lý (/app/assistant)', () => {
     expect(screen.queryByRole('log')).not.toBeInTheDocument();
 
     await user.type(
-      screen.getByLabelText(/^Câu hỏi/),
+      screen.getByLabelText('Nói với trợ lý'),
       'Tuần này nhịp tim của bà thế nào?',
     );
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
     await waitFor(() => expect(askBodies).toHaveLength(1));
-    expect(askBodies[0]).toEqual({ question: 'Tuần này nhịp tim của bà thế nào?' });
+    expect(askBodies[0]).toEqual({
+      question: 'Tuần này nhịp tim của bà thế nào?',
+      conversationId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
     expect(await screen.findByRole('log')).toBeInTheDocument();
     expect(await screen.findByText('AI')).toBeInTheDocument();
     expect(screen.getByText(/dao động từ 62 đến 88 nhịp\/phút/)).toBeInTheDocument();
     // Câu trả lời luôn nói rõ đang dựa vào dữ liệu của khoảng nào (FR-10).
-    expect(screen.getByText(`Dữ liệu hôm nay. ${ASSISTANT_DISCLAIMER}`)).toBeInTheDocument();
+    expect(screen.getByText('Số liệu hôm nay')).toBeInTheDocument();
+    // Câu nhắc giới hạn đứng một lần dưới ô nhập, không lặp ở từng câu trả lời.
+    expect(screen.queryByText(ASSISTANT_DISCLAIMER)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Trợ lý có thể sai và không thay bác sĩ.')).toHaveLength(1);
   });
 
   it('câu trả lời degraded + dữ liệu mô phỏng → badge nguồn, không lặp disclaimer dài', async () => {
@@ -228,19 +235,21 @@ describe('Trợ lý (/app/assistant)', () => {
     const user = userEvent.setup();
     await openQuestions();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
     expect(await screen.findByText('Lấy thẳng từ số liệu')).toBeInTheDocument();
     expect(screen.getByText('Dữ liệu mô phỏng')).toBeInTheDocument();
   });
 
-  it('ô hỏi giới hạn đúng 500 ký tự như schema', async () => {
-    renderPage(<AssistantPage />, todayHandler());
-
+  it('câu hỏi dài hơn 500 ký tự: báo tại ô, không gọi API', async () => {
+    const calls = emptyCalls();
+    renderPage(<AssistantPage />, todayHandler({ calls }));
     await openQuestions();
-
-    expect(await screen.findByLabelText(/^Câu hỏi/)).toHaveAttribute('maxlength', '500');
+    fireEvent.change(screen.getByLabelText('Nói với trợ lý'), { target: { value: `${'a'.repeat(500)}?` } });
+    await userEvent.click(screen.getByRole('button', { name: 'Gửi' }));
+    expect(await screen.findByText('Câu hỏi dài quá (tối đa 500 ký tự).')).toBeInTheDocument();
+    expect(calls.assistant).toHaveLength(0);
   });
 
   it('câu hỏi quá ngắn → lỗi field, không gọi API', async () => {
@@ -249,10 +258,10 @@ describe('Trợ lý (/app/assistant)', () => {
     const user = userEvent.setup();
     await openQuestions();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'ab');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'ab');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
-    expect(await screen.findByText('Câu hỏi quá ngắn (tối thiểu 3 ký tự).')).toBeInTheDocument();
+    expect(await screen.findByText('Câu hỏi ngắn quá.')).toBeInTheDocument();
     expect(calls.assistant).toHaveLength(0);
   });
 
@@ -270,18 +279,18 @@ describe('Trợ lý (/app/assistant)', () => {
     const user = userEvent.setup();
     await openQuestions();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     expect(await screen.findByText('Câu trả lời số 1.')).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Pin thiết bị còn bao nhiêu?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Pin thiết bị còn bao nhiêu?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     expect(await screen.findByText('Câu trả lời số 2.')).toBeInTheDocument();
 
     expect(screen.getByText('Câu trả lời số 1.')).toBeInTheDocument();
     expect(screen.getByText('Nhịp tim hôm nay thế nào?')).toBeInTheDocument();
     expect(screen.getByText('Pin thiết bị còn bao nhiêu?')).toBeInTheDocument();
-    expect(screen.getAllByText('Bạn')).toHaveLength(2);
+    expect(document.querySelectorAll('.chat-msg--user')).toHaveLength(2);
   });
 
   // v7: dòng chọn hồ sơ do shell render; harness giữ nguyên cặp component để
@@ -300,8 +309,8 @@ describe('Trợ lý (/app/assistant)', () => {
     const user = userEvent.setup();
     await openQuestions();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     expect(await screen.findByText('Câu trả lời của hồ sơ đầu tiên.')).toBeInTheDocument();
 
     const select = screen.getByRole('combobox', { name: 'Người được theo dõi' });
@@ -312,7 +321,7 @@ describe('Trợ lý (/app/assistant)', () => {
     );
     expect(select).toHaveValue(SECOND_SUBJECT.id);
     await openQuestions();
-    expect((screen.getByLabelText(/^Câu hỏi/) as HTMLTextAreaElement).value).toBe('');
+    expect((screen.getByLabelText('Nói với trợ lý') as HTMLTextAreaElement).value).toBe('');
   });
 
   it('đổi hồ sơ → hội thoại cũ biến mất, ô hỏi trống', async () => {
@@ -326,8 +335,8 @@ describe('Trợ lý (/app/assistant)', () => {
     const user = userEvent.setup();
     await openQuestions();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     expect(await screen.findByText('Câu trả lời của hồ sơ đầu tiên.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Đổi hồ sơ' }));
@@ -337,7 +346,7 @@ describe('Trợ lý (/app/assistant)', () => {
     );
     expect(screen.queryByText('Nhịp tim hôm nay thế nào?')).not.toBeInTheDocument();
     await openQuestions();
-    expect((screen.getByLabelText(/^Câu hỏi/) as HTMLTextAreaElement).value).toBe('');
+    expect((screen.getByLabelText('Nói với trợ lý') as HTMLTextAreaElement).value).toBe('');
     expect(screen.getAllByText('Ông Bình').length).toBeGreaterThan(0);
   });
 
@@ -356,13 +365,13 @@ describe('Trợ lý (/app/assistant)', () => {
     const user = userEvent.setup();
     await openQuestions();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Pin thiết bị còn bao nhiêu?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
-    await waitFor(() => expect(document.querySelector('.today-msg--pending')).not.toBeNull());
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Pin thiết bị còn bao nhiêu?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    await waitFor(() => expect(document.querySelector('.chat-msg--wait')).not.toBeNull());
 
     await user.click(screen.getByRole('button', { name: 'Đổi hồ sơ' }));
     await waitFor(() =>
-      expect(document.querySelector('.today-msg--pending')).toBeNull(),
+      expect(document.querySelector('.chat-msg--wait')).toBeNull(),
     );
     expect(screen.queryByText('Pin thiết bị còn bao nhiêu?')).not.toBeInTheDocument();
 
@@ -388,8 +397,8 @@ describe('Trợ lý (/app/assistant)', () => {
     const user = userEvent.setup();
     await openQuestions();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
     expect(await screen.findByText('Đã đạt giới hạn câu hỏi')).toBeInTheDocument();
     expect(
@@ -402,19 +411,17 @@ describe('Trợ lý (/app/assistant)', () => {
     const calls = emptyCalls();
     renderPage(<AssistantPage />, todayHandler({ subjects: [CAREGIVER_NO_AI], calls }));
 
-    await openQuestions();
-
-    expect(
-      await screen.findByText('Trợ lý chưa được bật cho hồ sơ này.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Người quản lý chưa cho bạn hỏi trợ lý\./)).toBeInTheDocument();
     expect(calls.assistant).toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
+    expect(screen.getByLabelText('Nói với trợ lý')).toBeDisabled();
   });
 
-  it('ask 403 → thông báo quyền, không hướng dẫn "Hãy thử lại", nút gửi bị khóa', async () => {
+  it('ask 403 → thông báo quyền, không hướng dẫn "Hãy thử lại", không gửi lại câu bị từ chối', async () => {
+    const calls = emptyCalls();
     renderPage(
       <AssistantPage />,
       todayHandler({
+        calls,
         ask: () =>
           mockResponse(
             errorEnvelope('Bạn chưa được xem số đo và lịch sử với bạn.', 'FORBIDDEN'),
@@ -425,19 +432,16 @@ describe('Trợ lý (/app/assistant)', () => {
     const user = userEvent.setup();
     await openQuestions();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
     expect(await screen.findByText('Bạn chưa được xem số đo')).toBeInTheDocument();
     expect(screen.queryByText(/Hãy thử lại/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
     // Không để lại vùng live rỗng khi chưa có lượt nào.
     expect(screen.queryByRole('log')).not.toBeInTheDocument();
-    // Đổi chế độ không làm mất lỗi quyền và mở lại nút gửi.
-    await user.click(screen.getByRole('button', { name: 'Đặt lịch nhắc' }));
-    await openQuestions();
-    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
-    expect(screen.getByText('Bạn chưa được xem số đo')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    expect(screen.getByText('Cần được xem số đo mới hỏi được.')).toBeVisible();
+    expect(calls.assistant).toHaveLength(1);
   });
 
   it('ask 403 do origin/ghi bị chặn → không báo sai là chủ hồ sơ không chia sẻ số đo', async () => {
@@ -454,8 +458,8 @@ describe('Trợ lý (/app/assistant)', () => {
     const user = userEvent.setup();
     await openQuestions();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Nhịp tim hôm nay thế nào?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Nhịp tim hôm nay thế nào?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
 
     expect(await screen.findByText('Trình duyệt chặn thao tác gửi')).toBeInTheDocument();
     expect(screen.queryByText('Bạn chưa được xem số đo')).not.toBeInTheDocument();
@@ -484,7 +488,7 @@ describe('Trợ lý — cấu trúc màn và câu trả lời đến muộn', ()
     setActiveSubjectId(null);
   });
 
-  it('một H1, H2 "Trợ lý của bạn", label câu hỏi theo hồ sơ; không tự gọi tóm tắt', async () => {
+  it('một H1, lời chào nêu đúng tên người đang theo dõi; không tự gọi tóm tắt', async () => {
     const calls = emptyCalls();
     renderPage(<AssistantPage />, todayHandler({ calls }));
 
@@ -495,9 +499,8 @@ describe('Trợ lý — cấu trúc màn và câu trả lời đến muộn', ()
     ).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Trợ lý của bạn' }),
+      screen.getByRole('heading', { level: 2, name: 'Bạn cần biết gì về Bà Năm?' }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('Câu hỏi về Bà Năm')).toBeInTheDocument();
     // Trang không tự gọi summary chỉ để lấp khoảng trống.
     expect(calls.assistant).toHaveLength(0);
   });
@@ -517,19 +520,19 @@ describe('Trợ lý — cấu trúc màn và câu trả lời đến muộn', ()
     const user = userEvent.setup();
     await openQuestions();
 
-    await user.type(screen.getByLabelText(/^Câu hỏi/), 'Pin thiết bị còn bao nhiêu?');
-    await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await user.type(screen.getByLabelText('Nói với trợ lý'), 'Pin thiết bị còn bao nhiêu?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
     await waitFor(() =>
-      expect(document.querySelector('.today-msg--pending')).not.toBeNull(),
+      expect(document.querySelector('.chat-msg--wait')).not.toBeNull(),
     );
 
     await user.click(screen.getByRole('button', { name: 'Sang hồ sơ B' }));
     await waitFor(() =>
-      expect(document.querySelector('.today-msg--pending')).toBeNull(),
+      expect(document.querySelector('.chat-msg--wait')).toBeNull(),
     );
     await user.click(screen.getByRole('button', { name: 'Quay lại hồ sơ A' }));
     await openQuestions();
-    await screen.findByLabelText('Câu hỏi về Bà Năm');
+    await screen.findByRole('heading', { name: 'Bạn cần biết gì về Bà Năm?' });
 
     await act(async () => {
       resolveAsk?.(mockResponse({ ...READY_ANSWER, answer: 'Câu trả lời cũ không được hiện.' }));

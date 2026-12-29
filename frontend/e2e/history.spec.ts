@@ -193,8 +193,8 @@ test('một nút Hiện thêm 50 dòng mỗi bước, dừng ở trần 400 dòn
   const hint = page.getByText(/Bảng hiện tối đa 400 lần đo gần nhất/);
   await expect(hint).toBeVisible();
   await expect(hint).toContainText(`${TOTAL_POINTS} lần đo`);
-  const csv = page.getByRole('link', { name: 'Tải số đo' });
-  await expect(csv).toHaveAttribute('href', /\/export\.csv/);
+  const csv = page.getByRole('link', { name: 'Tải Excel' });
+  await expect(csv).toHaveAttribute('href', /\/export\.xlsx/);
   await expect(csv).toHaveAttribute('download', '');
 
   // Một biến thể danh sách (bảng desktop) + trần 400 dòng ⇒ DOM không phình như trước.

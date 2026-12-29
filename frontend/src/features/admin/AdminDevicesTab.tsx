@@ -6,11 +6,14 @@ import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { PageLoader } from '../../components/PageLoader';
+import { pairingLink } from '@heart-iot/contracts/devices';
+import { QrCode } from '../../components/QrCode';
 import { StatusPill } from '../../components/StatusPill';
 import type { PillTone } from '../../components/StatusPill';
 import { getApiErrorMessage, isConflictError } from '../../lib/api';
 import { TextField } from '../../components/Field';
 import { formatDateTime, formatRelativeTime } from '../../lib/format';
+import { Repairs } from '../tasks/Repairs';
 import {
   adminQueryKeys,
   createAdminDevice,
@@ -113,6 +116,9 @@ function DeviceSecretPanel({
         <strong>{secret.deviceLabel || secret.deviceSerial}</strong>{' '}
         <span className="admin-device__serial">(serial {secret.deviceSerial})</span>.
       </p>
+      {isClaim ? (
+        <QrCode text={pairingLink(window.location.origin, secret.value)} label="Mã QR để gắn vòng đeo" />
+      ) : null}
       <p className="admin-device-secret__value">
         <code>{secret.value}</code>
       </p>
@@ -518,6 +524,7 @@ export function AdminDevicesTab() {
           </ul>
         )}
       </section>
+      <Repairs subject={null} />
     </div>
   );
 }

@@ -10,7 +10,7 @@ import {
 } from '../test/utils';
 
 const HERO_NOTE =
-  'Dữ liệu mô phỏng · cảnh báo chỉ hiện khi web đang kết nối · không tự gọi cấp cứu · không thay thế cấp cứu.';
+  'Cần có mạng để nhận cảnh báo. Ứng dụng không tự gọi cấp cứu, khi nguy cấp hãy gọi 115.';
 const SESSION_UNKNOWN = 'Không kiểm tra được phiên đăng nhập.';
 
 // FR-01 (phần công khai) — landing v7: một H1, một câu giá trị, CTA rõ, sơ đồ
@@ -45,19 +45,18 @@ describe('LandingPage', () => {
       );
     }
 
-    // Dòng giới hạn nằm trong hero, sau CTA chính, đủ bốn ý và không bị rút gọn.
+    // Dòng giới hạn nằm trong hero, sau CTA chính, đủ ba ý.
     const note = screen.getByText(HERO_NOTE);
     expect(note.closest('.landing-hero')).not.toBeNull();
     expect(
       registerLink.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(note).toHaveTextContent('Dữ liệu mô phỏng');
-    expect(note).toHaveTextContent('cảnh báo chỉ hiện khi web đang kết nối');
+    expect(note).toHaveTextContent('Cần có mạng để nhận cảnh báo');
     expect(note).toHaveTextContent('không tự gọi cấp cứu');
-    expect(note).toHaveTextContent('không thay thế cấp cứu');
+    expect(note).toHaveTextContent('khi nguy cấp hãy gọi 115');
 
     // Biểu đồ trang chủ là minh họa, phải ghi rõ để không bị hiểu là số đo thật.
-    const preview = document.querySelector('figure.landing-preview') as HTMLElement;
+    const preview = document.querySelector('figure.day-preview') as HTMLElement;
     expect(within(preview).getByText('Hình minh họa')).toBeInTheDocument();
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);

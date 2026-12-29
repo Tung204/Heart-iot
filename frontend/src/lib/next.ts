@@ -12,3 +12,8 @@ export function useSafeNext(): string {
   }
   return '/app';
 }
+
+/** Giữ `next` nội bộ, tránh open-redirect; `/app` là mặc định nên bỏ tham số. */
+export function withNext(path: string, next: string): string {
+  return next === '/app' ? path : `${path}?next=${encodeURIComponent(next)}`;
+}

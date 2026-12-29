@@ -72,24 +72,21 @@ describe('Hôm nay và trợ lý theo quyền', () => {
 
   it('không gợi ý đặt lịch hoặc mở lịch khi không có quyền', async () => {
     renderPage(<AssistantPage />, previewApi({ owner: false, measurements: false }).handler);
-    await screen.findByText('Chỉ người quản lý có thể đặt lịch nhắc.');
+    await screen.findByText(/Cần được xem số đo mới hỏi được\.|chưa cho bạn hỏi trợ lý\./);
     expect(screen.queryByRole('link', { name: 'Mở lịch nhắc' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Điền nhanh việc cần nhắc' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đặt lịch nhắc' })).not.toBeInTheDocument();
   });
 
-  it.each([true, false])('điền nhanh không tự gửi, giữ focus và không ghi đè (tạo ngay: %s)', async (automatic) => {
+  it.each([true, false])('điền nhanh không tự gửi và giữ focus (tạo ngay: %s)', async (automatic) => {
     const user = userEvent.setup();
     const { handler, writes } = previewApi({ automatic });
     renderPage(<AssistantPage />, handler);
-    await user.click(await screen.findByRole('button', { name: 'Đi bộ' }));
+    await user.click(await screen.findByRole('button', { name: 'Đặt lịch nhắc' }));
     const input = screen.getByRole('textbox');
     expect(input).toHaveFocus();
-    expect(input).toHaveValue('Nhắc tôi đi bộ lúc ');
+    expect(input).toHaveValue('Nhắc uống nước lúc ');
     await user.keyboard('7h');
-    expect(screen.getByRole('button', { name: 'Uống nước' })).toBeDisabled();
-    expect(input).toHaveValue('Nhắc tôi đi bộ lúc 7h');
-    await user.clear(input);
-    expect(screen.getByRole('button', { name: 'Tái khám' })).toBeEnabled();
+    expect(input).toHaveValue('Nhắc uống nước lúc 7h');
     expect(writes).toEqual([]);
   });
 });

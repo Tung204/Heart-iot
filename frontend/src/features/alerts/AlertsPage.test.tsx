@@ -140,13 +140,12 @@ describe('AlertsPage — tab Cảnh báo / Thông báo', () => {
 
     // Mỗi hàng mở đúng incident của thông báo, không phải hồ sơ đang chọn.
     expect(
-      screen.getByRole('link', { name: /Xem cảnh báo Nghi ngã của Bà Năm/ }),
+      screen.getByRole('link', { name: /Nghi ngã — Bà Năm/ }),
     ).toHaveAttribute('href', `/app/alerts/${NOTIFICATION.incidentId}`);
 
     // Hộp thông báo không xác nhận/đóng cảnh báo.
     expect(screen.queryByRole('button', { name: 'Tôi đang hỗ trợ' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Đóng cảnh báo/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Đánh dấu đã đọc không xác nhận hay đóng cảnh báo.')).toBeInTheDocument();
   });
 });
 
@@ -345,7 +344,7 @@ describe('AlertsPage — dữ liệu cũ khi tải lại lỗi', () => {
     });
 
     expect(await screen.findByRole('link', { name: /Nghi ngã/ })).toBeInTheDocument();
-    expect(screen.getByText(/^Cập nhật \d/)).toBeInTheDocument();
+    expect(screen.getByText(/Cập nhật \d/)).toBeInTheDocument();
 
     await act(async () => {
       await queryClient.invalidateQueries({

@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { PasswordField } from '../../components/Field';
 import { getApiErrorMessage } from '../../lib/api';
 import { apiValidationFieldErrors, zodFieldErrorMap } from '../../lib/validation';
 import { changePasswordSchema } from '../auth/api';
+import { RecoveryCodeNotice } from '../auth/RecoveryCodeNotice';
+import { SettingRow } from './SettingRow';
 import { useChangePassword } from './useAccountSettings';
 
 /** Giới hạn lấy từ hợp đồng `changePasswordSchema`, không hard-code lần hai. */
@@ -13,6 +15,7 @@ const NEW_PASSWORD_MIN = changePasswordSchema.shape.newPassword.minLength ?? 10;
 /**
  * Mật khẩu: xác minh mật khẩu hiện tại, mật khẩu mới ≥10 và khác mật khẩu cũ.
  * Đổi xong KHÔNG đăng xuất: server giữ phiên hiện tại, chỉ thu hồi phiên khác.
+ * Mã khôi phục cũ bị hủy theo mật khẩu cũ nên hiện mã mới trước khi quay lại form.
  */
 export function PasswordCard() {
   const change = useChangePassword();
@@ -22,11 +25,22 @@ export function PasswordCard() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [open, setOpen] = useState(false);
+  const openRef = useRef<HTMLButtonElement | null>(null);
 
   const clearSecretFields = () => {
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
+  };
+
+  const close = () => {
+    clearSecretFields();
+    setFieldErrors({});
+    setFormError(null);
+    setOpen(false);
+    // Nút “Đổi” vừa gắn lại sau khi form đóng.
+    requestAnimationFrame(() => openRef.current?.focus());
   };
 
   const focusField = (id: string) => {
@@ -72,6 +86,7 @@ export function PasswordCard() {
     change.mutate(parsed.data, {
       onSuccess: () => {
         clearSecretFields();
+        setOpen(false);
         setSaved(true);
       },
       onError: (error) => {
@@ -84,38 +99,52 @@ export function PasswordCard() {
     });
   };
 
+  const recovery = change.data ?? null;
+
   return (
-    <section className="people-settings-section" aria-labelledby="settings-password-heading">
-      <div className="people-settings-section__head">
-        <h2 id="settings-password-heading" className="people-settings-section__title">
-          Mật khẩu
-        </h2>
-        <p className="people-settings-section__lead">
-          Đổi khi nghi có người khác biết.
-        </p>
-      </div>
-      <div className="people-settings-section__body">
+    <SettingRow
+      id="settings-password"
+      title="Mật khẩu"
+      summary={recovery || saved ? null : 'Đổi khi nghi có người khác biết.'}
+      action={
+        open || recovery ? null : (
+          <Button
+            ref={openRef}
+            variant="secondary"
+            size="sm"
+            aria-label="Đổi mật khẩu"
+            onClick={() => {
+              setSaved(false);
+              setOpen(true);
+            }}
+          >
+            Đổi
+          </Button>
+        )
+      }
+    >
+      {recovery ? (
+        <div className="people-form">
+          <Alert tone="success" title="Đã đổi mật khẩu">
+            Các máy khác đã bị đăng xuất. Đây là mã khôi phục mới, mã cũ hết dùng.
+          </Alert>
+          <RecoveryCodeNotice recovery={recovery} onDone={() => change.reset()} />
+        </div>
+      ) : open ? (
         <form className="people-form" onSubmit={handleSubmit} noValidate>
           {formError ? (
             <Alert tone="error" title="Chưa đổi được mật khẩu">
               {formError}
             </Alert>
           ) : null}
-          {saved ? (
-            <Alert tone="success" title="Đã đổi mật khẩu">
-              Các máy khác đã bị đăng xuất.
-            </Alert>
-          ) : null}
           <PasswordField
             id="settings-current-password"
             label="Mật khẩu hiện tại"
             autoComplete="current-password"
+            autoFocus
             required
             value={currentPassword}
-            onChange={(event) => {
-              setCurrentPassword(event.target.value);
-              setSaved(false);
-            }}
+            onChange={(event) => setCurrentPassword(event.target.value)}
             error={fieldErrors.currentPassword}
           />
           <PasswordField
@@ -125,10 +154,7 @@ export function PasswordCard() {
             required
             hint={`Tối thiểu ${NEW_PASSWORD_MIN} ký tự và khác mật khẩu hiện tại.`}
             value={newPassword}
-            onChange={(event) => {
-              setNewPassword(event.target.value);
-              setSaved(false);
-            }}
+            onChange={(event) => setNewPassword(event.target.value)}
             error={fieldErrors.newPassword}
           />
           <PasswordField
@@ -137,19 +163,23 @@ export function PasswordCard() {
             autoComplete="new-password"
             required
             value={confirmPassword}
-            onChange={(event) => {
-              setConfirmPassword(event.target.value);
-              setSaved(false);
-            }}
+            onChange={(event) => setConfirmPassword(event.target.value)}
             error={fieldErrors.confirmPassword}
           />
           <div className="people-form__actions">
             <Button type="submit" disabled={change.isPending}>
               {change.isPending ? 'Đang đổi mật khẩu…' : 'Đổi mật khẩu'}
             </Button>
+            <Button variant="subtle" disabled={change.isPending} onClick={close}>
+              Hủy
+            </Button>
           </div>
         </form>
-      </div>
-    </section>
+      ) : saved ? (
+        <Alert tone="success" title="Đã đổi mật khẩu">
+          Các máy khác đã bị đăng xuất.
+        </Alert>
+      ) : null}
+    </SettingRow>
   );
 }

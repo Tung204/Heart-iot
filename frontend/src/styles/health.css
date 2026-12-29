@@ -7,23 +7,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-2);
 }
 @media (max-width: 639px) {
-  .history-toolbar {
-    flex-wrap: nowrap;
-  }
-  .history-toolbar .segments {
-    flex: 1 1 auto;
+  .history-toolbar > .segments {
+    flex: 1 1 16.5rem;
     width: auto;
-  }
-  .history-toolbar > .button {
-    flex: none;
-    padding-inline: var(--space-1);
-  }
-  html[data-text-size='large'] .history-toolbar {
-    flex-wrap: wrap;
   }
 }
 .history-raw {

@@ -54,6 +54,8 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'auth.register': 'Đăng ký tài khoản',
   'auth.profile_update': 'Sửa thông tin tài khoản',
   'auth.password_change': 'Đổi mật khẩu',
+  'auth.password_recover': 'Đặt lại mật khẩu bằng mã',
+  'auth.recovery_code_create': 'Tạo mã khôi phục',
   'auth.session_revoke': 'Đăng xuất một máy',
   'auth.sessions_revoke_others': 'Đăng xuất các máy khác',
   'assistant.ask': 'Hỏi trợ lý',
@@ -1460,19 +1462,20 @@ export function AdminPage() {
 
   return (
     <div className="admin-page">
-      <PageHeader title="Quản trị" />
-
-      <div className="admin-tabs" role="tablist" aria-label="Các mục quản trị">
+      <PageHeader
+        title="Quản trị"
+        tabs={
+      <div className="segments admin-tabs" role="tablist" aria-label="Các mục quản trị">
         {TABS.map((option, index) => (
-          <Button
+          <button
+            type="button"
             key={option.value}
             role="tab"
             id={`admin-tab-${option.value}`}
-            className={`admin-tab${tab === option.value ? ' admin-tab--current' : ''}`}
+            className={`segments__item${tab === option.value ? ' is-active' : ''}`}
             aria-selected={tab === option.value}
             aria-controls={tab === option.value ? `admin-panel-${option.value}` : undefined}
             tabIndex={tab === option.value ? 0 : -1}
-            variant="subtle"
             onKeyDown={(event) => {
               const nextIndex = keyboardTabIndex(event, index, TABS.length);
               if (nextIndex === null) return;
@@ -1485,9 +1488,12 @@ export function AdminPage() {
             onClick={() => selectTab(option.value)}
           >
             {option.label}
-          </Button>
+          </button>
         ))}
       </div>
+        }
+        actions={<ButtonLink variant="secondary" to="/app/studio">Bảng theo dõi</ButtonLink>}
+      />
 
       <div
         className="admin-panel-body"

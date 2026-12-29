@@ -6,19 +6,25 @@ interface PageHeaderProps {
   headingLevel?: 1 | 2;
   /** Tối đa một câu ngữ cảnh hữu ích (hoặc dòng ngữ cảnh hồ sơ). */
   context?: ReactNode;
-  /** Action chính: bên phải desktop, dưới H1 mobile. */
+  /** Bộ chọn chế độ xem: ngay sau tên trang, ở mọi trang. */
+  tabs?: ReactNode;
+  /** Action chính: bên phải. */
   actions?: ReactNode;
-  /** Breadcrumb đã là target 44px ở nơi render. */
+  /** `BackLink` về trang cha, đứng trước tên trang. */
   breadcrumb?: ReactNode;
   id?: string;
   className?: string;
 }
 
-/** Tiêu đề trang: đúng một H1, tối đa một câu ngữ cảnh, action cùng hàng khi đủ chỗ. */
+/**
+ * Đầu trang dùng chung, một hàng và cao bằng nhau ở mọi trang:
+ * quay lại, tên trang, bộ chọn, rồi nút chính ở mép phải.
+ */
 export function PageHeader({
   title,
   headingLevel = 1,
   context,
+  tabs,
   actions,
   breadcrumb,
   id,
@@ -26,15 +32,12 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <header className={`page-header${className ? ` ${className}` : ''}`}>
-      {breadcrumb}
       <div className="page-header__main">
         {context ? <div className="page-header__context">{context}</div> : null}
-        {createElement(
-          `h${headingLevel}`,
-          { className: 'page-header__heading', id },
-          title,
-        )}
+        {breadcrumb}
+        {createElement(`h${headingLevel}`, { className: 'page-header__heading', id }, title)}
       </div>
+      {tabs ? <div className="page-header__tabs">{tabs}</div> : null}
       {actions ? <div className="page-header__actions">{actions}</div> : null}
     </header>
   );

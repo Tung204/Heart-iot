@@ -1,0 +1,75 @@
+/* Hướng dẫn chăm sóc có nguồn: dùng trong câu trả lời trợ lý và trang cảnh báo. */
+
+.guide {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.guide__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.guide__urgent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-s);
+  background: var(--danger-soft);
+}
+.guide__urgent p {
+  flex: 1 1 14rem;
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+.guide__urgent .button {
+  flex: none;
+}
+.guide__steps,
+.guide__avoid {
+  display: grid;
+  gap: var(--space-2);
+  max-width: var(--measure-text);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guide__steps {
+  counter-reset: step;
+}
+.guide__steps li,
+.guide__avoid li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.guide__steps li::before {
+  counter-increment: step;
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-round);
+  background: var(--action-soft);
+  color: var(--action-hover);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.guide__avoid li::before {
+  content: '✕' / 'Không nên:';
+  color: var(--danger);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}
+.guide__sources {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.guide__sources a {
+  display: inline-block;
+  padding-block: 0.35rem;
+}

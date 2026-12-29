@@ -3,6 +3,21 @@
    Bố cục hàng/surface/xác nhận dùng `styles/people.css`.
    ============================================================ */
 
+/* Hai nửa bằng nhau: người xem cùng và số để gọi. */
+.share-columns {
+  display: grid;
+  gap: var(--space-4);
+}
+@media (min-width: 1100px) {
+  .share-columns {
+    flex: 1 1 auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.share-contacts > section {
+  flex: 1 1 auto;
+}
+
 .share-block {
   display: flex;
   flex-direction: column;
@@ -43,6 +58,74 @@
   min-width: 0;
 }
 
+/* ---------- Vai trò ---------- */
+
+.share-roles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.share-role {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+.share-role:has(input:checked) {
+  border-color: var(--action);
+  background: var(--action-soft);
+}
+.share-role:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.share-role input {
+  grid-row: span 2;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--action);
+}
+.share-role span {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.share-custom > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--action);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+/* Đang mời thì chỉ còn việc mời, đặt giữa trang. */
+.share-focus {
+  width: 100%;
+  max-width: 40rem;
+  margin-inline: auto;
+}
+.share-sent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  align-items: center;
+}
+.share-sent > div {
+  flex: 1 1 16rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
 /* ---------- Nhóm quyền: hai nhóm độc lập, mobile một cột ---------- */
 
 .share-perms {
@@ -55,10 +138,6 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-m);
   background: var(--bg-surface);
-}
-
-.share-perms > legend {
-  padding-inline: var(--space-1);
 }
 
 .share-perms__group {
@@ -85,10 +164,6 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-4) var(--space-6);
     align-items: start;
-  }
-
-  .share-perms > legend {
-    grid-column: 1 / -1;
   }
 
   .share-perms__group + .share-perms__group {
@@ -148,4 +223,44 @@
   gap: var(--space-3);
   min-width: 0;
   scroll-margin-top: var(--space-5);
+}
+
+.share-roles > legend {
+  padding: 0 0 var(--space-2);
+}
+
+/* ---------- Quyền của tôi: đang có gì, xin thêm gì ---------- */
+
+@media (min-width: 1100px) {
+  .my-access {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.access-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.access-list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 3rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.access-list > li:first-child {
+  border-top: 0;
+}
+.access-list__state {
+  flex: none;
+  color: var(--action);
+  font-weight: var(--weight-semibold);
+}
+.access-list > .is-missing,
+.access-list > .is-missing .access-list__state {
+  color: var(--text-secondary);
+  font-weight: var(--weight-regular);
 }

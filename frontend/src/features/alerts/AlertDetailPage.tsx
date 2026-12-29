@@ -5,6 +5,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { resolveAlertSchema, type ResolveAlert } from '@heart-iot/contracts/incidents';
 import { RESOLUTION_OUTCOMES } from '@heart-iot/contracts/incidents';
 import { Alert } from '../../components/Alert';
+import { BackLink } from '../../components/BackLink';
 import { Button, ButtonLink } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
@@ -16,6 +17,8 @@ import { queryKeys } from '../../lib/query';
 import { zodFieldErrorMap } from '../../lib/validation';
 import { SubjectContextLine } from '../subjects/SubjectSwitcher';
 import { useSubjects } from '../subjects/useSubjects';
+import { careGuide } from '@heart-iot/contracts/care-guides';
+import { GuideCard } from '../../components/GuideCard';
 import { EmergencyContactCard } from '../contacts/EmergencyContactCard';
 import { toTelHref } from '../contacts/phone';
 import { primaryContactOf, useEmergencyContacts } from '../contacts/useEmergencyContacts';
@@ -186,9 +189,7 @@ export function AlertDetailPage() {
     if (isNotFoundError(detail.error)) {
       return (
         <div className="alert-detail">
-          <Link className="back-link" to={listPath(state?.alertsFilter ?? 'open')}>
-            ← Cảnh báo
-          </Link>
+          <BackLink to={listPath(state?.alertsFilter ?? 'open')} label="Cảnh báo" />
           <EmptyState
             title="Không tìm thấy cảnh báo"
             headingLevel={2}
@@ -248,10 +249,6 @@ export function AlertDetailPage() {
 
   return (
     <div className="alert-detail">
-      <Link className="back-link" to={backTo}>
-        ← Cảnh báo
-      </Link>
-
       <header className="alert-detail__head">
         {/* Ghim theo đối tượng của cảnh báo (detail.subjectId), không phải selection. */}
         {alertSubject ? (
@@ -261,6 +258,7 @@ export function AlertDetailPage() {
           />
         ) : null}
         <div className="alert-detail__title-row">
+          <BackLink to={backTo} label="Cảnh báo" />
           <h1 className="page-title">{ALERT_TYPE_LABELS[alert.type]}</h1>
           <StatusPill
             tone={alertStateTone(alert.state)}
@@ -328,6 +326,7 @@ export function AlertDetailPage() {
       ) : null}
 
       <div className="columns">
+      <div className="alert-detail__main">
       {actionable ? (
         <section className="alert-detail__action" aria-labelledby="alert-action-heading">
           <h2 id="alert-action-heading" className="alert-detail__section-title">
@@ -537,6 +536,13 @@ export function AlertDetailPage() {
           </p>
         </section>
       )}
+      {/* Chỉ khi vòng đeo báo ngã và chưa đóng; SOS thì chưa biết chuyện gì nên không đoán. */}
+      {actionable && alert.type === 'fall' ? (
+        <div className="panel">
+          <GuideCard guide={careGuide('sau-nga')} heading="Nếu đúng là bị ngã" />
+        </div>
+      ) : null}
+      </div>
 
       <div className="columns__side">
       <section className="panel" aria-labelledby="timeline-heading">

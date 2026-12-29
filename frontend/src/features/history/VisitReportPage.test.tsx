@@ -30,6 +30,12 @@ function reportHandler(reportResponse?: () => Response): FetchHandler {
 const REPORT_PATH = '/app/history/report?from=2026-10-21&to=2026-11-19';
 
 describe('VisitReportPage — phiếu đi khám', () => {
+  it('mở không kèm khoảng ngày → sáng mốc 30 ngày dù kỳ thật ngắn hơn vì mới được chia sẻ', async () => {
+    renderApp('/app/history/report', reportHandler());
+    expect(await screen.findByRole('link', { name: '30 ngày' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('link', { name: '7 ngày' })).not.toHaveAttribute('aria-current');
+  });
+
   it('render đủ mục, điểm chú ý, nhãn mô phỏng và disclaimer', async () => {
     renderApp(REPORT_PATH, reportHandler());
 
@@ -105,7 +111,7 @@ describe('VisitReportPage — phiếu đi khám', () => {
     expect(
       screen.getByText('Bạn chưa được xem số đo cho tài khoản này.'),
     ).toBeInTheDocument();
-    for (const link of screen.getAllByRole('link', { name: '← Sức khỏe' })) {
+    for (const link of screen.getAllByRole('link', { name: 'Về Sức khỏe' })) {
       expect(link).toHaveAttribute('href', '/app/overview');
     }
   });

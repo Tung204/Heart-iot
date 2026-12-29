@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { UserSummary } from '@heart-iot/contracts';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
@@ -6,6 +6,7 @@ import { TextField } from '../../components/Field';
 import { getApiErrorMessage } from '../../lib/api';
 import { apiValidationFieldErrors, fieldErrorMap } from '../../lib/validation';
 import { updateProfileSchema } from '../auth/api';
+import { SettingRow } from './SettingRow';
 import { useUpdateProfile } from './useAccountSettings';
 
 interface ProfileCardProps {
@@ -25,6 +26,17 @@ export function ProfileCard({ user }: ProfileCardProps) {
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const editRef = useRef<HTMLButtonElement | null>(null);
+
+  const close = () => {
+    setEditing(false);
+    setDisplayName(user.displayName);
+    setFieldError(undefined);
+    setFormError(null);
+    // Nút “Sửa” vừa gắn lại sau khi form đóng.
+    requestAnimationFrame(() => editRef.current?.focus());
+  };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -38,15 +50,14 @@ export function ProfileCard({ user }: ProfileCardProps) {
       return;
     }
     if (parsed.data.displayName === user.displayName) {
-      // Không gọi API khi không có gì thay đổi; vẫn đưa ô nhập về dạng đã trim.
-      setDisplayName(parsed.data.displayName);
-      setFieldError(undefined);
-      setSaved(true);
+      // Không gọi API khi không có gì thay đổi.
+      close();
       return;
     }
     setFieldError(undefined);
     update.mutate(parsed.data, {
       onSuccess: (me) => {
+        close();
         setDisplayName(me.user.displayName);
         setSaved(true);
       },
@@ -62,25 +73,39 @@ export function ProfileCard({ user }: ProfileCardProps) {
   };
 
   return (
-    <section className="people-settings-section" aria-labelledby="settings-profile-heading">
-      <div className="people-settings-section__head">
-        <h2 id="settings-profile-heading" className="people-settings-section__title">
-          Tên của bạn
-        </h2>
-        <p className="people-settings-section__lead">
-          Cả nhà thấy tên này.
-        </p>
-      </div>
-      <div className="people-settings-section__body">
+    <SettingRow
+      id="settings-profile"
+      title="Tên của bạn"
+      summary={
+        <>
+          <p className="setting-row__value">{user.displayName}</p>
+          <p>{user.email}</p>
+          {saved ? <p role="status">Đã lưu tên hiển thị.</p> : null}
+        </>
+      }
+      action={
+        editing ? null : (
+          <Button
+            ref={editRef}
+            variant="secondary"
+            size="sm"
+            aria-label="Sửa tên của bạn"
+            onClick={() => {
+              setDisplayName(user.displayName);
+              setSaved(false);
+              setEditing(true);
+            }}
+          >
+            Sửa
+          </Button>
+        )
+      }
+    >
+      {editing ? (
         <form className="people-form" onSubmit={handleSubmit} noValidate>
           {formError ? (
             <Alert tone="error" title="Chưa lưu được tên hiển thị">
               {formError}
-            </Alert>
-          ) : null}
-          {saved ? (
-            <Alert tone="success" title="Đã lưu tên hiển thị">
-              Cả nhà sẽ thấy tên mới.
             </Alert>
           ) : null}
           <TextField
@@ -88,23 +113,24 @@ export function ProfileCard({ user }: ProfileCardProps) {
             label="Tên hiển thị"
             type="text"
             autoComplete="name"
+            autoFocus
             required
-            hint={`Tối đa ${DISPLAY_NAME_MAX} ký tự.`}
+            maxLength={DISPLAY_NAME_MAX}
+            hint="Cả nhà thấy tên này."
             value={displayName}
-            onChange={(event) => {
-              setDisplayName(event.target.value);
-              setSaved(false);
-            }}
+            onChange={(event) => setDisplayName(event.target.value)}
             error={fieldError}
           />
-          <p className="people-meta">Email: {user.email}</p>
           <div className="people-form__actions">
             <Button type="submit" disabled={update.isPending}>
               {update.isPending ? 'Đang lưu…' : 'Lưu'}
             </Button>
+            <Button variant="subtle" disabled={update.isPending} onClick={close}>
+              Hủy
+            </Button>
           </div>
         </form>
-      </div>
-    </section>
+      ) : null}
+    </SettingRow>
   );
 }

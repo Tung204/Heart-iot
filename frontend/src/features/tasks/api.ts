@@ -6,7 +6,6 @@ import {
   type CloseTask,
   type CreateTaskInput,
   type MaintenanceTaskList,
-  type MaintenanceTaskStatus,
   type MaintenanceTaskSummary,
 } from '@heart-iot/contracts/tasks';
 import { apiRequest, parseResponse } from '../../lib/api';
@@ -19,12 +18,13 @@ import { apiRequest, parseResponse } from '../../lib/api';
 export const tasksQueryKeys = {
   /** Tiền tố chung để invalidate mọi bộ lọc sau khi tạo/đóng task. */
   all: ['maintenance-tasks'] as const,
-  list: (status: MaintenanceTaskStatus | 'open' | 'closed' | 'all') =>
-    ['maintenance-tasks', status] as const,
+  list: (status: 'open' | 'closed' | 'all', subjectId: string | null) =>
+    ['maintenance-tasks', status, subjectId] as const,
 };
 
 export interface TaskListParams {
   status?: 'open' | 'closed' | 'all';
+  subjectId?: string;
   cursor?: string;
   limit?: number;
 }
@@ -37,6 +37,7 @@ export async function fetchMaintenanceTasks(
   const search = new URLSearchParams();
   search.set('status', params.status ?? 'open');
   search.set('limit', String(params.limit ?? 20));
+  if (params.subjectId) search.set('subjectId', params.subjectId);
   if (params.cursor) search.set('cursor', params.cursor);
   const data = await apiRequest<unknown>(`/maintenance-tasks?${search.toString()}`, { signal });
   return parseResponse(maintenanceTaskListSchema, data);

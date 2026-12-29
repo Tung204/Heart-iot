@@ -17,38 +17,6 @@
 /* Một câu ngắn dưới H1 — không dùng slot context (dành cho dòng hồ sơ). */
 /* ---------- Điều hướng mục (5 mục, luôn hiện tên thật) ---------- */
 
-.admin-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-self: flex-start;
-  gap: 2px;
-  min-width: 0;
-  padding: 3px;
-  border-radius: 1.75rem;
-  background: color-mix(in srgb, var(--border-subtle) 70%, var(--bg-app));
-}
-
-.admin-tabs .admin-tab.button {
-  min-height: var(--target-min);
-  padding: var(--space-1) var(--space-4);
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-}
-
-.admin-tabs .admin-tab.button:hover:not(:disabled) {
-  background: transparent;
-  color: var(--text-primary);
-}
-
-.admin-tabs .admin-tab--current.button,
-.admin-tabs .admin-tab--current.button:hover:not(:disabled) {
-  background: var(--bg-surface);
-  color: var(--action-hover);
-  box-shadow: var(--shadow-card);
-}
-
 /* Vùng nội dung của tab đang chọn. */
 .admin-panel-body {
   display: flex;
@@ -681,21 +649,15 @@
 /* ---------- Mobile: bảng thành hàng label/value, không tràn ngang ---------- */
 
 @media (max-width: 767px) {
+  /* Năm mục: hàng ba rồi hàng hai, không để ô lẻ. */
   .admin-tabs {
     display: grid;
-    align-self: stretch;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 0;
   }
-
-  /* Năm mục: hàng ba rồi hàng hai, không để ô lẻ. */
-  .admin-tabs .admin-tab.button {
+  .admin-tabs > * {
     grid-column: span 2;
-    width: 100%;
-    padding-inline: var(--space-1);
   }
-
-  .admin-tabs .admin-tab:nth-child(n + 4).button {
+  .admin-tabs > :nth-child(n + 4) {
     grid-column: span 3;
   }
 

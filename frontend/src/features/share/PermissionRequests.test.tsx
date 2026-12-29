@@ -177,6 +177,20 @@ describe('Yêu cầu xin thêm quyền — phía người thân', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('thấy ngay đang có gì, thiếu gì; xin xem số đo lâu hơn bằng cách chọn', async () => {
+    const calls: unknown[] = [];
+    const user = userEvent.setup();
+    renderApp(PATH, handler(calls));
+    const mine = (await screen.findByRole('heading', { name: /, bạn được$/ }, { timeout: 5000 })).closest('section')!;
+    const row = (label: string) => within(mine).getByText(label).closest('li')!;
+    expect(row('Xem số đo')).toHaveTextContent(`${LIMITED.historyDays} ngày gần nhất`);
+    expect(row('Đóng cảnh báo')).toHaveTextContent('Chưa có');
+
+    await user.selectOptions(await screen.findByLabelText('Xem lại số đo'), '3 tháng');
+    await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }));
+    await waitFor(() => expect(calls).toEqual([{ ask: { historyDays: 90 } }]));
+  });
+
   it('bị từ chối gần nhất và quá số lần: nói rõ, giữ nguyên những gì đã chọn', async () => {
     const calls: unknown[] = [];
     const user = userEvent.setup();

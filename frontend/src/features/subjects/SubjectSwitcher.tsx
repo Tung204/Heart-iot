@@ -17,9 +17,9 @@ interface SubjectContextLineProps {
 
 const CONTEXT_LABEL = 'Người được theo dõi';
 
-function RoleChip({ role }: { role?: 'owner' | 'caregiver' }) {
-  if (role !== 'caregiver') return null;
-  return <span className="subject-context__role">Bạn xem cùng</span>;
+/** Một nhãn cho cả hai ý, để thanh trên điện thoại vẫn chỉ có hai dòng. */
+function contextLabel(role?: 'owner' | 'caregiver'): string {
+  return role === 'caregiver' ? 'Bạn xem cùng' : 'Đang theo dõi';
 }
 
 function PinnedContext({
@@ -32,9 +32,8 @@ function PinnedContext({
   return (
     <div className={`subject-context${className ? ` ${className}` : ''}`} role="group" aria-label={CONTEXT_LABEL}>
       <span className="subject-context__who">
-        <span className="subject-context__label">Đang theo dõi</span>{' '}
+        <span className="subject-context__label">{contextLabel(subject.role)}</span>{' '}
         <span className="subject-context__name">{subject.displayName}</span>
-        <RoleChip role={subject.role} />
       </span>
     </div>
   );
@@ -42,7 +41,7 @@ function PinnedContext({
 
 /**
  * Dòng ngữ cảnh hồ sơ đang chọn — một dòng compact, không card full-width.
- * - Một hồ sơ: "Theo dõi: {tên}" (+ chip "Người thân" nếu được chia sẻ).
+ * - Một hồ sơ: "Đang theo dõi {tên}"; hồ sơ được chia sẻ ghi "Bạn xem cùng {tên}".
  * - Nhiều hồ sơ: select ≥44px, label "Người được theo dõi".
  * - Đổi hồ sơ: thông báo polite "Đang xem {tên}", không đọc lại khi polling.
  */
@@ -110,9 +109,8 @@ function SelectedContextLine({ className }: { className?: string }) {
     return (
       <div className={`subject-context${className ? ` ${className}` : ''}`} role="group" aria-label={CONTEXT_LABEL}>
         <span className="subject-context__who">
-          <span className="subject-context__label">Đang theo dõi</span>{' '}
+          <span className="subject-context__label">{contextLabel(selected.role)}</span>{' '}
           <span className="subject-context__name">{selected.displayName}</span>
-          <RoleChip role={selected.role} />
         </span>
         <span className="visually-hidden" aria-live="polite">
           {announcement}
@@ -125,7 +123,7 @@ function SelectedContextLine({ className }: { className?: string }) {
     <div className={`subject-context${className ? ` ${className}` : ''}`} role="group" aria-label={CONTEXT_LABEL}>
       <span className="subject-context__who">
       <label className="subject-context__label" htmlFor="active-subject-select">
-        Đang theo dõi
+        {contextLabel(selected?.role)}
       </label>
       {/* Tên hiện bằng chữ thường để xuống dòng được; ô chọn thật nằm đè lên, trong suốt. */}
       <span className="subject-context__picker">
